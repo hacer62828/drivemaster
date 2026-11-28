@@ -7,6 +7,7 @@ const STEER_RATE := 2.2
 
 var player: RigidBody3D
 var opponents: Array[RigidBody3D] = []
+var touch_points: Dictionary = {}
 var touch_accel := false
 var touch_brake := false
 var steer_axis := 0.0
@@ -18,15 +19,176 @@ var speed_label: Label
 var health_label: Label
 var count_label: Label
 var camera_rig: Node3D
+var screen_layer: CanvasLayer
+var game_started := false
+var current_mode := "DERBY"
 
 func _ready() -> void:
+	_build_intro()
+
+func _input(event: InputEvent) -> void:
+	if not game_started:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			touch_points[event.index] = event.position
+		else:
+			touch_points.erase(event.index)
+		_update_touch_controls()
+	elif event is InputEventScreenDrag:
+		touch_points[event.index] = event.position
+		_update_touch_controls()
+
+func _update_touch_controls() -> void:
+	var size := get_viewport().get_visible_rect().size
+	steer_axis = 0.0
+	touch_accel = false
+	touch_brake = false
+	for point in touch_points.values():
+		var p: Vector2 = point
+		if p.y >= size.y * 0.62:
+			if p.x < size.x * 0.22:
+				steer_axis = -1.0
+			elif p.x < size.x * 0.43:
+				steer_axis = 1.0
+			elif p.x >= size.x * 0.82:
+				touch_accel = true
+			elif p.x >= size.x * 0.64:
+				touch_brake = true
+
+func _build_intro() -> void:
+	screen_layer = CanvasLayer.new()
+	add_child(screen_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("h_separation", 0)
+	screen_layer.add_child(root)
+
+	var background := ColorRect.new()
+	background.color = Color.BLACK
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(background)
+
+	var center := VBoxContainer.new()
+	center.set_anchors_preset(Control.PRESET_CENTER)
+	center.position = Vector2(-500, -255)
+	center.size = Vector2(1000, 510)
+	center.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_theme_constant_override("separation", 26)
+	root.add_child(center)
+
+	var logo := Label.new()
+	logo.text = "DEMOLITION DERBY"
+	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	logo.add_theme_font_size_override("font_size", 42)
+	logo.add_theme_color_override("font_color", Color(0.94, 0.94, 0.94))
+	center.add_child(logo)
+
+	var intro := Label.new()
+	intro.text = "A super-realistic derby game. Beautiful scenery, lots of cars, races and derbies. A free-drive mode where you can explore beautiful cities and landscapes while still being able to collide. Satisfying vehicle damage and soft-body-inspired physics.\n\nEvery car is free to choose. Win races and derbies to earn money, then spend it upgrading your cars.\n\nDrive against intelligent AI when you want company, or race and play with friends in online multiplayer. Chat with other players in-game and play together across Windows, Android and Linux. Multiplayer requires an internet connection. macOS is not supported."
+	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_font_size_override("font_size", 21)
+	intro.add_theme_color_override("font_color", Color(0.82, 0.84, 0.86))
+	center.add_child(intro)
+
+	var ok := Button.new()
+	ok.text = "OK"
+	ok.custom_minimum_size = Vector2(180, 58)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ok.add_theme_font_size_override("font_size", 23)
+	ok.pressed.connect(_show_main_menu)
+	center.add_child(ok)
+
+func _show_main_menu() -> void:
+	var fade := ColorRect.new()
+	fade.color = Color.BLACK
+	fade.modulate.a = 0.0
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen_layer.add_child(fade)
+	var tween := create_tween()
+	tween.tween_property(fade, "modulate:a", 1.0, 0.45)
+	tween.tween_callback(func():
+		for child in screen_layer.get_children():
+			child.queue_free()
+		_build_main_menu()
+		fade.queue_free()
+	)
+
+func _build_main_menu() -> void:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen_layer.add_child(root)
+	var background := ColorRect.new()
+	background.color = Color(0.015, 0.018, 0.022)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(background)
+
+	var title := Label.new()
+	title.text = "DEMOLITION DERBY"
+	title.position = Vector2(70, 55)
+	title.add_theme_font_size_override("font_size", 44)
+	title.add_theme_color_override("font_color", Color(0.95, 0.95, 0.95))
+	root.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "DRIVE. CRASH. REBUILD. REPEAT."
+	subtitle.position = Vector2(74, 112)
+	subtitle.add_theme_font_size_override("font_size", 17)
+	subtitle.add_theme_color_override("font_color", Color(0.55, 0.58, 0.62))
+	root.add_child(subtitle)
+
+	var menu := VBoxContainer.new()
+	menu.position = Vector2(75, 205)
+	menu.size = Vector2(390, 390)
+	menu.add_theme_constant_override("separation", 16)
+	root.add_child(menu)
+	_add_menu_button(menu, "DEMOLITION DERBY", func(): _start_game("DERBY"))
+	_add_menu_button(menu, "FREE DRIVE", func(): _start_game("FREE DRIVE"))
+	_add_menu_button(menu, "RACES  ·  COMING SOON", func(): _show_notice("Races are planned for a future update."))
+	_add_menu_button(menu, "MULTIPLAYER  ·  COMING SOON", func(): _show_notice("Online multiplayer and cross-platform play are planned for a future update."))
+	_add_menu_button(menu, "GARAGE  ·  COMING SOON", func(): _show_notice("The free-car garage and upgrade system are planned for a future update."))
+
+	var footer := Label.new()
+	footer.text = "ANDROID BUILD  •  EARLY PROTOTYPE"
+	footer.position = Vector2(75, 650)
+	footer.add_theme_font_size_override("font_size", 14)
+	footer.add_theme_color_override("font_color", Color(0.42, 0.45, 0.49))
+	root.add_child(footer)
+
+func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(390, 58)
+	button.add_theme_font_size_override("font_size", 19)
+	button.pressed.connect(action)
+	parent.add_child(button)
+
+func _show_notice(message: String) -> void:
+	var dialog := AcceptDialog.new()
+	dialog.dialog_text = message
+	dialog.title = "COMING SOON"
+	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+
+func _start_game(mode: String) -> void:
+	current_mode = mode
+	game_started = true
+	for child in screen_layer.get_children():
+		child.queue_free()
 	_build_world()
 	_build_player()
-	_build_opponents()
+	if current_mode == "DERBY":
+		_build_opponents()
 	_build_camera()
 	_build_ui()
 
 func _physics_process(delta: float) -> void:
+	if not game_started:
+		return
 	elapsed += delta
 	if is_instance_valid(player):
 		_drive_player(delta)
@@ -94,7 +256,6 @@ func _build_world() -> void:
 		else: wall.position = Vector3(ARENA_SIZE / 2, 1.2, 0)
 		add_child(wall)
 
-	# Low concrete blocks create driving lines and collision targets.
 	for p in [Vector3(-15, 0.6, -12), Vector3(15, 0.6, -12), Vector3(-15, 0.6, 12), Vector3(15, 0.6, 12)]:
 		var obstacle := StaticBody3D.new()
 		var mesh := MeshInstance3D.new()
@@ -183,7 +344,6 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool) -> 
 	bumper.material_override = steel
 	bumper.position = Vector3(0, 0.42, -2.05)
 	car.add_child(bumper)
-
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
@@ -218,8 +378,7 @@ func _drive_player(delta: float) -> void:
 		player.linear_velocity = Vector3.ZERO
 
 func _drive_ai(car: RigidBody3D, delta: float) -> void:
-	var target := player.global_position
-	var offset := target - car.global_position
+	var offset := player.global_position - car.global_position
 	offset.y = 0
 	var desired := offset.normalized()
 	var forward := -car.global_transform.basis.z
@@ -259,7 +418,7 @@ func _build_ui() -> void:
 	hud = Label.new()
 	hud.position = Vector2(32, 24)
 	hud.add_theme_font_size_override("font_size", 22)
-	hud.text = "DERBY"
+	hud.text = current_mode
 	layer.add_child(hud)
 	speed_label = Label.new()
 	speed_label.position = Vector2(32, 55)
@@ -274,28 +433,31 @@ func _build_ui() -> void:
 	count_label.add_theme_font_size_override("font_size", 17)
 	layer.add_child(count_label)
 
-	_add_hold_button(layer, "◀", Vector2(34, 570), Vector2(100, 100), func(v): steer_axis = -1.0 if v else 0.0)
-	_add_hold_button(layer, "▶", Vector2(150, 570), Vector2(100, 100), func(v): steer_axis = 1.0 if v else 0.0)
-	_add_hold_button(layer, "GAS", Vector2(1080, 560), Vector2(150, 120), func(v): touch_accel = v)
-	_add_hold_button(layer, "BRAKE", Vector2(920, 590), Vector2(130, 90), func(v): touch_brake = v)
+	_add_touch_hint(layer, "◀", Vector2(28, 565), Vector2(125, 110))
+	_add_touch_hint(layer, "▶", Vector2(165, 565), Vector2(125, 110))
+	_add_touch_hint(layer, "BRAKE", Vector2(900, 590), Vector2(140, 90))
+	_add_touch_hint(layer, "GAS", Vector2(1070, 550), Vector2(165, 130))
 
-func _add_hold_button(parent: Node, caption: String, pos: Vector2, dimensions: Vector2, callback: Callable) -> void:
-	var button := Button.new()
-	button.text = caption
-	button.position = pos
-	button.size = dimensions
-	button.add_theme_font_size_override("font_size", 25)
-	button.modulate = Color(1, 1, 1, 0.88)
-	button.button_down.connect(callback.bind(true))
-	button.button_up.connect(callback.bind(false))
-	parent.add_child(button)
+func _add_touch_hint(parent: CanvasLayer, caption: String, pos: Vector2, dimensions: Vector2) -> void:
+	var panel := Panel.new()
+	panel.position = pos
+	panel.size = dimensions
+	panel.modulate = Color(1, 1, 1, 0.45)
+	parent.add_child(panel)
+	var label := Label.new()
+	label.text = caption
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 22)
+	panel.add_child(label)
 
 func _update_hud() -> void:
 	var speed := int(player.linear_velocity.length() * 3.6)
 	speed_label.text = "SPEED   %d km/h" % speed
 	health_label.text = "DAMAGE   %d%%" % int(100.0 - health)
 	count_label.text = "RIVALS   %d" % opponents.size()
-	hud.text = "DEMOLITION DERBY"
+	hud.text = current_mode
 
 func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 	if car == player and other in opponents:
@@ -303,5 +465,3 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 		if impact > 3.0:
 			health = maxf(0.0, health - impact * 0.22)
 			hits += 1
-	elif car in opponents and other == player:
-		pass
