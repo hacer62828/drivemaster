@@ -1057,6 +1057,11 @@ func _create_engine_smoke(car: RigidBody3D) -> void:
 	puff.radius = 0.22
 	puff.height = 0.44
 	smoke.mesh = puff
+	var smoke_material := StandardMaterial3D.new()
+	smoke_material.albedo_color = Color(0.13, 0.14, 0.15, 0.72)
+	smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke_material.roughness = 1.0
+	smoke.material_override = smoke_material
 	smoke.position = Vector3(0, 1.02, 0.62)
 	car.add_child(smoke)
 
@@ -1079,6 +1084,13 @@ func _create_engine_fire(car: RigidBody3D) -> void:
 	flame_mesh.radius = 0.18
 	flame_mesh.height = 0.36
 	flame.mesh = flame_mesh
+	var flame_material := StandardMaterial3D.new()
+	flame_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_material.albedo_color = Color(1.0, 0.20, 0.015)
+	flame_material.emission_enabled = true
+	flame_material.emission = Color(1.0, 0.12, 0.005)
+	flame_material.emission_energy_multiplier = 2.2
+	flame.material_override = flame_material
 	flame.position = Vector3(0, 0.90, 0.62)
 	car.add_child(flame)
 	var fire_light := OmniLight3D.new()
@@ -1120,6 +1132,11 @@ func _destroy_car(car: RigidBody3D) -> void:
 	smoke_mesh.radius = 0.42
 	smoke_mesh.height = 0.84
 	smoke_burst.mesh = smoke_mesh
+	var wreck_smoke_material := StandardMaterial3D.new()
+	wreck_smoke_material.albedo_color = Color(0.11, 0.10, 0.09, 0.78)
+	wreck_smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wreck_smoke_material.roughness = 1.0
+	smoke_burst.material_override = wreck_smoke_material
 	smoke_burst.position = Vector3(0, 0.85, 0)
 	car.add_child(smoke_burst)
 	var fire_burst := CPUParticles3D.new()
@@ -1141,6 +1158,13 @@ func _destroy_car(car: RigidBody3D) -> void:
 	fire_mesh.radius = 0.13
 	fire_mesh.height = 0.26
 	fire_burst.mesh = fire_mesh
+	var wreck_fire_material := StandardMaterial3D.new()
+	wreck_fire_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wreck_fire_material.albedo_color = Color(1.0, 0.16, 0.01)
+	wreck_fire_material.emission_enabled = true
+	wreck_fire_material.emission = Color(1.0, 0.12, 0.005)
+	wreck_fire_material.emission_energy_multiplier = 2.6
+	fire_burst.material_override = wreck_fire_material
 	fire_burst.position.y = 0.65
 	car.add_child(fire_burst)
 	var sparks := CPUParticles3D.new()
@@ -1161,6 +1185,13 @@ func _destroy_car(car: RigidBody3D) -> void:
 	var spark_mesh := BoxMesh.new()
 	spark_mesh.size = Vector3(0.045, 0.045, 0.20)
 	sparks.mesh = spark_mesh
+	var spark_material := StandardMaterial3D.new()
+	spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_material.albedo_color = Color(1.0, 0.64, 0.12)
+	spark_material.emission_enabled = true
+	spark_material.emission = Color(1.0, 0.42, 0.05)
+	spark_material.emission_energy_multiplier = 1.8
+	sparks.material_override = spark_material
 	sparks.position.y = 0.65
 	car.add_child(sparks)
 	var flash := OmniLight3D.new()
