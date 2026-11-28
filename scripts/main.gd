@@ -9,7 +9,7 @@ var player: RigidBody3D
 var opponents: Array[RigidBody3D] = []
 var touch_points: Dictionary = {}
 var touch_accel := false
-var touch_brake := false
+var touch_reverse := false
 var steer_axis := 0.0
 var health := 100.0
 var hits := 0
@@ -43,7 +43,7 @@ func _update_touch_controls() -> void:
 	var size := get_viewport().get_visible_rect().size
 	steer_axis = 0.0
 	touch_accel = false
-	touch_brake = false
+	touch_reverse = false
 	for point in touch_points.values():
 		var p: Vector2 = point
 		if p.y >= size.y * 0.62:
@@ -54,7 +54,7 @@ func _update_touch_controls() -> void:
 			elif p.x >= size.x * 0.82:
 				touch_accel = true
 			elif p.x >= size.x * 0.64:
-				touch_brake = true
+				touch_reverse = true
 
 func _build_intro() -> void:
 	screen_layer = CanvasLayer.new()
@@ -198,15 +198,118 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(rival):
 			_drive_ai(rival, delta)
 
+func _build_scenery() -> void:
+	# Large terrain backdrop gives the arena a horizon instead of an empty void.
+	var terrain := MeshInstance3D.new()
+	var terrain_mesh := PlaneMesh.new()
+	terrain_mesh.size = Vector2(520, 520)
+	terrain.mesh = terrain_mesh
+	terrain.position.y = -0.48
+	var terrain_mat := StandardMaterial3D.new()
+	terrain_mat.albedo_color = Color(0.16, 0.22, 0.16)
+	terrain_mat.roughness = 1.0
+	terrain.material_override = terrain_mat
+	add_child(terrain)
+
+	# Distant low hills frame the track.
+	for i in 16:
+		var angle := TAU * float(i) / 16.0
+		var hill := MeshInstance3D.new()
+		var hill_mesh := SphereMesh.new()
+		hill_mesh.radial_segments = 12
+		hill_mesh.rings = 6
+		hill.mesh = hill_mesh
+		hill.scale = Vector3(randf_range(13.0, 24.0), randf_range(7.0, 15.0), randf_range(12.0, 20.0))
+		hill.position = Vector3(cos(angle) * 145.0, -2.0, sin(angle) * 145.0)
+		var hill_mat := StandardMaterial3D.new()
+		hill_mat.albedo_color = Color(0.20, 0.28, 0.20)
+		hill_mat.roughness = 1.0
+		hill.material_override = hill_mat
+		add_child(hill)
+
+	# Rows of seating, barriers and floodlights make the arena feel like a venue.
+	var stand_mat := StandardMaterial3D.new()
+	stand_mat.albedo_color = Color(0.20, 0.23, 0.27)
+	var seat_mat := StandardMaterial3D.new()
+	seat_mat.albedo_color = Color(0.55, 0.12, 0.075)
+	for side in 4:
+		for row in 5:
+			var stand := MeshInstance3D.new()
+			var stand_mesh := BoxMesh.new()
+			stand_mesh.size = Vector3(40.0, 0.8, 1.5) if side < 2 else Vector3(1.5, 0.8, 40.0)
+			stand.mesh = stand_mesh
+			stand.material_override = stand_mat
+			if side == 0: stand.position = Vector3(0, 1.4 + row * 0.9, -49.0 - row * 1.1)
+			elif side == 1: stand.position = Vector3(0, 1.4 + row * 0.9, 49.0 + row * 1.1)
+			elif side == 2: stand.position = Vector3(-49.0 - row * 1.1, 1.4 + row * 0.9, 0)
+			else: stand.position = Vector3(49.0 + row * 1.1, 1.4 + row * 0.9, 0)
+			add_child(stand)
+		for post in 2:
+			var pole := MeshInstance3D.new()
+			var pole_mesh := CylinderMesh.new()
+			pole_mesh.top_radius = 0.12
+			pole_mesh.bottom_radius = 0.18
+			pole_mesh.height = 13.0
+			pole.mesh = pole_mesh
+			var x := -29.0 if post == 0 else 29.0
+			if side == 0: pole.position = Vector3(x, 6.5, -53.0)
+			elif side == 1: pole.position = Vector3(x, 6.5, 53.0)
+			elif side == 2: pole.position = Vector3(-53.0, 6.5, x)
+			else: pole.position = Vector3(53.0, 6.5, x)
+			pole.material_override = stand_mat
+			add_child(pole)
+			var lamp := OmniLight3D.new()
+			lamp.position = pole.position + Vector3(0, 6.2, 0)
+			lamp.light_color = Color(0.82, 0.88, 1.0)
+			lamp.light_energy = 1.5
+			lamp.omni_range = 28.0
+			add_child(lamp)
+
+	# Sparse trees on the outer landscape.
+	for i in 34:
+		var angle := randf() * TAU
+		var radius := randf_range(78.0, 112.0)
+		var x := cos(angle) * radius
+		var z := sin(angle) * radius
+		var trunk := MeshInstance3D.new()
+		var trunk_mesh := CylinderMesh.new()
+		trunk_mesh.top_radius = 0.22
+		trunk_mesh.bottom_radius = 0.32
+		trunk_mesh.height = 3.2
+		trunk.mesh = trunk_mesh
+		trunk.position = Vector3(x, 1.1, z)
+		var trunk_mat := StandardMaterial3D.new()
+		trunk_mat.albedo_color = Color(0.22, 0.15, 0.09)
+		trunk.material_override = trunk_mat
+		add_child(trunk)
+		var crown := MeshInstance3D.new()
+		var crown_mesh := SphereMesh.new()
+		crown_mesh.radial_segments = 10
+		crown_mesh.rings = 6
+		crown.mesh = crown_mesh
+		crown.scale = Vector3(2.0, 2.8, 2.0)
+		crown.position = Vector3(x, 3.2, z)
+		var crown_mat := StandardMaterial3D.new()
+		crown_mat.albedo_color = Color(0.13, 0.25, 0.14)
+		crown.material_override = crown_mat
+		add_child(crown)
+
 func _build_world() -> void:
 	var world_env := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.65, 0.68, 0.72)
-	env.ambient_light_energy = 0.7
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.12, 0.27, 0.43)
+	sky_material.sky_horizon_color = Color(0.72, 0.78, 0.82)
+	sky_material.ground_bottom_color = Color(0.12, 0.16, 0.13)
+	sky_material.ground_horizon_color = Color(0.48, 0.52, 0.46)
+	sky.sky_material = sky_material
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.85
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
 	world_env.environment = env
 	add_child(world_env)
 
@@ -215,6 +318,8 @@ func _build_world() -> void:
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	add_child(sun)
+
+	_build_scenery()
 
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "DirtArena"
@@ -364,15 +469,17 @@ func _drive_player(delta: float) -> void:
 	var speed := player.linear_velocity.dot(forward)
 	var throttle := 0.0
 	if touch_accel or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): throttle += 1.0
-	if touch_brake or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): throttle -= 0.75
+	if touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): throttle -= 1.0
 	player.apply_central_force(forward * throttle * ACCELERATION * player.mass)
 	var steer := steer_axis
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): steer -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): steer += 1.0
 	if abs(speed) > 0.8:
-		player.apply_torque(Vector3.UP * -steer * STEER_RATE * player.mass * clamp(abs(speed) / 10.0, 0.25, 1.0) * sign(speed))
+		player.apply_torque(Vector3.UP * steer * STEER_RATE * player.mass * clamp(abs(speed) / 10.0, 0.25, 1.0) * sign(speed))
 	if speed > MAX_SPEED:
 		player.linear_velocity -= forward * (speed - MAX_SPEED)
+	if speed < -12.0:
+		player.linear_velocity -= forward * (speed + 12.0)
 	if player.global_position.y < -8:
 		player.global_position = Vector3(0, 2, 18)
 		player.linear_velocity = Vector3.ZERO
@@ -435,25 +542,57 @@ func _build_ui() -> void:
 
 	_add_touch_hint(layer, "◀", Vector2(28, 565), Vector2(125, 110))
 	_add_touch_hint(layer, "▶", Vector2(165, 565), Vector2(125, 110))
-	_add_touch_hint(layer, "BRAKE", Vector2(900, 590), Vector2(140, 90))
-	_add_touch_hint(layer, "GAS", Vector2(1070, 550), Vector2(165, 130))
+	_add_pedal(layer, "REVERSE", "▼", Vector2(880, 555), Vector2(150, 135))
+	_add_pedal(layer, "ACCELERATE", "▲", Vector2(1055, 535), Vector2(170, 155))
 
 func _add_touch_hint(parent: CanvasLayer, caption: String, pos: Vector2, dimensions: Vector2) -> void:
 	var panel := Panel.new()
 	panel.position = pos
 	panel.size = dimensions
-	panel.modulate = Color(1, 1, 1, 0.45)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.045, 0.055, 0.72)
+	style.border_color = Color(0.72, 0.76, 0.8, 0.7)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(18)
+	panel.add_theme_stylebox_override("panel", style)
 	parent.add_child(panel)
 	var label := Label.new()
 	label.text = caption
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 22)
+	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
 	panel.add_child(label)
 
+func _add_pedal(parent: CanvasLayer, caption: String, arrow: String, pos: Vector2, dimensions: Vector2) -> void:
+	var pedal := Button.new()
+	pedal.position = pos
+	pedal.size = dimensions
+	pedal.text = arrow + "\n" + caption
+	pedal.focus_mode = Control.FOCUS_NONE
+	pedal.add_theme_font_size_override("font_size", 21)
+	pedal.add_theme_color_override("font_color", Color(0.92, 0.95, 0.98))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.10, 0.13, 0.17, 0.92)
+	normal.border_color = Color(0.68, 0.73, 0.79, 0.95)
+	normal.set_border_width_all(3)
+	normal.corner_radius_top_left = 22
+	normal.corner_radius_top_right = 22
+	normal.corner_radius_bottom_left = 8
+	normal.corner_radius_bottom_right = 8
+	normal.shadow_color = Color(0, 0, 0, 0.55)
+	normal.shadow_size = 8
+	normal.shadow_offset = Vector2(0, 5)
+	pedal.add_theme_stylebox_override("normal", normal)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.22, 0.28, 0.34, 0.98)
+	pressed.border_color = Color(0.9, 0.93, 0.97, 1.0)
+	pedal.add_theme_stylebox_override("pressed", pressed)
+	parent.add_child(pedal)
+
 func _update_hud() -> void:
-	var speed := int(player.linear_velocity.length() * 3.6)
+	var speed := int(absf(player.linear_velocity.dot(-player.global_transform.basis.z)) * 3.6)
 	speed_label.text = "SPEED   %d km/h" % speed
 	health_label.text = "DAMAGE   %d%%" % int(100.0 - health)
 	count_label.text = "RIVALS   %d" % opponents.size()
