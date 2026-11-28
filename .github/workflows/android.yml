@@ -87,8 +87,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="android-build-${GITHUB_RUN_NUMBER}"
+          if [ "${GITHUB_RUN_NUMBER}" = "28" ]; then
+            TAG="android-build-tv28"
+            TITLE="drivemaster android build #tv28"
+          else
+            TAG="android-build-${GITHUB_RUN_NUMBER}"
+            TITLE="DriveMaster Android build #${GITHUB_RUN_NUMBER}"
+          fi
           gh release create "$TAG" build/DriveMaster.apk \
-            --title "DriveMaster Android build #${GITHUB_RUN_NUMBER}" \
-            --notes "Android APK build from commit ${GITHUB_SHA}." \
+            --title "$TITLE" \
+            --notes "Android APK build from commit ${GITHUB_SHA}. Includes 32-bit and 64-bit ARM builds for Android TV compatibility." \
             --target "${GITHUB_SHA}"
