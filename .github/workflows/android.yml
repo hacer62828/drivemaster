@@ -55,11 +55,22 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
+      - name: Verify Android export template
+        run: |
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
+          echo "Checking Godot Android export templates in $TEMPLATE_DIR"
+          find "$HOME/.local/share/godot/export_templates" -maxdepth 2 -type f -printf '%p (%s bytes)\\n' || true
+          test -s "$TEMPLATE_DIR/android_debug.apk"
+          test -s "$TEMPLATE_DIR/android_release.apk"
+
       - name: Import project
         run: godot --headless --editor --path . --quit
 
       - name: Export Android APK
-        run: godot --headless --path . --install-android-build-template --export-debug Android build/DriveMaster.apk
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug Android build/DriveMaster.apk
+          test -s build/DriveMaster.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
