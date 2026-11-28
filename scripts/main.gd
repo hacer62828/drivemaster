@@ -32,6 +32,7 @@ var count_label: Label
 var camera_rig: Node3D
 var screen_layer: CanvasLayer
 var game_started := false
+var intro_active := true
 var current_mode := "DERBY"
 var race_points: Array[Vector3] = []
 var race_checkpoint := 0
@@ -45,6 +46,14 @@ func _ready() -> void:
 	_build_intro()
 
 func _input(event: InputEvent) -> void:
+	# Handle Android TV's OK/DPAD-center directly on the intro screen.
+	# Different remotes expose this as Enter, keypad Enter, or Space.
+	if intro_active and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE:
+			_show_main_menu()
+			get_viewport().set_input_as_handled()
+			return
+
 	# Android TV remotes commonly send Escape/Back for the system Back key.
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE and game_started:
@@ -132,6 +141,9 @@ func _build_intro() -> void:
 	ok.grab_focus.call_deferred()
 
 func _show_main_menu() -> void:
+	if not intro_active:
+		return
+	intro_active = false
 	var fade := ColorRect.new()
 	fade.color = Color.BLACK
 	fade.modulate.a = 0.0
