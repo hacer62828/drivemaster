@@ -22,6 +22,12 @@ var camera_rig: Node3D
 var screen_layer: CanvasLayer
 var game_started := false
 var current_mode := "DERBY"
+var race_points: Array[Vector3] = []
+var race_checkpoint := 0
+var race_lap := 1
+var race_total_laps := 3
+var race_finished := false
+var race_ai_checkpoint: Dictionary = {}
 
 func _ready() -> void:
 	_build_intro()
@@ -146,7 +152,7 @@ func _build_main_menu() -> void:
 	root.add_child(menu)
 	_add_menu_button(menu, "DEMOLITION DERBY", func(): _start_game("DERBY"))
 	_add_menu_button(menu, "FREE DRIVE", func(): _start_game("FREE DRIVE"))
-	_add_menu_button(menu, "RACES  ·  COMING SOON", func(): _show_notice("Races are planned for a future update."))
+	_add_menu_button(menu, "RACE  ·  3 LAPS", func(): _start_game("RACE"))
 	_add_menu_button(menu, "MULTIPLAYER  ·  COMING SOON", func(): _show_notice("Online multiplayer and cross-platform play are planned for a future update."))
 	_add_menu_button(menu, "GARAGE  ·  COMING SOON", func(): _show_notice("The free-car garage and upgrade system are planned for a future update."))
 
@@ -181,7 +187,9 @@ func _start_game(mode: String) -> void:
 		child.queue_free()
 	_build_world()
 	_build_player()
-	if current_mode == "DERBY":
+	if current_mode == "DERBY" or current_mode == "RACE":
+		if current_mode == "RACE":
+			_build_race_route()
 		_build_opponents()
 	_build_camera()
 	_build_ui()
@@ -197,6 +205,8 @@ func _physics_process(delta: float) -> void:
 	for rival in opponents:
 		if is_instance_valid(rival):
 			_drive_ai(rival, delta)
+	if current_mode == "RACE" and not race_finished:
+		_update_race_progress()
 
 func _build_scenery() -> void:
 	# Large terrain backdrop gives the arena a horizon instead of an empty void.
@@ -396,15 +406,30 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool) -> 
 
 	var body_mesh := MeshInstance3D.new()
 	var body := BoxMesh.new()
-	body.size = Vector3(2.1, 0.72, 4.0)
+	body.size = Vector3(2.05, 0.48, 3.65)
 	body_mesh.mesh = body
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = paint
 	mat.metallic = 0.25
 	mat.roughness = 0.48
 	body_mesh.material_override = mat
-	body_mesh.position.y = 0.65
+	body_mesh.position.y = 0.72
 	car.add_child(body_mesh)
+	car.set_meta("body_mesh", body_mesh)
+	car.set_meta("durability", 100.0)
+	car.set_meta("last_hit_time", -10.0)
+	car.set_meta("wrecked", false)
+	_add_car_panel(car, Vector3(0, 0.78, -1.25), Vector3(1.92, 0.24, 1.15), paint, 0.22)
+	_add_car_panel(car, Vector3(0, 0.78, 1.28), Vector3(1.92, 0.24, 1.0), paint, 0.22)
+	_add_car_panel(car, Vector3(0, 1.18, -0.15), Vector3(1.58, 0.62, 1.72), Color(0.055, 0.085, 0.105), 0.12)
+	_add_car_panel(car, Vector3(0, 1.49, -0.15), Vector3(1.48, 0.08, 1.55), paint, 0.18)
+	_add_car_panel(car, Vector3(0, 0.48, -2.12), Vector3(2.12, 0.18, 0.24), Color(0.24, 0.26, 0.28), 0.45)
+	_add_car_panel(car, Vector3(0, 0.48, 2.12), Vector3(2.12, 0.18, 0.24), Color(0.24, 0.26, 0.28), 0.45)
+	for side in [-1.0, 1.0]:
+		_add_car_panel(car, Vector3(side * 1.035, 0.92, -0.55), Vector3(0.10, 0.42, 1.12), paint, 0.3)
+		_add_car_panel(car, Vector3(side * 1.035, 0.92, 0.75), Vector3(0.10, 0.42, 0.92), paint, 0.3)
+		_add_car_panel(car, Vector3(side * 0.72, 0.79, -1.88), Vector3(0.34, 0.16, 0.07), Color(0.88, 0.92, 1.0), 0.1, true)
+		_add_car_panel(car, Vector3(side * 0.72, 0.79, 1.88), Vector3(0.34, 0.16, 0.07), Color(0.8, 0.035, 0.02), 0.1, true)
 
 	var cabin_mesh := MeshInstance3D.new()
 	var cabin := BoxMesh.new()
@@ -432,6 +457,20 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool) -> 
 			rubber.albedo_color = Color(0.035, 0.035, 0.04)
 			wheel.material_override = rubber
 			car.add_child(wheel)
+			var hub := MeshInstance3D.new()
+			var hub_mesh := CylinderMesh.new()
+			hub_mesh.top_radius = 0.19
+			hub_mesh.bottom_radius = 0.19
+			hub_mesh.height = 0.30
+			hub.mesh = hub_mesh
+			hub.rotation_degrees.z = 90
+			hub.position = Vector3(x, 0.43, z)
+			var hub_mat := StandardMaterial3D.new()
+			hub_mat.albedo_color = Color(0.48, 0.51, 0.55)
+			hub_mat.metallic = 0.82
+			hub_mat.roughness = 0.25
+			hub.material_override = hub_mat
+			car.add_child(hub)
 
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -485,17 +524,45 @@ func _drive_player(delta: float) -> void:
 		player.linear_velocity = Vector3.ZERO
 
 func _drive_ai(car: RigidBody3D, delta: float) -> void:
-	var offset := player.global_position - car.global_position
-	offset.y = 0
-	var desired := offset.normalized()
+	if car.get_meta("wrecked", false):
+		return
+	var target := player.global_position
+	if current_mode == "RACE" and race_points.size() > 0:
+		var index: int = int(race_ai_checkpoint.get(car.get_instance_id(), 0))
+		target = race_points[index]
+		if car.global_position.distance_to(target) < 9.0:
+			index = (index + 1) % race_points.size()
+			race_ai_checkpoint[car.get_instance_id()] = index
+	var offset := target - car.global_position
+	offset.y = 0.0
+	if current_mode == "DERBY":
+		if absf(car.global_position.x) > 27.0 or absf(car.global_position.z) > 27.0:
+			offset = -car.global_position
+			offset.y = 0.0
+		elif offset.length() < 7.0:
+			offset += Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
+	var local_target := car.global_transform.basis.inverse() * offset.normalized()
+	var angle := atan2(local_target.x, -local_target.z)
+	var steer := clampf(angle * 1.8, -1.0, 1.0)
+	var speed := car.linear_velocity.length()
 	var forward := -car.global_transform.basis.z
-	var turn := forward.cross(desired).y
-	car.apply_torque(Vector3.UP * clamp(turn, -1.0, 1.0) * 9500.0)
-	car.apply_central_force(forward * 15000.0)
-	if car.linear_velocity.length() > 25.0:
-		car.linear_velocity = car.linear_velocity.normalized() * 25.0
+	var stuck_time: float = float(car.get_meta("stuck_time", 0.0))
+	if speed < 1.0 and offset.length() > 8.0:
+		stuck_time += delta
+	else:
+		stuck_time = 0.0
+	car.set_meta("stuck_time", stuck_time)
+	if stuck_time > 2.2:
+		car.apply_central_force(-forward * car.mass * 13.0)
+		car.apply_torque(Vector3.UP * -steer * car.mass * 1.5)
+	else:
+		car.apply_torque(Vector3.UP * -steer * car.mass * 2.4)
+		var throttle := 1.0 if absf(angle) < 1.1 else 0.58
+		car.apply_central_force(forward * car.mass * 17.0 * throttle)
+	if speed > 22.0:
+		car.linear_velocity = car.linear_velocity.normalized() * 22.0
 	if car.global_position.y < -8:
-		car.global_position = Vector3(randf_range(-20, 20), 2, randf_range(-20, 20))
+		car.global_position = Vector3(randf_range(-18, 18), 2, randf_range(-18, 18))
 		car.linear_velocity = Vector3.ZERO
 
 func _build_camera() -> void:
@@ -594,13 +661,142 @@ func _add_pedal(parent: CanvasLayer, caption: String, arrow: String, pos: Vector
 func _update_hud() -> void:
 	var speed := int(absf(player.linear_velocity.dot(-player.global_transform.basis.z)) * 3.6)
 	speed_label.text = "SPEED   %d km/h" % speed
-	health_label.text = "DAMAGE   %d%%" % int(100.0 - health)
-	count_label.text = "RIVALS   %d" % opponents.size()
+	health = float(player.get_meta("durability", 100.0))
+	health_label.text = "DURABILITY   %d%%" % int(health)
+	if current_mode == "RACE":
+		count_label.text = "LAP   %d / %d   CHECKPOINT %d/%d" % [race_lap, race_total_laps, race_checkpoint + 1, race_points.size()]
+	else:
+		var active := 0
+		for rival in opponents:
+			if is_instance_valid(rival) and not rival.get_meta("wrecked", false):
+				active += 1
+		count_label.text = "OPPONENTS   %d" % active
 	hud.text = current_mode
 
+func _add_car_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, color: Color, metallic: float, emissive: bool = false) -> void:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	part.mesh = mesh
+	part.position = at
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = metallic
+	material.roughness = 0.34 if metallic > 0.2 else 0.52
+	if emissive:
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = 0.7
+	part.material_override = material
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	car.add_child(part)
+
+func _build_race_route() -> void:
+	race_points.clear()
+	race_points = [Vector3(0, 1.0, 27), Vector3(24, 1.0, 18), Vector3(28, 1.0, -8), Vector3(16, 1.0, -27), Vector3(-12, 1.0, -28), Vector3(-28, 1.0, -10), Vector3(-25, 1.0, 17), Vector3(-10, 1.0, 27)]
+	race_checkpoint = 0
+	race_lap = 1
+	race_finished = false
+	race_ai_checkpoint.clear()
+	for point in race_points:
+		var marker := MeshInstance3D.new()
+		var ring := CylinderMesh.new()
+		ring.top_radius = 2.0
+		ring.bottom_radius = 2.0
+		ring.height = 0.18
+		marker.mesh = ring
+		marker.position = point + Vector3(0, 0.1, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.95, 0.62, 0.08)
+		mat.emission_enabled = true
+		mat.emission = Color(0.7, 0.28, 0.015)
+		marker.material_override = mat
+		add_child(marker)
+
+func _update_race_progress() -> void:
+	if player.global_position.distance_to(race_points[race_checkpoint]) < 8.0:
+		race_checkpoint += 1
+		if race_checkpoint >= race_points.size():
+			race_checkpoint = 0
+			race_lap += 1
+			if race_lap > race_total_laps:
+				race_finished = true
+				var dialog := AcceptDialog.new()
+				dialog.title = "RACE COMPLETE"
+				dialog.dialog_text = "You finished the 3-lap race."
+				add_child(dialog)
+				dialog.popup_centered()
+
 func _on_car_collision(other: Node, car: RigidBody3D) -> void:
-	if car == player and other in opponents:
-		var impact := player.linear_velocity.length()
-		if impact > 3.0:
-			health = maxf(0.0, health - impact * 0.22)
-			hits += 1
+	if car.get_meta("wrecked", false):
+		return
+	if other is RigidBody3D and other != car:
+		var relative_speed := (car.linear_velocity - other.linear_velocity).length()
+		if relative_speed > 2.5:
+			var now := elapsed
+			if now - float(car.get_meta("last_hit_time", -10.0)) > 0.18:
+				car.set_meta("last_hit_time", now)
+				_apply_car_damage(car, (relative_speed - 2.5) * 1.25, other.global_position)
+			if not other.get_meta("wrecked", false) and now - float(other.get_meta("last_hit_time", -10.0)) > 0.18:
+				other.set_meta("last_hit_time", now)
+				_apply_car_damage(other, (relative_speed - 2.5) * 1.25, car.global_position)
+
+func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) -> void:
+	var durability := maxf(0.0, float(car.get_meta("durability", 100.0)) - amount)
+	car.set_meta("durability", durability)
+	var body_mesh := car.get_meta("body_mesh") as MeshInstance3D
+	if is_instance_valid(body_mesh):
+		var local_hit := car.to_local(impact_from)
+		var dent := clampf(amount / 90.0, 0.015, 0.16)
+		body_mesh.scale.x = maxf(0.72, body_mesh.scale.x - dent * 0.12)
+		body_mesh.scale.y = maxf(0.62, body_mesh.scale.y - dent * 0.35)
+		body_mesh.scale.z = maxf(0.78, body_mesh.scale.z - dent * 0.10)
+		body_mesh.position.y = maxf(0.48, body_mesh.position.y - dent * 0.18)
+		for child in car.get_children():
+			if child is MeshInstance3D and child != body_mesh:
+				if absf(local_hit.x) > 0.55 and absf(child.position.x) > 0.8 and signf(local_hit.x) == signf(child.position.x):
+					child.position.x = move_toward(child.position.x, 0.0, dent * 0.5)
+	if durability <= 0.0:
+		_destroy_car(car)
+
+func _destroy_car(car: RigidBody3D) -> void:
+	if car.get_meta("wrecked", false):
+		return
+	car.set_meta("wrecked", true)
+	car.set_meta("durability", 0.0)
+	car.freeze = true
+	var wreck_mat := StandardMaterial3D.new()
+	wreck_mat.albedo_color = Color(0.10, 0.095, 0.09)
+	wreck_mat.roughness = 0.95
+	for child in car.get_children():
+		if child is MeshInstance3D:
+			child.material_override = wreck_mat
+	var burst := GPUParticles3D.new()
+	burst.amount = 36
+	burst.one_shot = true
+	burst.lifetime = 1.2
+	burst.explosiveness = 1.0
+	var particle_mesh := SphereMesh.new()
+	particle_mesh.radius = 0.12
+	particle_mesh.height = 0.24
+	burst.draw_pass_1 = particle_mesh
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3.UP
+	process.spread = 180.0
+	process.initial_velocity_min = 2.0
+	process.initial_velocity_max = 8.0
+	process.gravity = Vector3(0, -4.0, 0)
+	burst.process_material = process
+	car.add_child(burst)
+	burst.position.y = 0.8
+	burst.emitting = true
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(1.0, 0.24, 0.035)
+	flash.light_energy = 5.0
+	flash.omni_range = 9.0
+	car.add_child(flash)
+	var tween := create_tween()
+	tween.tween_property(flash, "light_energy", 0.0, 0.65)
+	tween.tween_callback(flash.queue_free)
+	if car in opponents:
+		opponents.erase(car)
