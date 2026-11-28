@@ -3,7 +3,18 @@ extends Node3D
 const ARENA_SIZE := 74.0
 const MAX_SPEED := 34.0
 const ACCELERATION := 25.0
-const STEER_RATE := 2.2
+const STEER_RATE := 2.85
+const STEER_ACCEL := 11.5
+const AI_STEER_RATE := 2.05
+const AI_STEER_ACCEL := 8.5
+const CAR_CATALOG = [
+	{"name":"Cinder 1.6","tier":"TIER 1 / STARTER","class":"ECONOMY HATCH","paint":Color(0.22,0.48,0.62),"width":1.82,"length":3.48,"cabin_width":1.48,"cabin_length":1.54,"cabin_height":0.54,"max_speed":28.0,"acceleration":19.0,"handling":2.35,"durability":128.0,"mass":1120.0},
+	{"name":"Rook RS","tier":"TIER 2 / STREET","class":"TUNER COUPE","paint":Color(0.80,0.80,0.77),"width":1.88,"length":3.78,"cabin_width":1.48,"cabin_length":1.48,"cabin_height":0.52,"max_speed":32.0,"acceleration":22.0,"handling":2.55,"durability":118.0,"mass":1240.0},
+	{"name":"Bastion V8","tier":"TIER 3 / PERFORMANCE","class":"MUSCLE COUPE","paint":Color(0.76,0.28,0.075),"width":2.02,"length":4.16,"cabin_width":1.56,"cabin_length":1.62,"cabin_height":0.58,"max_speed":35.0,"acceleration":25.0,"handling":2.25,"durability":150.0,"mass":1580.0},
+	{"name":"Vanta S","tier":"TIER 4 / SUPERCAR","class":"MID-ENGINE EXOTIC","paint":Color(0.08,0.44,0.32),"width":1.98,"length":4.18,"cabin_width":1.42,"cabin_length":1.42,"cabin_height":0.43,"max_speed":38.0,"acceleration":28.0,"handling":2.9,"durability":112.0,"mass":1360.0},
+	{"name":"Aurex R","tier":"TIER 5 / TRACK","class":"AERODYNAMIC SUPERCAR","paint":Color(0.78,0.70,0.12),"width":2.00,"length":4.30,"cabin_width":1.40,"cabin_length":1.48,"cabin_height":0.42,"max_speed":41.0,"acceleration":30.0,"handling":3.05,"durability":108.0,"mass":1320.0},
+	{"name":"Nyx W16","tier":"TIER 6 / HYPER","class":"HYPER GT","paint":Color(0.24,0.22,0.34),"width":2.04,"length":4.48,"cabin_width":1.46,"cabin_length":1.56,"cabin_height":0.45,"max_speed":44.0,"acceleration":32.0,"handling":2.8,"durability":122.0,"mass":1490.0}
+]
 
 var player: RigidBody3D
 var opponents: Array[RigidBody3D] = []
@@ -28,6 +39,7 @@ var race_lap := 1
 var race_total_laps := 3
 var race_finished := false
 var race_ai_checkpoint: Dictionary = {}
+var selected_car_index := 0
 
 func _ready() -> void:
 	_build_intro()
@@ -47,20 +59,24 @@ func _input(event: InputEvent) -> void:
 
 func _update_touch_controls() -> void:
 	var size := get_viewport().get_visible_rect().size
-	steer_axis = 0.0
+	var left_pressed := false
+	var right_pressed := false
 	touch_accel = false
 	touch_reverse = false
 	for point in touch_points.values():
 		var p: Vector2 = point
 		if p.y >= size.y * 0.62:
-			if p.x < size.x * 0.22:
-				steer_axis = -1.0
-			elif p.x < size.x * 0.43:
-				steer_axis = 1.0
-			elif p.x >= size.x * 0.82:
+			var x_ratio := p.x / maxf(size.x, 1.0)
+			# These ranges line up with the visible left/right pads and pedals.
+			if x_ratio < 0.125:
+				left_pressed = true
+			elif x_ratio < 0.24:
+				right_pressed = true
+			elif x_ratio >= 0.82:
 				touch_accel = true
-			elif p.x >= size.x * 0.64:
+			elif x_ratio >= 0.68:
 				touch_reverse = true
+	steer_axis = float(right_pressed) - float(left_pressed)
 
 func _build_intro() -> void:
 	screen_layer = CanvasLayer.new()
@@ -154,7 +170,7 @@ func _build_main_menu() -> void:
 	_add_menu_button(menu, "FREE DRIVE", func(): _start_game("FREE DRIVE"))
 	_add_menu_button(menu, "RACE  ·  3 LAPS", func(): _start_game("RACE"))
 	_add_menu_button(menu, "MULTIPLAYER  ·  COMING SOON", func(): _show_notice("Online multiplayer and cross-platform play are planned for a future update."))
-	_add_menu_button(menu, "GARAGE  ·  COMING SOON", func(): _show_notice("The free-car garage and upgrade system are planned for a future update."))
+	_add_menu_button(menu, "GARAGE  ·  6 CARS", _build_garage)
 
 	var footer := Label.new()
 	footer.text = "ANDROID BUILD  •  EARLY PROTOTYPE"
@@ -170,6 +186,121 @@ func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) 
 	button.add_theme_font_size_override("font_size", 19)
 	button.pressed.connect(action)
 	parent.add_child(button)
+
+func _build_garage() -> void:
+	for child in screen_layer.get_children():
+		child.queue_free()
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen_layer.add_child(root)
+	var background := ColorRect.new()
+	background.color = Color(0.012, 0.016, 0.021)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(background)
+	var title := Label.new()
+	title.text = "GARAGE  /  VEHICLE COLLECTION"
+	title.position = Vector2(58, 42)
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", Color(0.94, 0.96, 0.98))
+	root.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "SIX ORIGINAL DESIGNS  •  ALL CARS UNLOCKED"
+	subtitle.position = Vector2(62, 92)
+	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_color_override("font_color", Color(0.53, 0.60, 0.66))
+	root.add_child(subtitle)
+	var list_title := Label.new()
+	list_title.text = "SELECT A VEHICLE"
+	list_title.position = Vector2(65, 145)
+	list_title.add_theme_font_size_override("font_size", 17)
+	root.add_child(list_title)
+	for i in range(CAR_CATALOG.size()):
+		var profile: Dictionary = CAR_CATALOG[i]
+		var option := Button.new()
+		option.position = Vector2(62, 184 + i * 75)
+		option.size = Vector2(455, 62)
+		option.text = "%s     /     %s" % [profile["name"], profile["tier"]]
+		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		option.add_theme_font_size_override("font_size", 16)
+		option.focus_mode = Control.FOCUS_NONE
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.08, 0.10, 0.13)
+		style.border_color = Color(0.20, 0.25, 0.30)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(10)
+		if i == selected_car_index:
+			style.bg_color = Color(0.12, 0.19, 0.22)
+			style.border_color = Color(0.34, 0.78, 0.66)
+			style.set_border_width_all(2)
+		option.add_theme_stylebox_override("normal", style)
+		option.pressed.connect(_select_garage_car.bind(i))
+		root.add_child(option)
+	var preview := Panel.new()
+	preview.position = Vector2(565, 166)
+	preview.size = Vector2(640, 450)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.035, 0.045, 0.057)
+	panel_style.border_color = Color(0.20, 0.26, 0.30)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(16)
+	preview.add_theme_stylebox_override("panel", panel_style)
+	root.add_child(preview)
+	var chosen: Dictionary = CAR_CATALOG[selected_car_index]
+	var car_name := Label.new()
+	car_name.text = str(chosen["name"])
+	car_name.position = Vector2(36, 24)
+	car_name.add_theme_font_size_override("font_size", 34)
+	car_name.add_theme_color_override("font_color", Color(0.95, 0.97, 0.98))
+	preview.add_child(car_name)
+	var car_class := Label.new()
+	car_class.text = "%s   •   %s" % [chosen["tier"], chosen["class"]]
+	car_class.position = Vector2(38, 72)
+	car_class.add_theme_font_size_override("font_size", 14)
+	car_class.add_theme_color_override("font_color", Color(0.58, 0.68, 0.72))
+	preview.add_child(car_class)
+	var swatch := ColorRect.new()
+	swatch.position = Vector2(38, 120)
+	swatch.size = Vector2(150, 8)
+	swatch.color = chosen["paint"]
+	preview.add_child(swatch)
+	var silhouette := ColorRect.new()
+	silhouette.position = Vector2(220, 126)
+	silhouette.size = Vector2(300, 82)
+	silhouette.color = chosen["paint"]
+	preview.add_child(silhouette)
+	var window_shape := ColorRect.new()
+	window_shape.position = Vector2(272, 137)
+	window_shape.size = Vector2(190, 60)
+	window_shape.color = Color(0.055, 0.10, 0.14)
+	preview.add_child(window_shape)
+	var stats := Label.new()
+	stats.position = Vector2(40, 245)
+	stats.add_theme_font_size_override("font_size", 19)
+	stats.add_theme_color_override("font_color", Color(0.84, 0.88, 0.91))
+	stats.text = "TOP SPEED       %d km/h\n\nACCELERATION    %d\n\nHANDLING        %d / 40\n\nDURABILITY      %d" % [int(float(chosen["max_speed"]) * 3.6), int(chosen["acceleration"]), int(float(chosen["handling"]) * 10.0), int(chosen["durability"])]
+	preview.add_child(stats)
+	var select_button := Button.new()
+	select_button.text = "USE THIS CAR"
+	select_button.position = Vector2(365, 365)
+	select_button.size = Vector2(220, 54)
+	select_button.add_theme_font_size_override("font_size", 18)
+	select_button.pressed.connect(_return_to_main_menu)
+	preview.add_child(select_button)
+	var back := Button.new()
+	back.text = "← BACK"
+	back.position = Vector2(1045, 42)
+	back.size = Vector2(155, 48)
+	back.pressed.connect(_return_to_main_menu)
+	root.add_child(back)
+
+func _select_garage_car(index: int) -> void:
+	selected_car_index = clampi(index, 0, CAR_CATALOG.size() - 1)
+	_build_garage()
+
+func _return_to_main_menu() -> void:
+	for child in screen_layer.get_children():
+		child.queue_free()
+	_build_main_menu()
 
 func _show_notice(message: String) -> void:
 	var dialog := AcceptDialog.new()
@@ -216,8 +347,10 @@ func _build_scenery() -> void:
 	terrain.mesh = terrain_mesh
 	terrain.position.y = -0.48
 	var terrain_mat := StandardMaterial3D.new()
-	terrain_mat.albedo_color = Color(0.16, 0.22, 0.16)
+	terrain_mat.albedo_color = Color(0.42, 0.48, 0.37)
 	terrain_mat.roughness = 1.0
+	terrain_mat.albedo_texture = _make_noise_texture(0.035, 4)
+	terrain_mat.uv1_scale = Vector3(18, 18, 18)
 	terrain.material_override = terrain_mat
 	add_child(terrain)
 
@@ -304,6 +437,19 @@ func _build_scenery() -> void:
 		crown.material_override = crown_mat
 		add_child(crown)
 
+func _make_noise_texture(frequency: float, octaves: int) -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = frequency
+	noise.fractal_octaves = octaves
+	noise.fractal_gain = 0.48
+	var texture := NoiseTexture2D.new()
+	texture.width = 256
+	texture.height = 256
+	texture.seamless = true
+	texture.noise = noise
+	return texture
+
 func _build_world() -> void:
 	var world_env := WorldEnvironment.new()
 	var env := Environment.new()
@@ -319,14 +465,20 @@ func _build_world() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.85
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.12
+	env.glow_enabled = true
+	env.glow_intensity = 0.28
+	env.glow_bloom = 0.08
 	world_env.environment = env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -28, 0)
-	sun.light_energy = 1.15
+	sun.light_energy = 1.28
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 115.0
+	sun.shadow_bias = 0.035
+	sun.shadow_normal_bias = 1.6
 	add_child(sun)
 
 	_build_scenery()
@@ -339,8 +491,10 @@ func _build_world() -> void:
 	plane.size = Vector2(ARENA_SIZE, ARENA_SIZE)
 	floor_mesh.mesh = plane
 	var dirt := StandardMaterial3D.new()
-	dirt.albedo_color = Color(0.30, 0.24, 0.17)
-	dirt.roughness = 1.0
+	dirt.albedo_color = Color(0.58, 0.43, 0.29)
+	dirt.roughness = 0.96
+	dirt.albedo_texture = _make_noise_texture(0.075, 5)
+	dirt.uv1_scale = Vector3(22, 22, 22)
 	floor_mesh.material_override = dirt
 	floor_body.add_child(floor_mesh)
 	var floor_shape := CollisionShape3D.new()
@@ -389,181 +543,275 @@ func _build_world() -> void:
 		obstacle.position = p
 		add_child(obstacle)
 
-func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool) -> RigidBody3D:
+func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car_index: int = 0) -> RigidBody3D:
+	var profile_index := clampi(car_index, 0, CAR_CATALOG.size() - 1)
+	var profile: Dictionary = CAR_CATALOG[profile_index]
+	var car_width := float(profile["width"])
+	var car_length := float(profile["length"])
+	var cabin_width := float(profile["cabin_width"])
+	var cabin_length := float(profile["cabin_length"])
+	var cabin_height := float(profile["cabin_height"])
 	var car := RigidBody3D.new()
 	car.name = car_name
-	car.mass = 1250.0
+	car.mass = float(profile["mass"])
 	car.gravity_scale = 1.0
-	car.linear_damp = 0.18
-	car.angular_damp = 2.4
+	car.linear_damp = 0.20
+	car.angular_damp = 0.85
 	car.continuous_cd = true
 	car.position = at
 	car.contact_monitor = true
-	car.max_contacts_reported = 8
+	car.max_contacts_reported = 12
 	car.collision_layer = 1
 	car.collision_mask = 1
 	add_child(car)
 
 	var body_mesh := MeshInstance3D.new()
-	var body := BoxMesh.new()
-	body.size = Vector3(2.05, 0.48, 3.65)
-	body_mesh.mesh = body
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = paint
-	mat.metallic = 0.25
-	mat.roughness = 0.48
-	body_mesh.material_override = mat
-	body_mesh.position.y = 0.72
+	body_mesh.mesh = _create_body_shell(car_width, car_length)
+	var paint_material := StandardMaterial3D.new()
+	paint_material.albedo_color = paint
+	paint_material.metallic = 0.68
+	paint_material.roughness = 0.24
+	paint_material.clearcoat_enabled = true
+	paint_material.clearcoat = 0.78
+	paint_material.clearcoat_roughness = 0.18
+	paint_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	body_mesh.material_override = paint_material
+	body_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	car.add_child(body_mesh)
+	var shell_arrays: Array = body_mesh.mesh.surface_get_arrays(0)
+	var shell_vertices: PackedVector3Array = shell_arrays[Mesh.ARRAY_VERTEX]
 	car.set_meta("body_mesh", body_mesh)
-	car.set_meta("durability", 100.0)
+	car.set_meta("durability", float(profile["durability"]))
+	car.set_meta("max_durability", float(profile["durability"]))
 	car.set_meta("last_hit_time", -10.0)
 	car.set_meta("wrecked", false)
-	_add_car_panel(car, Vector3(0, 0.78, -1.25), Vector3(1.92, 0.24, 1.15), paint, 0.22)
-	_add_car_panel(car, Vector3(0, 0.78, 1.28), Vector3(1.92, 0.24, 1.0), paint, 0.22)
-	_add_car_panel(car, Vector3(0, 1.18, -0.15), Vector3(1.58, 0.62, 1.72), Color(0.055, 0.085, 0.105), 0.12)
-	_add_car_panel(car, Vector3(0, 1.49, -0.15), Vector3(1.48, 0.08, 1.55), paint, 0.18)
-	_add_car_panel(car, Vector3(0, 0.48, -2.12), Vector3(2.12, 0.18, 0.24), Color(0.24, 0.26, 0.28), 0.45)
-	_add_car_panel(car, Vector3(0, 0.48, 2.12), Vector3(2.12, 0.18, 0.24), Color(0.24, 0.26, 0.28), 0.45)
+	car.set_meta("top_speed", float(profile["max_speed"]))
+	car.set_meta("acceleration", float(profile["acceleration"]))
+	car.set_meta("handling", float(profile["handling"]))
+	car.set_meta("car_index", profile_index)
+	car.set_meta("shell_vertices", shell_vertices.duplicate())
+	car.set_meta("smoke_created", false)
+	car.set_meta("fire_created", false)
+
+	# Smooth hood, rear deck and rounded cabin give each tier a different silhouette.
+	_add_ellipsoid_panel(car, Vector3(0, 0.80, -car_length * 0.29), Vector3(car_width * 0.47, 0.17, car_length * 0.25), paint, 0.65, true)
+	_add_ellipsoid_panel(car, Vector3(0, 0.78, car_length * 0.31), Vector3(car_width * 0.46, 0.15, car_length * 0.21), paint, 0.65, true)
+	_add_ellipsoid_panel(car, Vector3(0, 1.11, -0.06), Vector3(cabin_width * 0.50, cabin_height, cabin_length * 0.50), Color(0.035, 0.065, 0.085), 0.58, true)
+	_add_ellipsoid_panel(car, Vector3(0, 1.11 + cabin_height * 0.72, -0.06), Vector3(cabin_width * 0.43, 0.065, cabin_length * 0.39), paint, 0.72, true)
 	for side in [-1.0, 1.0]:
-		_add_car_panel(car, Vector3(side * 1.035, 0.92, -0.55), Vector3(0.10, 0.42, 1.12), paint, 0.3)
-		_add_car_panel(car, Vector3(side * 1.035, 0.92, 0.75), Vector3(0.10, 0.42, 0.92), paint, 0.3)
-		_add_car_panel(car, Vector3(side * 0.72, 0.79, -1.88), Vector3(0.34, 0.16, 0.07), Color(0.88, 0.92, 1.0), 0.1, true)
-		_add_car_panel(car, Vector3(side * 0.72, 0.79, 1.88), Vector3(0.34, 0.16, 0.07), Color(0.8, 0.035, 0.02), 0.1, true)
+		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.48, 0.64, 0.0), Vector3(0.085, 0.14, car_length * 0.34), Color(0.10, 0.12, 0.14), 0.72, true)
+		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.33, 0.77, -car_length * 0.48), Vector3(0.22, 0.09, 0.055), Color(0.84, 0.92, 1.0), 0.15, false, true)
+		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.33, 0.77, car_length * 0.48), Vector3(0.22, 0.085, 0.055), Color(0.90, 0.035, 0.018), 0.15, false, true)
 
-	var cabin_mesh := MeshInstance3D.new()
-	var cabin := BoxMesh.new()
-	cabin.size = Vector3(1.72, 0.72, 1.8)
-	cabin_mesh.mesh = cabin
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.075, 0.12, 0.15)
-	glass.metallic = 0.45
-	glass.roughness = 0.18
-	cabin_mesh.material_override = glass
-	cabin_mesh.position = Vector3(0, 1.32, -0.15)
-	car.add_child(cabin_mesh)
-
-	for x in [-1.12, 1.12]:
-		for z in [-1.28, 1.28]:
+	for x in [-car_width * 0.51, car_width * 0.51]:
+		for z in [-car_length * 0.32, car_length * 0.32]:
 			var wheel := MeshInstance3D.new()
-			var cylinder := CylinderMesh.new()
-			cylinder.top_radius = 0.43
-			cylinder.bottom_radius = 0.43
-			cylinder.height = 0.28
-			wheel.mesh = cylinder
+			var tire := CylinderMesh.new()
+			tire.top_radius = 0.39
+			tire.bottom_radius = 0.39
+			tire.height = 0.30
+			wheel.mesh = tire
 			wheel.rotation_degrees.z = 90
-			wheel.position = Vector3(x, 0.43, z)
+			wheel.position = Vector3(x, 0.42, z)
 			var rubber := StandardMaterial3D.new()
-			rubber.albedo_color = Color(0.035, 0.035, 0.04)
+			rubber.albedo_color = Color(0.025, 0.027, 0.03)
+			rubber.roughness = 0.96
 			wheel.material_override = rubber
 			car.add_child(wheel)
 			var hub := MeshInstance3D.new()
 			var hub_mesh := CylinderMesh.new()
 			hub_mesh.top_radius = 0.19
 			hub_mesh.bottom_radius = 0.19
-			hub_mesh.height = 0.30
+			hub_mesh.height = 0.31
 			hub.mesh = hub_mesh
 			hub.rotation_degrees.z = 90
-			hub.position = Vector3(x, 0.43, z)
+			hub.position = Vector3(x, 0.42, z)
 			var hub_mat := StandardMaterial3D.new()
-			hub_mat.albedo_color = Color(0.48, 0.51, 0.55)
-			hub_mat.metallic = 0.82
-			hub_mat.roughness = 0.25
+			hub_mat.albedo_color = Color(0.48, 0.52, 0.56)
+			hub_mat.metallic = 0.88
+			hub_mat.roughness = 0.22
 			hub.material_override = hub_mat
 			car.add_child(hub)
 
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(2.15, 1.0, 4.0)
+	shape.size = Vector3(car_width + 0.12, 0.92, car_length + 0.18)
 	collision.shape = shape
 	collision.position.y = 0.68
 	car.add_child(collision)
-
-	var bumper := MeshInstance3D.new()
-	var bumper_mesh := BoxMesh.new()
-	bumper_mesh.size = Vector3(2.25, 0.2, 0.25)
-	bumper.mesh = bumper_mesh
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.18, 0.19, 0.2)
-	bumper.material_override = steel
-	bumper.position = Vector3(0, 0.42, -2.05)
-	car.add_child(bumper)
+	_add_car_panel(car, Vector3(0, 0.44, -car_length * 0.51), Vector3(car_width + 0.18, 0.16, 0.20), Color(0.16, 0.18, 0.20), 0.82)
+	_add_car_panel(car, Vector3(0, 0.44, car_length * 0.51), Vector3(car_width + 0.18, 0.16, 0.20), Color(0.16, 0.18, 0.20), 0.82)
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
+func _create_body_shell(width: float, length: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x := width * 0.5
+	var front := -length * 0.5
+	var rear := length * 0.5
+	var flb := Vector3(-x, 0.48, front)
+	var frb := Vector3(x, 0.48, front)
+	var rlb := Vector3(-x, 0.48, rear)
+	var rrb := Vector3(x, 0.48, rear)
+	var flt := Vector3(-x * 0.82, 0.91, front + 0.24)
+	var frt := Vector3(x * 0.82, 0.91, front + 0.24)
+	var rlt := Vector3(-x * 0.92, 0.87, rear - 0.20)
+	var rrt := Vector3(x * 0.92, 0.87, rear - 0.20)
+	_add_quad(st, flb, frb, frt, flt)
+	_add_quad(st, rlb, rlt, rrt, rrb)
+	_add_quad(st, flb, flt, rlt, rlb)
+	_add_quad(st, frb, rrb, rrt, frt)
+	_add_quad(st, flt, frt, rrt, rlt)
+	_add_quad(st, flb, rlb, rrb, frb)
+	st.generate_normals()
+	return st.commit()
+
+func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.add_vertex(c)
+	st.add_vertex(a)
+	st.add_vertex(c)
+	st.add_vertex(d)
+
+func _add_ellipsoid_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, color: Color, metallic: float, deformable: bool = false, emissive: bool = false) -> void:
+	var part := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 24
+	sphere.rings = 12
+	part.mesh = sphere
+	part.position = at
+	part.scale = dimensions
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = metallic
+	material.roughness = 0.28 if metallic > 0.3 else 0.48
+	if emissive:
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = 1.1
+	part.material_override = material
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	part.set_meta("deformable", deformable)
+	car.add_child(part)
+
 func _build_player() -> void:
-	player = _make_car("Player", Color(0.86, 0.12, 0.055), Vector3(0, 1.5, 20), true)
+	var profile: Dictionary = CAR_CATALOG[selected_car_index]
+	player = _make_car("Player", profile["paint"], Vector3(0, 1.5, 20), true, selected_car_index)
 	player.freeze = false
 
 func _build_opponents() -> void:
-	var paints := [Color(0.08, 0.35, 0.82), Color(0.9, 0.66, 0.06), Color(0.12, 0.58, 0.25), Color(0.55, 0.16, 0.68), Color(0.82, 0.82, 0.78)]
 	var starts := [Vector3(-18, 1.5, -12), Vector3(18, 1.5, -14), Vector3(-22, 1.5, 8), Vector3(22, 1.5, 10), Vector3(0, 1.5, -25)]
-	for i in starts.size():
-		var rival := _make_car("Rival_%d" % i, paints[i], starts[i], false)
+	for i in range(starts.size()):
+		var profile_index := (i + 1) % CAR_CATALOG.size()
+		var profile: Dictionary = CAR_CATALOG[profile_index]
+		var rival := _make_car("Rival_%d" % i, profile["paint"], starts[i], false, profile_index)
 		rival.rotation.y = randf_range(-PI, PI)
 		opponents.append(rival)
 
 func _drive_player(delta: float) -> void:
+	if not is_instance_valid(player) or player.get_meta("wrecked", false):
+		return
 	var forward := -player.global_transform.basis.z
 	var speed := player.linear_velocity.dot(forward)
 	var throttle := 0.0
-	if touch_accel or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): throttle += 1.0
-	if touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): throttle -= 1.0
-	player.apply_central_force(forward * throttle * ACCELERATION * player.mass)
+	if touch_accel or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		throttle += 1.0
+	if touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		throttle -= 1.0
+	var acceleration := float(player.get_meta("acceleration", ACCELERATION))
+	player.apply_central_force(forward * throttle * acceleration * player.mass)
 	var steer := steer_axis
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): steer -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): steer += 1.0
-	if abs(speed) > 0.8:
-		player.apply_torque(Vector3.UP * steer * STEER_RATE * player.mass * clamp(abs(speed) / 10.0, 0.25, 1.0) * sign(speed))
-	if speed > MAX_SPEED:
-		player.linear_velocity -= forward * (speed - MAX_SPEED)
-	if speed < -12.0:
-		player.linear_velocity -= forward * (speed + 12.0)
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		steer -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		steer += 1.0
+	steer = clampf(steer, -1.0, 1.0)
+	var speed_factor := clampf(absf(speed) / 7.0, 0.20, 1.0)
+	var travel_direction := -1.0 if speed < -0.2 else 1.0
+	var handling := float(player.get_meta("handling", STEER_RATE))
+	var desired_yaw_rate := -steer * travel_direction * handling * speed_factor
+	player.angular_velocity.y = move_toward(player.angular_velocity.y, desired_yaw_rate, STEER_ACCEL * delta)
+	var max_speed := float(player.get_meta("top_speed", MAX_SPEED))
+	if speed > max_speed:
+		player.linear_velocity -= forward * (speed - max_speed)
+	if speed < -11.0:
+		player.linear_velocity -= forward * (speed + 11.0)
 	if player.global_position.y < -8:
 		player.global_position = Vector3(0, 2, 18)
 		player.linear_velocity = Vector3.ZERO
+		player.angular_velocity = Vector3.ZERO
 
 func _drive_ai(car: RigidBody3D, delta: float) -> void:
-	if car.get_meta("wrecked", false):
+	if car.get_meta("wrecked", false) or not is_instance_valid(player):
 		return
-	var target := player.global_position
+	var target := player.global_position + player.linear_velocity * 0.42
 	if current_mode == "RACE" and race_points.size() > 0:
 		var index: int = int(race_ai_checkpoint.get(car.get_instance_id(), 0))
 		target = race_points[index]
 		if car.global_position.distance_to(target) < 9.0:
 			index = (index + 1) % race_points.size()
 			race_ai_checkpoint[car.get_instance_id()] = index
-	var offset := target - car.global_position
-	offset.y = 0.0
+	var desired := target - car.global_position
+	desired.y = 0.0
+	if desired.length() < 0.1:
+		return
+	var wall_limit := ARENA_SIZE * 0.5 - 8.0
+	var avoidance := Vector3.ZERO
+	var edge_x := wall_limit - absf(car.global_position.x)
+	var edge_z := wall_limit - absf(car.global_position.z)
+	if edge_x < 7.0:
+		avoidance.x -= signf(car.global_position.x) * (7.0 - edge_x) * 2.2
+	if edge_z < 7.0:
+		avoidance.z -= signf(car.global_position.z) * (7.0 - edge_z) * 2.2
+	for obstacle_position in [Vector3(-15, 0, -12), Vector3(15, 0, -12), Vector3(-15, 0, 12), Vector3(15, 0, 12)]:
+		var away := car.global_position - obstacle_position
+		away.y = 0.0
+		var obstacle_distance := away.length()
+		if obstacle_distance < 7.0 and obstacle_distance > 0.1:
+			avoidance += away.normalized() * (7.0 - obstacle_distance) * 1.8
 	if current_mode == "DERBY":
-		if absf(car.global_position.x) > 27.0 or absf(car.global_position.z) > 27.0:
-			offset = -car.global_position
-			offset.y = 0.0
-		elif offset.length() < 7.0:
-			offset += Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
-	var local_target := car.global_transform.basis.inverse() * offset.normalized()
+		desired += avoidance
+		if car.global_position.distance_to(player.global_position) < 16.0:
+			desired = player.global_position + player.linear_velocity * 0.58 - car.global_position + avoidance
+	elif avoidance.length() > 0.1:
+		desired += avoidance * 0.45
+	if desired.length() < 0.1:
+		return
+	var local_target := car.global_transform.basis.inverse() * desired.normalized()
 	var angle := atan2(local_target.x, -local_target.z)
-	var steer := clampf(angle * 1.8, -1.0, 1.0)
+	var steer_input := clampf(angle / 0.72, -1.0, 1.0)
+	var forward_speed := car.linear_velocity.dot(-car.global_transform.basis.z)
+	var travel_direction := -1.0 if forward_speed < -0.2 else 1.0
+	var yaw_target := -steer_input * AI_STEER_RATE * travel_direction
+	car.angular_velocity.y = move_toward(car.angular_velocity.y, yaw_target, AI_STEER_ACCEL * delta)
 	var speed := car.linear_velocity.length()
-	var forward := -car.global_transform.basis.z
+	var top_speed := minf(25.0, float(car.get_meta("top_speed", 32.0)) * 0.78)
 	var stuck_time: float = float(car.get_meta("stuck_time", 0.0))
-	if speed < 1.0 and offset.length() > 8.0:
+	if speed < 1.0 and desired.length() > 9.0:
 		stuck_time += delta
 	else:
-		stuck_time = 0.0
+		stuck_time = maxf(0.0, stuck_time - delta * 1.5)
 	car.set_meta("stuck_time", stuck_time)
-	if stuck_time > 2.2:
-		car.apply_central_force(-forward * car.mass * 13.0)
-		car.apply_torque(Vector3.UP * -steer * car.mass * 1.5)
-	else:
-		car.apply_torque(Vector3.UP * -steer * car.mass * 2.4)
-		var throttle := 1.0 if absf(angle) < 1.1 else 0.58
-		car.apply_central_force(forward * car.mass * 17.0 * throttle)
-	if speed > 22.0:
-		car.linear_velocity = car.linear_velocity.normalized() * 22.0
+	var throttle := 1.0
+	if absf(angle) > 1.45:
+		throttle = 0.35
+	elif absf(angle) > 0.9:
+		throttle = 0.62
+	if stuck_time > 2.0 and stuck_time < 2.85:
+		throttle = -0.75
+	if stuck_time > 3.2:
+		car.set_meta("stuck_time", 0.0)
+		car.angular_velocity.y += -signf(angle) * 0.65
+	var acceleration := float(car.get_meta("acceleration", 22.0)) * 0.88
+	car.apply_central_force(-car.global_transform.basis.z * car.mass * acceleration * throttle)
+	if speed > top_speed:
+		car.linear_velocity = car.linear_velocity.normalized() * top_speed
 	if car.global_position.y < -8:
 		car.global_position = Vector3(randf_range(-18, 18), 2, randf_range(-18, 18))
 		car.linear_velocity = Vector3.ZERO
+		car.angular_velocity = Vector3.ZERO
 
 func _build_camera() -> void:
 	camera_rig = Node3D.new()
@@ -662,7 +910,8 @@ func _update_hud() -> void:
 	var speed := int(absf(player.linear_velocity.dot(-player.global_transform.basis.z)) * 3.6)
 	speed_label.text = "SPEED   %d km/h" % speed
 	health = float(player.get_meta("durability", 100.0))
-	health_label.text = "DURABILITY   %d%%" % int(health)
+	var max_health := maxf(1.0, float(player.get_meta("max_durability", 100.0)))
+	health_label.text = "DURABILITY   %d%%" % int(health / max_health * 100.0)
 	if current_mode == "RACE":
 		count_label.text = "LAP   %d / %d   CHECKPOINT %d/%d" % [race_lap, race_total_laps, race_checkpoint + 1, race_points.size()]
 	else:
@@ -745,19 +994,98 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	var durability := maxf(0.0, float(car.get_meta("durability", 100.0)) - amount)
 	car.set_meta("durability", durability)
 	var body_mesh := car.get_meta("body_mesh") as MeshInstance3D
-	if is_instance_valid(body_mesh):
-		var local_hit := car.to_local(impact_from)
-		var dent := clampf(amount / 90.0, 0.015, 0.16)
-		body_mesh.scale.x = maxf(0.72, body_mesh.scale.x - dent * 0.12)
-		body_mesh.scale.y = maxf(0.62, body_mesh.scale.y - dent * 0.35)
-		body_mesh.scale.z = maxf(0.78, body_mesh.scale.z - dent * 0.10)
-		body_mesh.position.y = maxf(0.48, body_mesh.position.y - dent * 0.18)
-		for child in car.get_children():
-			if child is MeshInstance3D and child != body_mesh:
-				if absf(local_hit.x) > 0.55 and absf(child.position.x) > 0.8 and signf(local_hit.x) == signf(child.position.x):
-					child.position.x = move_toward(child.position.x, 0.0, dent * 0.5)
+	var profile: Dictionary = CAR_CATALOG[clampi(int(car.get_meta("car_index", 0)), 0, CAR_CATALOG.size() - 1)]
+	var half_width := float(profile["width"]) * 0.5
+	var half_length := float(profile["length"]) * 0.5
+	var local_hit := car.to_local(impact_from)
+	var impact_direction := Vector3(local_hit.x, 0.0, local_hit.z)
+	if impact_direction.length() < 0.35:
+		impact_direction = Vector3(0, 0, -1)
+	impact_direction = impact_direction.normalized()
+	var hit_center := Vector3(clampf(local_hit.x, -half_width, half_width), 0.70, clampf(local_hit.z, -half_length, half_length))
+	var dent_depth := clampf(amount * 0.014, 0.035, 0.46)
+	# Rebuild the shell mesh with a localized inward dent around the impact point.
+	if is_instance_valid(body_mesh) and body_mesh.mesh != null and body_mesh.mesh.get_surface_count() > 0:
+		var arrays: Array = body_mesh.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var rebuilt := SurfaceTool.new()
+		rebuilt.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for vertex in vertices:
+			var radius := Vector2(vertex.x - hit_center.x, vertex.z - hit_center.z).length()
+			var falloff := exp(-radius * radius / 1.35)
+			var push := dent_depth * falloff
+			var deformed := vertex - impact_direction * push
+			deformed.y -= push * 0.32
+			rebuilt.add_vertex(deformed)
+		rebuilt.generate_normals()
+		body_mesh.mesh = rebuilt.commit()
+	# Hood, rear deck and side panels buckle independently around the impact.
+	for child in car.get_children():
+		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
+			var offset := child.position - hit_center
+			var distance := Vector2(offset.x, offset.z).length()
+			var influence := exp(-distance * distance / 2.2)
+			if influence > 0.06:
+				child.position -= impact_direction * dent_depth * influence * 0.72
+				child.position.y = maxf(0.36, child.position.y - dent_depth * influence * 0.16)
+				child.rotation.z += signf(-impact_direction.x) * dent_depth * influence * 0.20
+				child.scale *= Vector3(1.0 - dent_depth * influence * 0.12, 1.0 - dent_depth * influence * 0.08, 1.0 - dent_depth * influence * 0.10)
+	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.62 and not car.get_meta("smoke_created", false):
+		_create_engine_smoke(car)
+	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false):
+		_create_engine_fire(car)
 	if durability <= 0.0:
 		_destroy_car(car)
+
+func _create_engine_smoke(car: RigidBody3D) -> void:
+	car.set_meta("smoke_created", true)
+	var smoke := CPUParticles3D.new()
+	smoke.name = "EngineSmoke"
+	smoke.amount = 42
+	smoke.lifetime = 3.6
+	smoke.emitting = true
+	smoke.direction = Vector3.UP
+	smoke.spread = 18.0
+	smoke.gravity = Vector3(0, 0.8, 0)
+	smoke.initial_velocity_min = 0.25
+	smoke.initial_velocity_max = 1.4
+	smoke.scale_amount_min = 0.25
+	smoke.scale_amount_max = 0.9
+	smoke.color = Color(0.13, 0.14, 0.15, 0.66)
+	var puff := SphereMesh.new()
+	puff.radius = 0.22
+	puff.height = 0.44
+	smoke.draw_pass_1 = puff
+	smoke.position = Vector3(0, 1.02, 0.62)
+	car.add_child(smoke)
+
+func _create_engine_fire(car: RigidBody3D) -> void:
+	car.set_meta("fire_created", true)
+	var flame := CPUParticles3D.new()
+	flame.name = "EngineFlames"
+	flame.amount = 24
+	flame.lifetime = 0.72
+	flame.emitting = true
+	flame.direction = Vector3.UP
+	flame.spread = 22.0
+	flame.gravity = Vector3(0, 1.4, 0)
+	flame.initial_velocity_min = 0.35
+	flame.initial_velocity_max = 2.3
+	flame.scale_amount_min = 0.13
+	flame.scale_amount_max = 0.42
+	flame.color = Color(1.0, 0.22, 0.025, 0.88)
+	var flame_mesh := SphereMesh.new()
+	flame_mesh.radius = 0.18
+	flame_mesh.height = 0.36
+	flame.draw_pass_1 = flame_mesh
+	flame.position = Vector3(0, 0.90, 0.62)
+	car.add_child(flame)
+	var fire_light := OmniLight3D.new()
+	fire_light.light_color = Color(1.0, 0.24, 0.035)
+	fire_light.light_energy = 1.2
+	fire_light.omni_range = 5.0
+	fire_light.position = Vector3(0, 1.0, 0.55)
+	car.add_child(fire_light)
 
 func _destroy_car(car: RigidBody3D) -> void:
 	if car.get_meta("wrecked", false):
@@ -766,37 +1094,82 @@ func _destroy_car(car: RigidBody3D) -> void:
 	car.set_meta("durability", 0.0)
 	car.freeze = true
 	var wreck_mat := StandardMaterial3D.new()
-	wreck_mat.albedo_color = Color(0.10, 0.095, 0.09)
-	wreck_mat.roughness = 0.95
+	wreck_mat.albedo_color = Color(0.075, 0.068, 0.062)
+	wreck_mat.metallic = 0.12
+	wreck_mat.roughness = 0.98
 	for child in car.get_children():
 		if child is MeshInstance3D:
 			child.material_override = wreck_mat
-	var burst := GPUParticles3D.new()
-	burst.amount = 36
-	burst.one_shot = true
-	burst.lifetime = 1.2
-	burst.explosiveness = 1.0
-	var particle_mesh := SphereMesh.new()
-	particle_mesh.radius = 0.12
-	particle_mesh.height = 0.24
-	burst.draw_pass_1 = particle_mesh
-	var process := ParticleProcessMaterial.new()
-	process.direction = Vector3.UP
-	process.spread = 180.0
-	process.initial_velocity_min = 2.0
-	process.initial_velocity_max = 8.0
-	process.gravity = Vector3(0, -4.0, 0)
-	burst.process_material = process
-	car.add_child(burst)
-	burst.position.y = 0.8
-	burst.emitting = true
+	var smoke_burst := CPUParticles3D.new()
+	smoke_burst.name = "WreckSmoke"
+	smoke_burst.amount = 58
+	smoke_burst.one_shot = true
+	smoke_burst.explosiveness = 0.92
+	smoke_burst.lifetime = 4.6
+	smoke_burst.emitting = true
+	smoke_burst.direction = Vector3.UP
+	smoke_burst.spread = 28.0
+	smoke_burst.gravity = Vector3(0, 1.2, 0)
+	smoke_burst.initial_velocity_min = 1.0
+	smoke_burst.initial_velocity_max = 3.6
+	smoke_burst.scale_amount_min = 0.65
+	smoke_burst.scale_amount_max = 1.65
+	smoke_burst.color = Color(0.105, 0.095, 0.085, 0.82)
+	var smoke_mesh := SphereMesh.new()
+	smoke_mesh.radius = 0.42
+	smoke_mesh.height = 0.84
+	smoke_burst.draw_pass_1 = smoke_mesh
+	smoke_burst.position = Vector3(0, 0.85, 0)
+	car.add_child(smoke_burst)
+	var fire_burst := CPUParticles3D.new()
+	fire_burst.name = "WreckFireBurst"
+	fire_burst.amount = 34
+	fire_burst.one_shot = true
+	fire_burst.explosiveness = 1.0
+	fire_burst.lifetime = 0.72
+	fire_burst.emitting = true
+	fire_burst.direction = Vector3.UP
+	fire_burst.spread = 180.0
+	fire_burst.gravity = Vector3(0, -5.0, 0)
+	fire_burst.initial_velocity_min = 3.5
+	fire_burst.initial_velocity_max = 9.0
+	fire_burst.scale_amount_min = 0.15
+	fire_burst.scale_amount_max = 0.46
+	fire_burst.color = Color(1.0, 0.25, 0.025, 0.92)
+	var fire_mesh := SphereMesh.new()
+	fire_mesh.radius = 0.13
+	fire_mesh.height = 0.26
+	fire_burst.draw_pass_1 = fire_mesh
+	fire_burst.position.y = 0.65
+	car.add_child(fire_burst)
+	var sparks := CPUParticles3D.new()
+	sparks.name = "WreckSparks"
+	sparks.amount = 22
+	sparks.one_shot = true
+	sparks.explosiveness = 1.0
+	sparks.lifetime = 0.68
+	sparks.emitting = true
+	sparks.direction = Vector3.UP
+	sparks.spread = 180.0
+	sparks.gravity = Vector3(0, -10.0, 0)
+	sparks.initial_velocity_min = 7.0
+	sparks.initial_velocity_max = 15.0
+	sparks.scale_amount_min = 0.45
+	sparks.scale_amount_max = 0.95
+	sparks.color = Color(1.0, 0.65, 0.16, 1.0)
+	var spark_mesh := BoxMesh.new()
+	spark_mesh.size = Vector3(0.045, 0.045, 0.20)
+	sparks.draw_pass_1 = spark_mesh
+	sparks.position.y = 0.65
+	car.add_child(sparks)
 	var flash := OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.24, 0.035)
-	flash.light_energy = 5.0
-	flash.omni_range = 9.0
+	flash.light_color = Color(1.0, 0.20, 0.025)
+	flash.light_energy = 7.0
+	flash.omni_range = 12.0
+	flash.position.y = 1.0
 	car.add_child(flash)
 	var tween := create_tween()
-	tween.tween_property(flash, "light_energy", 0.0, 0.65)
+	tween.tween_property(flash, "light_energy", 0.0, 0.72)
 	tween.tween_callback(flash.queue_free)
 	if car in opponents:
 		opponents.erase(car)
