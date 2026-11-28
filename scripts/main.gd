@@ -731,7 +731,7 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 	if car.get_meta("wrecked", false):
 		return
 	if other is RigidBody3D and other != car:
-		var relative_speed := (car.linear_velocity - other.linear_velocity).length()
+		var relative_speed: float = (car.linear_velocity - other.linear_velocity).length()
 		if relative_speed > 2.5:
 			var now := elapsed
 			if now - float(car.get_meta("last_hit_time", -10.0)) > 0.18:

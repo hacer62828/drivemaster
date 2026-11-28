@@ -63,8 +63,16 @@ jobs:
           test -s "$TEMPLATE_DIR/android_debug.apk"
           test -s "$TEMPLATE_DIR/android_release.apk"
 
-      - name: Import project
-        run: godot --headless --editor --path . --quit
+      - name: Import project and validate scripts
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG_FILE="$(mktemp)"
+          godot --headless --editor --path . --quit 2>&1 | tee "$LOG_FILE"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$LOG_FILE"; then
+            echo "Godot reported a GDScript error; refusing to package a broken APK."
+            exit 1
+          fi
 
       - name: Export Android APK
         run: |
