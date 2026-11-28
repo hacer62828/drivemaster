@@ -11,7 +11,7 @@ A mobile-first 3D demolition derby prototype built in Godot 4.3. The project is 
 - Android APK build workflow through GitHub Actions
 
 ## Build
-Open the project with Godot 4.3. For an Android build, install/configure the Android export templates and SDK, then export using the **Android** preset. GitHub Actions runs the same headless export and uploads the APK as an artifact when the build succeeds.
+Open the project with Godot 4.3 and use the **Android** export preset. The GitHub Actions workflow installs the required SDK components, checks for the prebuilt Android export templates, exports a debug APK, and uploads it as an artifact when the build succeeds.
 
 ## Reference research
 The following public pages/videos were reviewed for high-level visual and feature reference. They are references, not bundled game assets:
