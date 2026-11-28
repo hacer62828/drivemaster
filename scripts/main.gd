@@ -766,9 +766,9 @@ func _drive_ai(car: RigidBody3D, delta: float) -> void:
 	if edge_z < 7.0:
 		avoidance.z -= signf(car.global_position.z) * (7.0 - edge_z) * 2.2
 	for obstacle_position in [Vector3(-15, 0, -12), Vector3(15, 0, -12), Vector3(-15, 0, 12), Vector3(15, 0, 12)]:
-		var away := car.global_position - obstacle_position
+		var away: Vector3 = car.global_position - obstacle_position
 		away.y = 0.0
-		var obstacle_distance := away.length()
+		var obstacle_distance: float = away.length()
 		if obstacle_distance < 7.0 and obstacle_distance > 0.1:
 			avoidance += away.normalized() * (7.0 - obstacle_distance) * 1.8
 	if current_mode == "DERBY":
@@ -1022,14 +1022,15 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	# Hood, rear deck and side panels buckle independently around the impact.
 	for child in car.get_children():
 		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
-			var offset := child.position - hit_center
-			var distance := Vector2(offset.x, offset.z).length()
-			var influence := exp(-distance * distance / 2.2)
+			var panel: MeshInstance3D = child
+			var offset: Vector3 = panel.position - hit_center
+			var distance: float = Vector2(offset.x, offset.z).length()
+			var influence: float = exp(-distance * distance / 2.2)
 			if influence > 0.06:
-				child.position -= impact_direction * dent_depth * influence * 0.72
-				child.position.y = maxf(0.36, child.position.y - dent_depth * influence * 0.16)
-				child.rotation.z += signf(-impact_direction.x) * dent_depth * influence * 0.20
-				child.scale *= Vector3(1.0 - dent_depth * influence * 0.12, 1.0 - dent_depth * influence * 0.08, 1.0 - dent_depth * influence * 0.10)
+				panel.position -= impact_direction * dent_depth * influence * 0.72
+				panel.position.y = maxf(0.36, panel.position.y - dent_depth * influence * 0.16)
+				panel.rotation.z += signf(-impact_direction.x) * dent_depth * influence * 0.20
+				panel.scale *= Vector3(1.0 - dent_depth * influence * 0.12, 1.0 - dent_depth * influence * 0.08, 1.0 - dent_depth * influence * 0.10)
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.62 and not car.get_meta("smoke_created", false):
 		_create_engine_smoke(car)
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false):
