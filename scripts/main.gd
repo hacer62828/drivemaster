@@ -45,8 +45,15 @@ func _ready() -> void:
 	_build_intro()
 
 func _input(event: InputEvent) -> void:
-	if not game_started:
-		return
+	# Android TV remotes commonly send Escape/Back for the system Back key.
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE and game_started:
+			_return_to_main_menu()
+			get_viewport().set_input_as_handled()
+			return
+
+	# Keep touch input for phones while allowing Godot's focused Controls to
+	# receive ui_up/ui_down/ui_left/ui_right/ui_accept from TV remotes.
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			touch_points[event.index] = event.position
@@ -122,6 +129,7 @@ func _build_intro() -> void:
 	ok.add_theme_font_size_override("font_size", 23)
 	ok.pressed.connect(_show_main_menu)
 	center.add_child(ok)
+	ok.grab_focus.call_deferred()
 
 func _show_main_menu() -> void:
 	var fade := ColorRect.new()
@@ -171,6 +179,9 @@ func _build_main_menu() -> void:
 	_add_menu_button(menu, "RACE  ·  3 LAPS", func(): _start_game("RACE"))
 	_add_menu_button(menu, "MULTIPLAYER  ·  COMING SOON", func(): _show_notice("Online multiplayer and cross-platform play are planned for a future update."))
 	_add_menu_button(menu, "GARAGE  ·  6 CARS", _build_garage)
+	var first_button := menu.get_child(0) as Button
+	if first_button:
+		first_button.grab_focus.call_deferred()
 
 	var footer := Label.new()
 	footer.text = "ANDROID BUILD  •  EARLY PROTOTYPE"
@@ -185,6 +196,7 @@ func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) 
 	button.custom_minimum_size = Vector2(390, 58)
 	button.add_theme_font_size_override("font_size", 19)
 	button.pressed.connect(action)
+	button.focus_mode = Control.FOCUS_ALL
 	parent.add_child(button)
 
 func _build_garage() -> void:
@@ -222,7 +234,7 @@ func _build_garage() -> void:
 		option.text = "%s     /     %s" % [profile["name"], profile["tier"]]
 		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		option.add_theme_font_size_override("font_size", 16)
-		option.focus_mode = Control.FOCUS_NONE
+		option.focus_mode = Control.FOCUS_ALL
 		var style := StyleBoxFlat.new()
 		style.bg_color = Color(0.08, 0.10, 0.13)
 		style.border_color = Color(0.20, 0.25, 0.30)
@@ -235,6 +247,8 @@ func _build_garage() -> void:
 		option.add_theme_stylebox_override("normal", style)
 		option.pressed.connect(_select_garage_car.bind(i))
 		root.add_child(option)
+		if i == 0:
+			option.grab_focus.call_deferred()
 	var preview := Panel.new()
 	preview.position = Vector2(565, 166)
 	preview.size = Vector2(640, 450)
@@ -285,12 +299,14 @@ func _build_garage() -> void:
 	select_button.size = Vector2(220, 54)
 	select_button.add_theme_font_size_override("font_size", 18)
 	select_button.pressed.connect(_return_to_main_menu)
+	select_button.focus_mode = Control.FOCUS_ALL
 	preview.add_child(select_button)
 	var back := Button.new()
 	back.text = "← BACK"
 	back.position = Vector2(1045, 42)
 	back.size = Vector2(155, 48)
 	back.pressed.connect(_return_to_main_menu)
+	back.focus_mode = Control.FOCUS_ALL
 	root.add_child(back)
 
 func _select_garage_car(index: int) -> void:
@@ -716,16 +732,16 @@ func _drive_player(delta: float) -> void:
 	var forward := -player.global_transform.basis.z
 	var speed := player.linear_velocity.dot(forward)
 	var throttle := 0.0
-	if touch_accel or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if touch_accel or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or Input.is_action_pressed("ui_up"):
 		throttle += 1.0
-	if touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or Input.is_action_pressed("ui_down"):
 		throttle -= 1.0
 	var acceleration := float(player.get_meta("acceleration", ACCELERATION))
 	player.apply_central_force(forward * throttle * acceleration * player.mass)
 	var steer := steer_axis
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or Input.is_action_pressed("ui_left"):
 		steer -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or Input.is_action_pressed("ui_right"):
 		steer += 1.0
 	steer = clampf(steer, -1.0, 1.0)
 	var speed_factor := clampf(absf(speed) / 7.0, 0.20, 1.0)
