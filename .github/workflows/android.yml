@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -80,9 +83,12 @@ jobs:
           godot --headless --path . --export-debug Android build/DriveMaster.apk
           test -s build/DriveMaster.apk
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: demolition-derby-android
-          path: build/DriveMaster.apk
-          if-no-files-found: error
+      - name: Publish APK as a direct download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" build/DriveMaster.apk \
+            --title "DriveMaster Android build #${GITHUB_RUN_NUMBER}" \
+            --notes "Android APK build from commit ${GITHUB_SHA}." \
+            --target "${GITHUB_SHA}"
