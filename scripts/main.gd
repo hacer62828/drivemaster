@@ -1055,7 +1055,7 @@ func _create_engine_smoke(car: RigidBody3D) -> void:
 	var puff := SphereMesh.new()
 	puff.radius = 0.22
 	puff.height = 0.44
-	smoke.draw_pass_1 = puff
+	smoke.mesh = puff
 	smoke.position = Vector3(0, 1.02, 0.62)
 	car.add_child(smoke)
 
@@ -1077,7 +1077,7 @@ func _create_engine_fire(car: RigidBody3D) -> void:
 	var flame_mesh := SphereMesh.new()
 	flame_mesh.radius = 0.18
 	flame_mesh.height = 0.36
-	flame.draw_pass_1 = flame_mesh
+	flame.mesh = flame_mesh
 	flame.position = Vector3(0, 0.90, 0.62)
 	car.add_child(flame)
 	var fire_light := OmniLight3D.new()
@@ -1118,7 +1118,7 @@ func _destroy_car(car: RigidBody3D) -> void:
 	var smoke_mesh := SphereMesh.new()
 	smoke_mesh.radius = 0.42
 	smoke_mesh.height = 0.84
-	smoke_burst.draw_pass_1 = smoke_mesh
+	smoke_burst.mesh = smoke_mesh
 	smoke_burst.position = Vector3(0, 0.85, 0)
 	car.add_child(smoke_burst)
 	var fire_burst := CPUParticles3D.new()
@@ -1139,7 +1139,7 @@ func _destroy_car(car: RigidBody3D) -> void:
 	var fire_mesh := SphereMesh.new()
 	fire_mesh.radius = 0.13
 	fire_mesh.height = 0.26
-	fire_burst.draw_pass_1 = fire_mesh
+	fire_burst.mesh = fire_mesh
 	fire_burst.position.y = 0.65
 	car.add_child(fire_burst)
 	var sparks := CPUParticles3D.new()
@@ -1159,7 +1159,7 @@ func _destroy_car(car: RigidBody3D) -> void:
 	sparks.color = Color(1.0, 0.65, 0.16, 1.0)
 	var spark_mesh := BoxMesh.new()
 	spark_mesh.size = Vector3(0.045, 0.045, 0.20)
-	sparks.draw_pass_1 = spark_mesh
+	sparks.mesh = spark_mesh
 	sparks.position.y = 0.65
 	car.add_child(sparks)
 	var flash := OmniLight3D.new()
