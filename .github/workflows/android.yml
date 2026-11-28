@@ -51,6 +51,9 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path . --quit
 
+      - name: Install Android build template
+        run: godot --headless --editor --path . --install-android-build-template
+
       - name: Export Android APK
         run: godot --headless --path . --export-debug Android build/DriveMaster.apk
 
