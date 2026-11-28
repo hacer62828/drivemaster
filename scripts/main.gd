@@ -279,7 +279,7 @@ func _build_ui() -> void:
 	_add_hold_button(layer, "GAS", Vector2(1080, 560), Vector2(150, 120), func(v): touch_accel = v)
 	_add_hold_button(layer, "BRAKE", Vector2(920, 590), Vector2(130, 90), func(v): touch_brake = v)
 
-func _add_hold_button(parent: Control, caption: String, pos: Vector2, dimensions: Vector2, callback: Callable) -> void:
+func _add_hold_button(parent: Node, caption: String, pos: Vector2, dimensions: Vector2, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
 	button.position = pos
