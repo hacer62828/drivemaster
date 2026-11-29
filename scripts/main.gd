@@ -70,6 +70,38 @@ var _watchdog_thread: Thread
 var _watchdog_last_heartbeat_usec := 0
 var _watchdog_running := false
 
+const DIAGNOSTIC_LOG_PATH := "user://drivemaster.log"
+const DIAGNOSTIC_LOG_MAX_BYTES := 1048576
+
+func _log_diagnostic(message: String) -> void:
+	var file_mode := FileAccess.READ_WRITE if FileAccess.file_exists(DIAGNOSTIC_LOG_PATH) else FileAccess.WRITE
+	if file_mode == FileAccess.READ_WRITE:
+		var existing := FileAccess.open(DIAGNOSTIC_LOG_PATH, FileAccess.READ)
+		if existing != null:
+			var current_size := existing.get_length()
+			existing.close()
+			if current_size > DIAGNOSTIC_LOG_MAX_BYTES:
+				file_mode = FileAccess.WRITE
+	var log_file := FileAccess.open(DIAGNOSTIC_LOG_PATH, file_mode)
+	if log_file == null:
+		push_warning("DriveMaster could not open diagnostic log: %s" % error_string(FileAccess.get_open_error()))
+		return
+	log_file.seek_end()
+	var stamp := Time.get_datetime_string_from_system(true, true)
+	log_file.store_line("[%s] %s" % [stamp, message])
+	log_file.flush()
+	log_file.close()
+
+func _log_runtime_snapshot() -> void:
+	_log_diagnostic("Runtime | OS=%s | features=%s | renderer=%s | FPS=%d | mode=%s" % [
+		OS.get_name(),
+		", ".join(OS.get_cmdline_user_args()) if not OS.get_cmdline_user_args().is_empty() else "no-user-args",
+		RenderingServer.get_current_rendering_method(),
+		Engine.get_frames_per_second(),
+		current_mode
+	])
+
+
 func _start_android_watchdog() -> void:
 	_watchdog_mutex.lock()
 	_watchdog_last_heartbeat_usec = Time.get_ticks_usec()
@@ -98,6 +130,7 @@ func _android_watchdog_worker() -> void:
 		OS.delay_msec(250)
 
 func _exit_tree() -> void:
+	_log_diagnostic("Lifecycle: main scene exiting")
 	if _watchdog_thread != null and _watchdog_thread.is_started():
 		_watchdog_mutex.lock()
 		_watchdog_running = false
@@ -111,8 +144,11 @@ const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0
 const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
 
 func _ready() -> void:
+	_log_diagnostic("========== DriveMaster session started ==========")
+	_log_runtime_snapshot()
 	# Start monitoring before scene setup so a startup hang is covered too.
 	if OS.has_feature("android"):
+		_log_diagnostic("Android watchdog starting; timeout=10 seconds")
 		_start_android_watchdog()
 	# Keep the renderer responsive on entry-level Android hardware without
 	# reducing scene detail, texture quality, lighting effects, or physics rate.
@@ -125,8 +161,11 @@ func _ready() -> void:
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		get_viewport().scaling_3d_scale = 0.65
+	_log_diagnostic("Startup: loading saved progress")
 	_load_progress()
+	_log_diagnostic("Startup: building intro screen")
 	_build_intro()
+	_log_diagnostic("Startup: intro screen ready")
 
 func _process(delta: float) -> void:
 	if OS.has_feature("android"):
@@ -244,6 +283,7 @@ func _build_intro() -> void:
 	center.add_child(ok)
 
 func _show_main_menu() -> void:
+	_log_diagnostic("UI: transitioning from intro to main menu")
 	var fade := ColorRect.new()
 	fade.color = Color.BLACK
 	fade.modulate.a = 0.0
@@ -672,6 +712,7 @@ func _buy_upgrade(kind: String) -> void:
 	_build_garage()
 
 func _return_to_main_menu() -> void:
+	_log_diagnostic("Game: returning to main menu from mode=%s elapsed=%.2f" % [current_mode, elapsed])
 	game_started = false
 	game_result_shown = false
 	for child in get_children():
@@ -700,6 +741,7 @@ func _set_loading_status(message: String) -> void:
 		label.text = message
 
 func _start_game(mode: String) -> void:
+	_log_diagnostic("Game: requested mode=%s" % mode)
 	for child in get_children():
 		if child != screen_layer:
 			child.queue_free()
@@ -717,27 +759,35 @@ func _start_game(mode: String) -> void:
 	opponent_corner_label = null
 	derby_total_opponents = 0
 	_build_loading_screen()
+	_log_diagnostic("Game: loading screen ready; beginning world build for mode=%s" % current_mode)
 	await get_tree().process_frame
 	_set_loading_status("BUILDING WORLD  ·  PLEASE WAIT")
+	_log_diagnostic("Game: building world")
 	race_finished = false
 	race_ai_finished = false
 	elapsed = 0.0
 	opponents.clear()
 	await _build_world()
+	_log_diagnostic("Game: world build completed for mode=%s" % current_mode)
 	if not game_started:
+		_log_diagnostic("Game: world build aborted because game_started became false")
 		return
 	if current_mode == "RACE":
 		_set_loading_status("PREPARING RACE ROUTE")
 		_build_race_route()
+		_log_diagnostic("Game: race route built")
 	_set_loading_status("BUILDING PLAYER CAR")
 	_build_player()
+	_log_diagnostic("Game: player car built")
 	await get_tree().process_frame
 	if current_mode == "DERBY" or current_mode == "RACE":
 		_set_loading_status("BUILDING OPPONENT CARS")
 		await _build_opponents()
+		_log_diagnostic("Game: opponents built; count=%d" % opponents.size())
 	_set_loading_status("STARTING CAMERA AND CONTROLS")
 	_build_camera()
 	_build_ui()
+	_log_diagnostic("Game: camera and UI built")
 	await get_tree().process_frame
 	var loading_screen := screen_layer.get_node_or_null("LoadingScreen")
 	if is_instance_valid(loading_screen):
@@ -1853,6 +1903,7 @@ func _update_race_progress() -> void:
 				_show_game_result("YOU LOST!" if ai_won else "YOU WIN!", "The race is over. Return to the title screen or race again.")
 
 func _show_game_result(result_title: String, message: String) -> void:
+	_log_diagnostic("Game result: %s | mode=%s | elapsed=%.2f | hits=%d" % [result_title, current_mode, elapsed, hits])
 	if game_result_shown:
 		return
 	game_result_shown = true
