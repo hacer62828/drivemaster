@@ -64,6 +64,7 @@ var car_upgrades: Dictionary = {}
 var car_paints: Dictionary = {}
 var car_rims: Dictionary = {}
 var car_kits: Dictionary = {}
+var car_accessories: Dictionary = {}
 var garage_car_index := 0
 var opponent_corner_label: Label
 var derby_total_opponents := 0
@@ -150,6 +151,7 @@ const PAINT_COLORS := [Color(0.88,0.91,0.94), Color(0.78,0.055,0.035), Color(0.0
 const RIM_NAMES := ["SILVER", "BLACK", "GOLD", "BRONZE", "WHITE", "GUNMETAL"]
 const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0.58,0.12), Color(0.42,0.22,0.11), Color(0.92,0.93,0.94), Color(0.22,0.27,0.32)]
 const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
+const ACCESSORY_NAMES := ["STOCK", "ROOF RACK", "REAR WING", "BULL BAR", "HOOD SCOOP", "SIDE STEPS"]
 
 func _ready() -> void:
 	_log_diagnostic("========== DriveMaster session started ==========")
@@ -552,6 +554,13 @@ func _build_garage() -> void:
 	kit_button.disabled = not is_owned
 	kit_button.pressed.connect(_cycle_garage_custom.bind("kit", 1))
 	panel.add_child(kit_button)
+	var accessory_button := Button.new()
+	accessory_button.text = "ACCESSORY  ·  %s  (TAP TO CYCLE)" % ACCESSORY_NAMES[_get_accessory_index(garage_car_index)]
+	accessory_button.position = Vector2(18, 452)
+	accessory_button.size = Vector2(757, 34)
+	accessory_button.disabled = not is_owned
+	accessory_button.pressed.connect(_cycle_garage_custom.bind("accessory", 1))
+	panel.add_child(accessory_button)
 	var upgrade_names := ["ENGINE", "HANDLING", "ARMOR"]
 	var upgrade_kinds := ["engine", "handling", "armor"]
 	var upgrade_x := [18.0, 278.0, 538.0]
@@ -561,8 +570,8 @@ func _build_garage() -> void:
 		var cost := _upgrade_cost(kind, level)
 		var upgrade := Button.new()
 		upgrade.text = "%s  %d/5\nUPGRADE  $%s" % [upgrade_names[i], level, _format_cash(cost)]
-		upgrade.position = Vector2(upgrade_x[i], 455)
-		upgrade.size = Vector2(242, 56)
+		upgrade.position = Vector2(upgrade_x[i], 493)
+		upgrade.size = Vector2(242, 48)
 		upgrade.disabled = not is_owned or level >= 5
 		upgrade.pressed.connect(_buy_upgrade.bind(kind))
 		panel.add_child(upgrade)
@@ -575,8 +584,8 @@ func _build_garage() -> void:
 		action.text = "BUY CAR  ·  $%s" % _format_cash(int(chosen["price"]))
 		action.disabled = wallet < int(chosen["price"])
 		action.pressed.connect(_purchase_garage_car)
-	action.position = Vector2(18, 522)
-	action.size = Vector2(757, 42)
+	action.position = Vector2(18, 548)
+	action.size = Vector2(757, 25)
 	action.add_theme_font_size_override("font_size", 19)
 	panel.add_child(action)
 
@@ -608,6 +617,7 @@ func _load_progress() -> void:
 	var loaded_paints: Variant = save.get_value("garage", "paints", {})
 	var loaded_rims: Variant = save.get_value("garage", "rims", {})
 	var loaded_kits: Variant = save.get_value("garage", "kits", {})
+	var loaded_accessories: Variant = save.get_value("garage", "accessories", {})
 	if loaded_upgrades is Dictionary:
 		car_upgrades = loaded_upgrades
 	if loaded_paints is Dictionary:
@@ -616,6 +626,8 @@ func _load_progress() -> void:
 		car_rims = loaded_rims
 	if loaded_kits is Dictionary:
 		car_kits = loaded_kits
+	if loaded_accessories is Dictionary:
+		car_accessories = loaded_accessories
 
 func _save_progress() -> void:
 	var save := ConfigFile.new()
@@ -626,6 +638,7 @@ func _save_progress() -> void:
 	save.set_value("garage", "paints", car_paints)
 	save.set_value("garage", "rims", car_rims)
 	save.set_value("garage", "kits", car_kits)
+	save.set_value("garage", "accessories", car_accessories)
 	var error := save.save("user://drivemaster_progress.cfg")
 	if error != OK:
 		push_warning("DriveMaster progress could not be saved: %s" % error_string(error))
@@ -678,6 +691,10 @@ func _get_rim_color(index: int) -> Color:
 func _get_kit_index(index: int) -> int:
 	return clampi(int(car_kits.get(str(index), 0)), 0, BODY_KIT_NAMES.size() - 1)
 
+
+func _get_accessory_index(index: int) -> int:
+	return clampi(int(car_accessories.get(str(index), 0)), 0, ACCESSORY_NAMES.size() - 1)
+
 func _cycle_garage_custom(kind: String, step: int) -> void:
 	if not _is_car_owned(garage_car_index):
 		return
@@ -693,6 +710,8 @@ func _cycle_garage_custom(kind: String, step: int) -> void:
 		car_rims[key] = posmod(_get_rim_index(garage_car_index) + step, RIM_COLORS.size())
 	elif kind == "kit":
 		car_kits[key] = posmod(_get_kit_index(garage_car_index) + step, BODY_KIT_NAMES.size())
+	elif kind == "accessory":
+		car_accessories[key] = posmod(_get_accessory_index(garage_car_index) + step, ACCESSORY_NAMES.size())
 	_save_progress()
 	_build_garage()
 
@@ -1702,6 +1721,27 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(0, 1.16, car_length * 0.37), Vector3(car_width * 0.62, 0.06, 0.08), dark_trim, 0.86)
 
 
+	# Optional bolt-on accessories are individually selectable and saved per car.
+	var accessory := _get_accessory_index(profile_index)
+	match accessory:
+		1:
+			for side in [-1.0, 1.0]:
+				_add_car_panel(car, Vector3(side * cabin_width * 0.39, 1.49 + cabin_height * 0.68, -0.05), Vector3(0.055, 0.055, cabin_length * 0.92), dark_trim, 0.82)
+			for z in [-cabin_length * 0.35, cabin_length * 0.35]:
+				_add_car_panel(car, Vector3(0, 1.49 + cabin_height * 0.68, z - 0.05), Vector3(cabin_width * 0.82, 0.055, 0.055), dark_trim, 0.82)
+		2:
+			_add_car_panel(car, Vector3(0, 1.18, car_length * 0.49), Vector3(car_width * 0.82, 0.10, 0.20), dark_trim, 0.88)
+			for side in [-1.0, 1.0]:
+				_add_car_panel(car, Vector3(side * car_width * 0.29, 1.02, car_length * 0.47), Vector3(0.08, 0.28, 0.08), dark_trim, 0.82)
+		3:
+			_add_car_panel(car, Vector3(0, 0.66, -car_length * 0.56), Vector3(car_width * 0.94, 0.28, 0.16), Color(0.20, 0.23, 0.25), 0.88)
+			for side in [-1.0, 1.0]:
+				_add_car_panel(car, Vector3(side * car_width * 0.40, 0.79, -car_length * 0.53), Vector3(0.10, 0.38, 0.12), Color(0.20, 0.23, 0.25), 0.88)
+		4:
+			_add_car_panel(car, Vector3(0, 0.98, -car_length * 0.26), Vector3(car_width * 0.25, 0.12, car_length * 0.18), dark_trim, 0.62)
+		5:
+			for side in [-1.0, 1.0]:
+				_add_car_panel(car, Vector3(side * car_width * 0.55, 0.48, 0.02), Vector3(0.12, 0.10, car_length * 0.48), Color(0.20, 0.23, 0.25), 0.86)
 	# Three overlapping crumple zones let the physical collision volume shorten on impact.
 	var crumple_zones: Array[CollisionShape3D] = []
 	for zone_index in range(3):
