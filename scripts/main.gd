@@ -73,11 +73,14 @@ func _ready() -> void:
 	# Keep the renderer responsive on entry-level Android hardware without
 	# reducing scene detail, texture quality, lighting effects, or physics rate.
 	if OS.has_feature("mobile"):
-		# The Blade A54 uses an entry-level PowerVR GPU. Keep the full scene and
-		# effects in the project, but avoid mobile driver workload spikes from
-		# multisampling and too many simultaneous dynamic lights.
+		# Keep every scene asset and visual effect, but align the simulation rate
+		# with the mobile frame cap and reduce only the internal 3D render size.
+		# The 2D interface remains full resolution.
 		Engine.max_fps = 30
+		Engine.physics_ticks_per_second = 30
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		get_viewport().scaling_3d_scale = 0.8
 	_load_progress()
 	_build_intro()
 
