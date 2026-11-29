@@ -582,8 +582,8 @@ func _build_garage() -> void:
 	panel.add_child(kit_button)
 	var accessory_button := Button.new()
 	accessory_button.text = "ACCESSORY  ·  %s  (TAP TO CYCLE)" % ACCESSORY_NAMES[_get_accessory_index(garage_car_index)]
-	accessory_button.position = Vector2(18, 452)
-	accessory_button.size = Vector2(757, 34)
+	accessory_button.position = Vector2(18, 480)
+	accessory_button.size = Vector2(757, 30)
 	accessory_button.disabled = not is_owned
 	accessory_button.pressed.connect(_cycle_garage_custom.bind("accessory", 1))
 	panel.add_child(accessory_button)
@@ -596,8 +596,8 @@ func _build_garage() -> void:
 		var cost := _upgrade_cost(kind, level)
 		var upgrade := Button.new()
 		upgrade.text = "%s  %d/5\nUPGRADE  $%s" % [upgrade_names[i], level, _format_cash(cost)]
-		upgrade.position = Vector2(upgrade_x[i], 493)
-		upgrade.size = Vector2(242, 48)
+		upgrade.position = Vector2(upgrade_x[i], 516)
+		upgrade.size = Vector2(242, 40)
 		upgrade.disabled = not is_owned or level >= 5
 		upgrade.pressed.connect(_buy_upgrade.bind(kind))
 		panel.add_child(upgrade)
