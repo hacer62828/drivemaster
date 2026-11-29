@@ -13,7 +13,13 @@ const CAR_CATALOG = [
 	{"name":"Bastion V8","tier":"TIER 3 / PERFORMANCE","class":"MUSCLE COUPE","paint":Color(0.76,0.28,0.075),"width":2.02,"length":4.16,"cabin_width":1.56,"cabin_length":1.62,"cabin_height":0.58,"max_speed":35.0,"acceleration":25.0,"handling":2.25,"durability":150.0,"mass":1580.0},
 	{"name":"Vanta S","tier":"TIER 4 / SUPERCAR","class":"MID-ENGINE EXOTIC","paint":Color(0.08,0.44,0.32),"width":1.98,"length":4.18,"cabin_width":1.42,"cabin_length":1.42,"cabin_height":0.43,"max_speed":38.0,"acceleration":28.0,"handling":2.9,"durability":112.0,"mass":1360.0},
 	{"name":"Aurex R","tier":"TIER 5 / TRACK","class":"AERODYNAMIC SUPERCAR","paint":Color(0.78,0.70,0.12),"width":2.00,"length":4.30,"cabin_width":1.40,"cabin_length":1.48,"cabin_height":0.42,"max_speed":41.0,"acceleration":30.0,"handling":3.05,"durability":108.0,"mass":1320.0},
-	{"name":"Nyx W16","tier":"TIER 6 / HYPER","class":"HYPER GT","paint":Color(0.24,0.22,0.34),"width":2.04,"length":4.48,"cabin_width":1.46,"cabin_length":1.56,"cabin_height":0.45,"max_speed":44.0,"acceleration":32.0,"handling":2.8,"durability":122.0,"mass":1490.0}
+	{"name":"Nyx W16","tier":"TIER 6 / HYPER","class":"HYPER GT","paint":Color(0.24,0.22,0.34),"width":2.04,"length":4.48,"cabin_width":1.46,"cabin_length":1.56,"cabin_height":0.45,"max_speed":44.0,"acceleration":32.0,"handling":2.8,"durability":410.0,"mass":1490.0},
+	{"name":"Kestrel GT","tier":"TIER 2 / SPORT","class":"GRAND TOURER","paint":Color(0.12,0.24,0.42),"width":1.94,"length":4.42,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.53,"max_speed":34.0,"acceleration":23.0,"handling":2.6,"durability":450.0,"mass":1450.0},
+	{"name":"Bravura XR","tier":"TIER 3 / SPORT","class":"SPORT SEDAN","paint":Color(0.58,0.08,0.09),"width":1.96,"length":4.62,"cabin_width":1.58,"cabin_length":1.92,"cabin_height":0.58,"max_speed":36.0,"acceleration":24.0,"handling":2.45,"durability":490.0,"mass":1540.0},
+	{"name":"Solstice R","tier":"TIER 4 / TRACK","class":"LIGHTWEIGHT ROADSTER","paint":Color(0.78,0.78,0.73),"width":1.88,"length":4.02,"cabin_width":1.42,"cabin_length":1.34,"cabin_height":0.38,"max_speed":39.0,"acceleration":29.0,"handling":3.15,"durability":390.0,"mass":1180.0},
+	{"name":"Morrow X","tier":"TIER 1 / UTILITY","class":"OFF-ROAD PICKUP","paint":Color(0.34,0.38,0.30),"width":2.02,"length":4.92,"cabin_width":1.56,"cabin_length":1.66,"cabin_height":0.66,"max_speed":30.0,"acceleration":20.0,"handling":2.0,"durability":590.0,"mass":1850.0},
+	{"name":"Talon R","tier":"TIER 5 / EXOTIC","class":"TRACK SUPERCAR","paint":Color(0.92,0.31,0.045),"width":2.02,"length":4.36,"cabin_width":1.42,"cabin_length":1.44,"cabin_height":0.41,"max_speed":42.0,"acceleration":31.0,"handling":3.2,"durability":390.0,"mass":1310.0},
+	{"name":"Tempest V12","tier":"TIER 6 / HYPER","class":"HYPERSPORT COUPE","paint":Color(0.08,0.10,0.13),"width":2.06,"length":4.58,"cabin_width":1.45,"cabin_length":1.55,"cabin_height":0.43,"max_speed":46.0,"acceleration":34.0,"handling":3.0,"durability":420.0,"mass":1470.0}
 ]
 
 var player: RigidBody3D
@@ -41,11 +47,16 @@ var race_total_laps := 3
 var race_finished := false
 var race_ai_checkpoint: Dictionary = {}
 var selected_car_index := 0
+var preview_car: RigidBody3D
 var game_result_shown := false
 var game_ui_layer: CanvasLayer
 
 func _ready() -> void:
 	_build_intro()
+
+func _process(delta: float) -> void:
+	if not game_started and is_instance_valid(preview_car):
+		preview_car.rotation.y += delta * 0.32
 
 func _input(event: InputEvent) -> void:
 	# Handle Android TV's OK/DPAD-center directly on the intro screen.
@@ -214,114 +225,112 @@ func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) 
 	parent.add_child(button)
 
 func _build_garage() -> void:
+	preview_car = null
 	for child in screen_layer.get_children():
 		child.queue_free()
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen_layer.add_child(root)
-	var background := ColorRect.new()
-	background.color = Color(0.012, 0.016, 0.021)
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(background)
+	var bg := ColorRect.new()
+	bg.color = Color(0.012, 0.016, 0.021)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
 	var title := Label.new()
-	title.text = "GARAGE  /  VEHICLE COLLECTION"
-	title.position = Vector2(58, 42)
-	title.add_theme_font_size_override("font_size", 36)
-	title.add_theme_color_override("font_color", Color(0.94, 0.96, 0.98))
+	title.text = "GARAGE / VEHICLE COLLECTION"
+	title.position = Vector2(48, 28)
+	title.add_theme_font_size_override("font_size", 34)
 	root.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text = "SIX ORIGINAL DESIGNS  •  ALL CARS UNLOCKED"
-	subtitle.position = Vector2(62, 92)
-	subtitle.add_theme_font_size_override("font_size", 15)
-	subtitle.add_theme_color_override("font_color", Color(0.53, 0.60, 0.66))
-	root.add_child(subtitle)
-	var list_title := Label.new()
-	list_title.text = "SELECT A VEHICLE"
-	list_title.position = Vector2(65, 145)
-	list_title.add_theme_font_size_override("font_size", 17)
-	root.add_child(list_title)
+	var back := Button.new()
+	back.text = "BACK"
+	back.position = Vector2(1090, 30)
+	back.size = Vector2(140, 48)
+	back.pressed.connect(_return_to_main_menu)
+	root.add_child(back)
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(48, 105)
+	scroll.size = Vector2(430, 560)
+	root.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
 	for i in range(CAR_CATALOG.size()):
 		var profile: Dictionary = CAR_CATALOG[i]
 		var option := Button.new()
-		option.position = Vector2(62, 184 + i * 75)
-		option.size = Vector2(455, 62)
-		option.text = "%s     /     %s" % [profile["name"], profile["tier"]]
+		option.custom_minimum_size = Vector2(400, 58)
+		option.text = "%02d   %s   /   %s" % [i + 1, profile["name"], profile["tier"]]
 		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		option.add_theme_font_size_override("font_size", 16)
-		option.focus_mode = Control.FOCUS_ALL
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.08, 0.10, 0.13)
-		style.border_color = Color(0.20, 0.25, 0.30)
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(10)
-		if i == selected_car_index:
-			style.bg_color = Color(0.12, 0.19, 0.22)
-			style.border_color = Color(0.34, 0.78, 0.66)
-			style.set_border_width_all(2)
-		option.add_theme_stylebox_override("normal", style)
 		option.pressed.connect(_select_garage_car.bind(i))
-		root.add_child(option)
+		list.add_child(option)
 		if i == 0:
 			option.grab_focus.call_deferred()
-	var preview := Panel.new()
-	preview.position = Vector2(565, 166)
-	preview.size = Vector2(640, 450)
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.035, 0.045, 0.057)
-	panel_style.border_color = Color(0.20, 0.26, 0.30)
-	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(16)
-	preview.add_theme_stylebox_override("panel", panel_style)
-	root.add_child(preview)
+	var panel := Panel.new()
+	panel.position = Vector2(510, 105)
+	panel.size = Vector2(720, 560)
+	root.add_child(panel)
 	var chosen: Dictionary = CAR_CATALOG[selected_car_index]
-	var car_name := Label.new()
-	car_name.text = str(chosen["name"])
-	car_name.position = Vector2(36, 24)
-	car_name.add_theme_font_size_override("font_size", 34)
-	car_name.add_theme_color_override("font_color", Color(0.95, 0.97, 0.98))
-	preview.add_child(car_name)
-	var car_class := Label.new()
-	car_class.text = "%s   •   %s" % [chosen["tier"], chosen["class"]]
-	car_class.position = Vector2(38, 72)
-	car_class.add_theme_font_size_override("font_size", 14)
-	car_class.add_theme_color_override("font_color", Color(0.58, 0.68, 0.72))
-	preview.add_child(car_class)
-	var swatch := ColorRect.new()
-	swatch.position = Vector2(38, 120)
-	swatch.size = Vector2(150, 8)
-	swatch.color = chosen["paint"]
-	preview.add_child(swatch)
-	var silhouette := ColorRect.new()
-	silhouette.position = Vector2(220, 126)
-	silhouette.size = Vector2(300, 82)
-	silhouette.color = chosen["paint"]
-	preview.add_child(silhouette)
-	var window_shape := ColorRect.new()
-	window_shape.position = Vector2(272, 137)
-	window_shape.size = Vector2(190, 60)
-	window_shape.color = Color(0.055, 0.10, 0.14)
-	preview.add_child(window_shape)
+	var name_label := Label.new()
+	name_label.text = str(chosen["name"])
+	name_label.position = Vector2(24, 15)
+	name_label.add_theme_font_size_override("font_size", 30)
+	panel.add_child(name_label)
+	var viewport_container := SubViewportContainer.new()
+	viewport_container.position = Vector2(10, 62)
+	viewport_container.size = Vector2(700, 360)
+	viewport_container.stretch = true
+	panel.add_child(viewport_container)
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(900, 520)
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport_container.add_child(viewport)
+	var preview_world := Node3D.new()
+	viewport.add_child(preview_world)
+	var world_env := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.035, 0.05, 0.065)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.58, 0.64, 0.72)
+	env.ambient_light_energy = 0.8
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	world_env.environment = env
+	preview_world.add_child(world_env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38, -35, 0)
+	sun.light_energy = 1.8
+	sun.shadow_enabled = true
+	preview_world.add_child(sun)
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 2.8, 8.5)
+	camera.fov = 34
+	preview_world.add_child(camera)
+	camera.look_at(Vector3(0, 0.9, 0), Vector3.UP)
+	var floor := MeshInstance3D.new()
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(40, 40)
+	floor.mesh = floor_mesh
+	floor.position.y = -0.03
+	var floor_mat := StandardMaterial3D.new()
+	floor_mat.albedo_color = Color(0.08, 0.095, 0.11)
+	floor_mat.roughness = 0.85
+	floor.material_override = floor_mat
+	preview_world.add_child(floor)
+	preview_car = _make_car("GaragePreview", chosen["paint"], Vector3(0, 0.02, 0), false, selected_car_index, preview_world)
+	preview_car.freeze = true
+	preview_car.collision_layer = 0
+	preview_car.collision_mask = 0
+	preview_car.rotation.y = -0.55
 	var stats := Label.new()
-	stats.position = Vector2(40, 245)
-	stats.add_theme_font_size_override("font_size", 19)
-	stats.add_theme_color_override("font_color", Color(0.84, 0.88, 0.91))
-	stats.text = "TOP SPEED       %d km/h\n\nACCELERATION    %d\n\nHANDLING        %d / 40\n\nDURABILITY      %d" % [int(float(chosen["max_speed"]) * 3.6), int(chosen["acceleration"]), int(float(chosen["handling"]) * 10.0), int(chosen["durability"])]
-	preview.add_child(stats)
-	var select_button := Button.new()
-	select_button.text = "USE THIS CAR"
-	select_button.position = Vector2(365, 365)
-	select_button.size = Vector2(220, 54)
-	select_button.add_theme_font_size_override("font_size", 18)
-	select_button.pressed.connect(_return_to_main_menu)
-	select_button.focus_mode = Control.FOCUS_ALL
-	preview.add_child(select_button)
-	var back := Button.new()
-	back.text = "← BACK"
-	back.position = Vector2(1045, 42)
-	back.size = Vector2(155, 48)
-	back.pressed.connect(_return_to_main_menu)
-	back.focus_mode = Control.FOCUS_ALL
-	root.add_child(back)
+	stats.text = "%s  |  %d km/h  |  Handling %.1f  |  Durability %d" % [chosen["class"], int(float(chosen["max_speed"]) * 3.6), float(chosen["handling"]), int(chosen["durability"])]
+	stats.position = Vector2(24, 438)
+	stats.add_theme_font_size_override("font_size", 17)
+	panel.add_child(stats)
+	var select := Button.new()
+	select.text = "USE THIS CAR"
+	select.position = Vector2(480, 485)
+	select.size = Vector2(200, 50)
+	select.pressed.connect(_return_to_main_menu)
+	panel.add_child(select)
 
 func _select_garage_car(index: int) -> void:
 	selected_car_index = clampi(index, 0, CAR_CATALOG.size() - 1)
@@ -489,6 +498,174 @@ func _build_scenery() -> void:
 		crown.material_override = crown_mat
 		add_child(crown)
 
+func _build_free_drive_map() -> void:
+	var ground := StaticBody3D.new()
+	add_child(ground)
+	var ground_mesh := MeshInstance3D.new()
+	var ground_plane := PlaneMesh.new()
+	ground_plane.size = Vector2(920, 920)
+	ground_mesh.mesh = ground_plane
+	ground_mesh.position.y = -0.42
+	var ground_mat := StandardMaterial3D.new()
+	ground_mat.albedo_color = Color(0.24, 0.29, 0.24)
+	ground_mat.albedo_texture = _make_noise_texture(0.018, 5)
+	ground_mat.uv1_scale = Vector3(55, 55, 55)
+	ground_mat.roughness = 1.0
+	ground_mesh.material_override = ground_mat
+	ground.add_child(ground_mesh)
+	var ground_shape := CollisionShape3D.new()
+	var ground_box := BoxShape3D.new()
+	ground_box.size = Vector3(920, 0.8, 920)
+	ground_shape.shape = ground_box
+	ground_shape.position.y = -0.4
+	ground.add_child(ground_shape)
+	var asphalt := StandardMaterial3D.new()
+	asphalt.albedo_color = Color(0.10, 0.115, 0.125)
+	asphalt.albedo_texture = _make_noise_texture(0.11, 4)
+	asphalt.uv1_scale = Vector3(32, 32, 32)
+	asphalt.roughness = 0.95
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_color = Color(0.43, 0.45, 0.44)
+	concrete.albedo_texture = _make_noise_texture(0.08, 3)
+	concrete.uv1_scale = Vector3(18, 18, 18)
+	for grid in range(-4, 5):
+		var road_x := MeshInstance3D.new()
+		var road_x_mesh := PlaneMesh.new()
+		road_x_mesh.size = Vector2(22, 900)
+		road_x.mesh = road_x_mesh
+		road_x.position = Vector3(grid * 100.0, 0.012, 0)
+		road_x.material_override = asphalt
+		add_child(road_x)
+		var road_z := MeshInstance3D.new()
+		var road_z_mesh := PlaneMesh.new()
+		road_z_mesh.size = Vector2(900, 22)
+		road_z.mesh = road_z_mesh
+		road_z.position = Vector3(0, 0.013, grid * 100.0)
+		road_z.material_override = asphalt
+		add_child(road_z)
+		for side in [-1.0, 1.0]:
+			var walk_x := MeshInstance3D.new()
+			var walk_x_mesh := PlaneMesh.new()
+			walk_x_mesh.size = Vector2(5.5, 900)
+			walk_x.mesh = walk_x_mesh
+			walk_x.position = Vector3(grid * 100.0 + side * 14.0, 0.025, 0)
+			walk_x.material_override = concrete
+			add_child(walk_x)
+			var walk_z := MeshInstance3D.new()
+			var walk_z_mesh := PlaneMesh.new()
+			walk_z_mesh.size = Vector2(900, 5.5)
+			walk_z.mesh = walk_z_mesh
+			walk_z.position = Vector3(0, 0.026, grid * 100.0 + side * 14.0)
+			walk_z.material_override = concrete
+			add_child(walk_z)
+		for dash in range(-18, 19):
+			var mark := MeshInstance3D.new()
+			var mark_mesh := BoxMesh.new()
+			mark_mesh.size = Vector3(0.18, 0.02, 7.0)
+			mark.mesh = mark_mesh
+			mark.position = Vector3(grid * 100.0, 0.04, dash * 24.0)
+			var yellow := StandardMaterial3D.new()
+			yellow.albedo_color = Color(0.86, 0.78, 0.48)
+			mark.material_override = yellow
+			add_child(mark)
+	for bx in range(-4, 4):
+		for bz in range(-4, 4):
+			if bx == 0 and bz == 0:
+				continue
+			var center := Vector3(bx * 100.0 + 50.0, 0, bz * 100.0 + 50.0)
+			_add_city_building(center, randf_range(34.0, 58.0), randf_range(16.0, 68.0), randf_range(34.0, 58.0), (bx + bz + 12) % 4)
+	for i in range(55):
+		_add_city_tree(Vector3(randf_range(-420, 420), 0, randf_range(-420, 420)))
+	for i in range(32):
+		_add_street_lamp(Vector3(randf_range(-400, 400), 0, randf_range(-400, 400)))
+
+func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int) -> void:
+	var palette := [Color(0.39, 0.42, 0.43), Color(0.56, 0.52, 0.45), Color(0.28, 0.34, 0.39), Color(0.48, 0.49, 0.46)]
+	var material := StandardMaterial3D.new()
+	material.albedo_color = palette[style]
+	material.albedo_texture = _make_noise_texture(0.045, 3)
+	material.uv1_scale = Vector3(8, 8, 8)
+	material.roughness = 0.9
+	var building := StaticBody3D.new()
+	building.position = center + Vector3(0, height * 0.5, 0)
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(width, height, depth)
+	mesh.mesh = box
+	mesh.material_override = material
+	building.add_child(mesh)
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = box.size
+	collider.shape = shape
+	building.add_child(collider)
+	add_child(building)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.055, 0.105, 0.14)
+	glass.metallic = 0.45
+	glass.roughness = 0.2
+	glass.emission_enabled = true
+	glass.emission = Color(0.07, 0.10, 0.13)
+	glass.emission_energy_multiplier = 0.16
+	var windows := SurfaceTool.new()
+	windows.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var floors := int(height / 3.5)
+	for floor_index in range(maxi(1, floors)):
+		var y := -height * 0.5 + 2.0 + floor_index * 3.5
+		for col in range(maxi(1, int(width / 5.0))):
+			var x := -width * 0.5 + 2.5 + col * 5.0
+			_add_quad(windows, Vector3(x-1.0,y-0.9,-depth*0.501), Vector3(x+1.0,y-0.9,-depth*0.501), Vector3(x+1.0,y+0.9,-depth*0.501), Vector3(x-1.0,y+0.9,-depth*0.501))
+			_add_quad(windows, Vector3(x+1.0,y-0.9,depth*0.501), Vector3(x-1.0,y-0.9,depth*0.501), Vector3(x-1.0,y+0.9,depth*0.501), Vector3(x+1.0,y+0.9,depth*0.501))
+	windows.generate_normals()
+	var window_mesh := MeshInstance3D.new()
+	window_mesh.mesh = windows.commit()
+	window_mesh.material_override = glass
+	building.add_child(window_mesh)
+
+func _add_city_tree(at: Vector3) -> void:
+	var trunk := MeshInstance3D.new()
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.14
+	trunk_mesh.bottom_radius = 0.22
+	trunk_mesh.height = 3.0
+	trunk.mesh = trunk_mesh
+	trunk.position = at + Vector3(0, 1.5, 0)
+	var bark := StandardMaterial3D.new()
+	bark.albedo_color = Color(0.20, 0.13, 0.075)
+	trunk.material_override = bark
+	add_child(trunk)
+	var crown := MeshInstance3D.new()
+	var crown_mesh := SphereMesh.new()
+	crown_mesh.radial_segments = 12
+	crown_mesh.rings = 8
+	crown.mesh = crown_mesh
+	crown.scale = Vector3(2.0, 2.6, 2.0)
+	crown.position = at + Vector3(0, 3.6, 0)
+	var leaves := StandardMaterial3D.new()
+	leaves.albedo_color = Color(0.12, 0.24, 0.12)
+	crown.material_override = leaves
+	add_child(crown)
+
+func _add_street_lamp(at: Vector3) -> void:
+	var pole := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.06
+	mesh.bottom_radius = 0.12
+	mesh.height = 8.0
+	pole.mesh = mesh
+	pole.position = at + Vector3(0, 4, 0)
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.10, 0.12, 0.14)
+	metal.metallic = 0.82
+	pole.material_override = metal
+	add_child(pole)
+	var lamp := OmniLight3D.new()
+	lamp.position = at + Vector3(0.7, 7.7, 0)
+	lamp.light_color = Color(0.78, 0.86, 1.0)
+	lamp.light_energy = 0.8
+	lamp.omni_range = 13.0
+	add_child(lamp)
+
 func _make_noise_texture(frequency: float, octaves: int) -> NoiseTexture2D:
 	var noise := FastNoiseLite.new()
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -532,6 +709,10 @@ func _build_world() -> void:
 	sun.shadow_bias = 0.035
 	sun.shadow_normal_bias = 1.6
 	add_child(sun)
+
+	if current_mode == "FREE DRIVE":
+		_build_free_drive_map()
+		return
 
 	_build_scenery()
 
@@ -595,7 +776,7 @@ func _build_world() -> void:
 		obstacle.position = p
 		add_child(obstacle)
 
-func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car_index: int = 0) -> RigidBody3D:
+func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car_index: int = 0, parent: Node = null) -> RigidBody3D:
 	var profile_index := clampi(car_index, 0, CAR_CATALOG.size() - 1)
 	var profile: Dictionary = CAR_CATALOG[profile_index]
 	var car_width := float(profile["width"])
@@ -615,7 +796,10 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.max_contacts_reported = 12
 	car.collision_layer = 1
 	car.collision_mask = 1
-	add_child(car)
+	if parent == null:
+		add_child(car)
+	else:
+		parent.add_child(car)
 
 	var body_mesh := MeshInstance3D.new()
 	body_mesh.mesh = _create_body_shell(car_width, car_length)
@@ -684,6 +868,34 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 			hub_mat.roughness = 0.22
 			hub.material_override = hub_mat
 			car.add_child(hub)
+			for spoke_index in range(5):
+				var spoke := MeshInstance3D.new()
+				var spoke_mesh := BoxMesh.new()
+				spoke_mesh.size = Vector3(0.045, 0.26, 0.05)
+				spoke.mesh = spoke_mesh
+				spoke.position = Vector3(x * 1.006, 0.42, z)
+				spoke.rotation.x = TAU * float(spoke_index) / 5.0
+				var spoke_mat := StandardMaterial3D.new()
+				spoke_mat.albedo_color = Color(0.70, 0.74, 0.78)
+				spoke_mat.metallic = 0.94
+				spoke_mat.roughness = 0.18
+				spoke.material_override = spoke_mat
+				car.add_child(spoke)
+	# Grille, intake, mirrors, door seams and aerodynamic trim.
+	var dark_trim := Color(0.025, 0.032, 0.04)
+	_add_car_panel(car, Vector3(0, 0.59, -car_length * 0.525), Vector3(car_width * 0.48, 0.19, 0.07), dark_trim, 0.45)
+	_add_car_panel(car, Vector3(0, 0.48, -car_length * 0.54), Vector3(car_width * 0.72, 0.09, 0.12), Color(0.10, 0.12, 0.14), 0.85)
+	_add_car_panel(car, Vector3(0, 0.50, car_length * 0.535), Vector3(car_width * 0.72, 0.09, 0.12), Color(0.10, 0.12, 0.14), 0.85)
+	for side in [-1.0, 1.0]:
+		_add_car_panel(car, Vector3(side * car_width * 0.52, 1.02, -0.30), Vector3(0.20, 0.10, 0.16), paint, 0.65)
+		_add_car_panel(car, Vector3(side * car_width * 0.53, 0.96, -0.30), Vector3(0.11, 0.08, 0.10), dark_trim, 0.82)
+		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.78, 0.02), Vector3(0.035, 0.025, 0.42), dark_trim, 0.75)
+	for vent in range(3):
+		_add_car_panel(car, Vector3(-0.25 + vent * 0.25, 0.93, -car_length * 0.29), Vector3(0.10, 0.018, 0.34), dark_trim, 0.5)
+	if str(profile.get("class", "")).contains("SUPERCAR") or str(profile.get("class", "")).contains("HYPER"):
+		_add_car_panel(car, Vector3(0, 0.76, car_length * 0.48), Vector3(car_width * 0.72, 0.07, 0.12), dark_trim, 0.88)
+		_add_car_panel(car, Vector3(0, 1.16, car_length * 0.37), Vector3(car_width * 0.62, 0.06, 0.08), dark_trim, 0.86)
+
 
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -697,25 +909,27 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	return car
 
 func _create_body_shell(width: float, length: float) -> ArrayMesh:
+	# A subdivided shell gives impact dents enough vertices to visibly deform.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var x := width * 0.5
-	var front := -length * 0.5
-	var rear := length * 0.5
-	var flb := Vector3(-x, 0.48, front)
-	var frb := Vector3(x, 0.48, front)
-	var rlb := Vector3(-x, 0.48, rear)
-	var rrb := Vector3(x, 0.48, rear)
-	var flt := Vector3(-x * 0.82, 0.91, front + 0.24)
-	var frt := Vector3(x * 0.82, 0.91, front + 0.24)
-	var rlt := Vector3(-x * 0.92, 0.87, rear - 0.20)
-	var rrt := Vector3(x * 0.92, 0.87, rear - 0.20)
-	_add_quad(st, flb, frb, frt, flt)
-	_add_quad(st, rlb, rlt, rrt, rrb)
-	_add_quad(st, flb, flt, rlt, rlb)
-	_add_quad(st, frb, rrb, rrt, frt)
-	_add_quad(st, flt, frt, rrt, rlt)
-	_add_quad(st, flb, rlb, rrb, frb)
+	var longitudinal := 24
+	var perimeter := 8
+	var rings: Array[PackedVector3Array] = []
+	for slice in range(longitudinal + 1):
+		var t := float(slice) / float(longitudinal)
+		var z := lerpf(-length * 0.5, length * 0.5, t)
+		var half := width * 0.5 * (0.87 + 0.13 * sin(PI * t))
+		var top := 0.86 - absf(t - 0.5) * 0.16
+		rings.append(PackedVector3Array([
+			Vector3(-half * 0.92, 0.46, z), Vector3(half * 0.92, 0.46, z),
+			Vector3(half, 0.60, z), Vector3(half * 0.96, 0.77, z),
+			Vector3(half * 0.76, top, z), Vector3(-half * 0.76, top, z),
+			Vector3(-half * 0.96, 0.77, z), Vector3(-half, 0.60, z)
+		]))
+	for slice in range(longitudinal):
+		for edge in range(perimeter):
+			var nxt := (edge + 1) % perimeter
+			_add_quad(st, rings[slice][edge], rings[slice][nxt], rings[slice + 1][nxt], rings[slice + 1][edge])
 	st.generate_normals()
 	return st.commit()
 
