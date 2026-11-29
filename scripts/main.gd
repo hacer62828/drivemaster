@@ -63,6 +63,47 @@ var reward_paid_this_event := false
 var _dynamic_lights: Array[OmniLight3D] = []
 var _mobile_light_update_timer := 0.0
 
+# Android-only watchdog. The worker thread checks whether the main game loop
+# has produced a heartbeat within the last 10 seconds.
+var _watchdog_mutex := Mutex.new()
+var _watchdog_thread: Thread
+var _watchdog_last_heartbeat_usec := 0
+var _watchdog_running := false
+
+func _start_android_watchdog() -> void:
+	_watchdog_mutex.lock()
+	_watchdog_last_heartbeat_usec = Time.get_ticks_usec()
+	_watchdog_running = true
+	_watchdog_mutex.unlock()
+	_watchdog_thread = Thread.new()
+	var start_error := _watchdog_thread.start(_android_watchdog_worker)
+	if start_error != OK:
+		_watchdog_mutex.lock()
+		_watchdog_running = false
+		_watchdog_mutex.unlock()
+		push_warning("DriveMaster watchdog could not start: %s" % error_string(start_error))
+
+func _android_watchdog_worker() -> void:
+	while true:
+		_watchdog_mutex.lock()
+		var keep_running := _watchdog_running
+		var last_heartbeat := _watchdog_last_heartbeat_usec
+		_watchdog_mutex.unlock()
+		if not keep_running:
+			return
+		if Time.get_ticks_usec() - last_heartbeat > 10_000_000:
+			# Terminate only this Android app process; do not reboot the device.
+			OS.kill(OS.get_process_id())
+			return
+		OS.delay_msec(250)
+
+func _exit_tree() -> void:
+	if _watchdog_thread != null and _watchdog_thread.is_started():
+		_watchdog_mutex.lock()
+		_watchdog_running = false
+		_watchdog_mutex.unlock()
+		_watchdog_thread.wait_to_finish()
+
 const PAINT_NAMES := ["ARCTIC", "RACING RED", "ELECTRIC BLUE", "LIME", "SUNSET ORANGE", "VIOLET", "GRAPHITE", "GOLD", "PEARL"]
 const PAINT_COLORS := [Color(0.88,0.91,0.94), Color(0.78,0.055,0.035), Color(0.035,0.27,0.88), Color(0.22,0.78,0.16), Color(0.96,0.27,0.035), Color(0.40,0.12,0.72), Color(0.10,0.12,0.15), Color(0.82,0.60,0.08), Color(0.60,0.74,0.76)]
 const RIM_NAMES := ["SILVER", "BLACK", "GOLD", "BRONZE", "WHITE", "GUNMETAL"]
@@ -83,8 +124,14 @@ func _ready() -> void:
 		get_viewport().scaling_3d_scale = 0.65
 	_load_progress()
 	_build_intro()
+	if OS.has_feature("android"):
+		_start_android_watchdog()
 
 func _process(delta: float) -> void:
+	if OS.has_feature("android"):
+		_watchdog_mutex.lock()
+		_watchdog_last_heartbeat_usec = Time.get_ticks_usec()
+		_watchdog_mutex.unlock()
 	if not game_started and is_instance_valid(preview_car):
 		preview_car.rotation.y += delta * 0.32
 	if OS.has_feature("mobile") and game_started and is_instance_valid(player):
