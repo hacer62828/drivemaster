@@ -80,7 +80,7 @@ func _ready() -> void:
 		Engine.physics_ticks_per_second = 30
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		get_viewport().scaling_3d_scale = 0.8
+		get_viewport().scaling_3d_scale = 0.65
 	_load_progress()
 	_build_intro()
 
@@ -657,6 +657,11 @@ func _start_game(mode: String) -> void:
 			child.queue_free()
 	for child in screen_layer.get_children():
 		child.queue_free()
+	_dynamic_lights.clear()
+	touch_points.clear()
+	touch_accel = false
+	touch_reverse = false
+	steer_axis = 0.0
 	current_mode = mode
 	game_started = true
 	game_result_shown = false
@@ -1497,7 +1502,18 @@ func _drive_ai(car: RigidBody3D, delta: float) -> void:
 	desired.y = 0.0
 	if desired.length() < 0.1:
 		return
-	var avoidance := _ai_raycast_avoidance(car)
+	var avoidance := Vector3.ZERO
+	if OS.has_feature("mobile"):
+		var refresh_in := float(car.get_meta("avoidance_refresh", 0.0)) - delta
+		if refresh_in <= 0.0:
+			avoidance = _ai_raycast_avoidance(car)
+			car.set_meta("avoidance_cache", avoidance)
+			car.set_meta("avoidance_refresh", 0.12)
+		else:
+			avoidance = car.get_meta("avoidance_cache", Vector3.ZERO)
+			car.set_meta("avoidance_refresh", refresh_in)
+	else:
+		avoidance = _ai_raycast_avoidance(car)
 	if current_mode == "DERBY":
 		if car.global_position.distance_to(player.global_position) < 18.0:
 			desired = player.global_position + player.linear_velocity * 0.5 - car.global_position
