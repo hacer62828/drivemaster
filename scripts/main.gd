@@ -334,9 +334,11 @@ func _build_main_menu() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen_layer.add_child(root)
+	_build_menu_panorama(root)
 	var background := ColorRect.new()
-	background.color = Color(0.015, 0.018, 0.022)
+	background.color = Color(0.008, 0.012, 0.020, 0.42)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(background)
 
 	var title := Label.new()
@@ -377,6 +379,130 @@ func _build_main_menu() -> void:
 	footer.add_theme_font_size_override("font_size", 14)
 	footer.add_theme_color_override("font_color", Color(0.42, 0.45, 0.49))
 	root.add_child(footer)
+
+
+func _build_menu_panorama(root: Control) -> void:
+	# A lightweight 3D city panorama behind the menu UI. It is generated from
+	# original geometry, so it needs no external/copyrighted game assets.
+	var panorama := SubViewportContainer.new()
+	panorama.name = "MainMenuPanorama"
+	panorama.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panorama.stretch = true
+	panorama.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(panorama)
+	root.move_child(panorama, 0)
+
+	var viewport := SubViewport.new()
+	viewport.name = "PanoramaViewport"
+	viewport.size = Vector2i(1280, 720)
+	viewport.own_world_3d = true
+	viewport.transparent_bg = false
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	panorama.add_child(viewport)
+
+	var world := Node3D.new()
+	world.name = "PanoramaWorld"
+	viewport.add_child(world)
+	var environment_node := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.035, 0.085, 0.16)
+	sky_material.sky_horizon_color = Color(0.95, 0.40, 0.19)
+	sky_material.ground_bottom_color = Color(0.025, 0.032, 0.045)
+	sky_material.ground_horizon_color = Color(0.18, 0.12, 0.12)
+	sky_material.sun_angle_max = 18.0
+	sky_material.sun_curve = 0.12
+	sky.sky_material = sky_material
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.43, 0.48, 0.58)
+	environment.ambient_light_energy = 0.65
+	environment_node.environment = environment
+	world.add_child(environment_node)
+
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 8.5, 28)
+	camera.fov = 62.0
+	camera.current = true
+	world.add_child(camera)
+	camera.look_at(Vector3(0, 5.2, -18), Vector3.UP)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-28, -24, 0)
+	sun.light_color = Color(1.0, 0.72, 0.53)
+	sun.light_energy = 1.15
+	world.add_child(sun)
+
+	var ground := MeshInstance3D.new()
+	var ground_mesh := PlaneMesh.new()
+	ground_mesh.size = Vector2(220, 150)
+	ground.mesh = ground_mesh
+	ground.position = Vector3(0, -0.15, -28)
+	var ground_mat := StandardMaterial3D.new()
+	ground_mat.albedo_color = Color(0.075, 0.085, 0.095)
+	ground_mat.roughness = 0.96
+	ground.material_override = ground_mat
+	world.add_child(ground)
+
+	# Layered skyline: varied heights, silhouettes, rooftop details and warm
+	# windows create a wide city view without expensive real-time effects.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 62828
+	for i in range(46):
+		var depth := rng.randf_range(-48.0, -8.0)
+		var x := -62.0 + float(i) * 2.75 + rng.randf_range(-1.0, 1.0)
+		var width := rng.randf_range(1.8, 4.8)
+		var height := rng.randf_range(5.0, 24.0)
+		var building := MeshInstance3D.new()
+		var block := BoxMesh.new()
+		block.size = Vector3(width, height, rng.randf_range(3.0, 7.0))
+		building.mesh = block
+		building.position = Vector3(x, height * 0.5 - 0.1, depth)
+		var material := StandardMaterial3D.new()
+		var tone := rng.randf_range(0.055, 0.19)
+		material.albedo_color = Color(tone * 0.78, tone * 0.88, tone * 1.08)
+		material.roughness = 0.88
+		building.material_override = material
+		world.add_child(building)
+		if i % 2 == 0:
+			var crown := MeshInstance3D.new()
+			var crown_mesh := BoxMesh.new()
+			crown_mesh.size = Vector3(width * 0.42, rng.randf_range(1.0, 3.2), 0.8)
+			crown.mesh = crown_mesh
+			crown.position = building.position + Vector3(0, height * 0.5 + 0.8, 0)
+			crown.material_override = material
+			world.add_child(crown)
+		# Sparse lit window strips add scale while keeping draw calls bounded.
+		if i % 3 == 0:
+			var windows := MeshInstance3D.new()
+			var window_mesh := BoxMesh.new()
+			window_mesh.size = Vector3(width * 0.58, maxf(1.0, height * 0.62), 0.035)
+			windows.mesh = window_mesh
+			windows.position = building.position + Vector3(0, 0, block.size.z * 0.5 + 0.025)
+			var window_mat := StandardMaterial3D.new()
+			window_mat.albedo_color = Color(0.75, 0.48, 0.23, 0.72)
+			window_mat.emission_enabled = true
+			window_mat.emission = Color(0.42, 0.19, 0.055)
+			window_mat.emission_energy_multiplier = 0.65
+			windows.material_override = window_mat
+			world.add_child(windows)
+
+	# Low dark hills and a few distant towers break up the flat horizon.
+	for i in range(7):
+		var hill := MeshInstance3D.new()
+		var hill_mesh := SphereMesh.new()
+		hill_mesh.radius = rng.randf_range(9.0, 17.0)
+		hill_mesh.height = rng.randf_range(5.0, 9.0)
+		hill.mesh = hill_mesh
+		hill.position = Vector3(-58.0 + i * 19.0, -1.5, -56.0)
+		var hill_mat := StandardMaterial3D.new()
+		hill_mat.albedo_color = Color(0.055, 0.085, 0.095)
+		hill_mat.roughness = 1.0
+		hill.material_override = hill_mat
+		world.add_child(hill)
+
 
 func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
 	var button := Button.new()
