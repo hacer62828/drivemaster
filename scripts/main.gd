@@ -8,11 +8,11 @@ const STEER_ACCEL := 11.5
 const AI_STEER_RATE := 2.05
 const AI_STEER_ACCEL := 8.5
 const CAR_CATALOG = [
-	{"name":"Cinder 1.6","tier":"TIER 1 / STARTER","class":"ECONOMY HATCH","paint":Color(0.22,0.48,0.62),"width":1.82,"length":3.48,"cabin_width":1.48,"cabin_length":1.54,"cabin_height":0.54,"max_speed":28.0,"acceleration":19.0,"handling":2.35,"durability":128.0,"mass":1120.0},
-	{"name":"Rook RS","tier":"TIER 2 / STREET","class":"TUNER COUPE","paint":Color(0.80,0.80,0.77),"width":1.88,"length":3.78,"cabin_width":1.48,"cabin_length":1.48,"cabin_height":0.52,"max_speed":32.0,"acceleration":22.0,"handling":2.55,"durability":118.0,"mass":1240.0},
-	{"name":"Bastion V8","tier":"TIER 3 / PERFORMANCE","class":"MUSCLE COUPE","paint":Color(0.76,0.28,0.075),"width":2.02,"length":4.16,"cabin_width":1.56,"cabin_length":1.62,"cabin_height":0.58,"max_speed":35.0,"acceleration":25.0,"handling":2.25,"durability":150.0,"mass":1580.0},
-	{"name":"Vanta S","tier":"TIER 4 / SUPERCAR","class":"MID-ENGINE EXOTIC","paint":Color(0.08,0.44,0.32),"width":1.98,"length":4.18,"cabin_width":1.42,"cabin_length":1.42,"cabin_height":0.43,"max_speed":38.0,"acceleration":28.0,"handling":2.9,"durability":112.0,"mass":1360.0},
-	{"name":"Aurex R","tier":"TIER 5 / TRACK","class":"AERODYNAMIC SUPERCAR","paint":Color(0.78,0.70,0.12),"width":2.00,"length":4.30,"cabin_width":1.40,"cabin_length":1.48,"cabin_height":0.42,"max_speed":41.0,"acceleration":30.0,"handling":3.05,"durability":108.0,"mass":1320.0},
+	{"name":"Cinder 1.6","tier":"TIER 1 / STARTER","class":"ECONOMY HATCH","paint":Color(0.22,0.48,0.62),"width":1.82,"length":3.48,"cabin_width":1.48,"cabin_length":1.54,"cabin_height":0.54,"max_speed":28.0,"acceleration":19.0,"handling":2.35,"durability":430.0,"mass":1120.0},
+	{"name":"Rook RS","tier":"TIER 2 / STREET","class":"TUNER COUPE","paint":Color(0.80,0.80,0.77),"width":1.88,"length":3.78,"cabin_width":1.48,"cabin_length":1.48,"cabin_height":0.52,"max_speed":32.0,"acceleration":22.0,"handling":2.55,"durability":420.0,"mass":1240.0},
+	{"name":"Bastion V8","tier":"TIER 3 / PERFORMANCE","class":"MUSCLE COUPE","paint":Color(0.76,0.28,0.075),"width":2.02,"length":4.16,"cabin_width":1.56,"cabin_length":1.62,"cabin_height":0.58,"max_speed":35.0,"acceleration":25.0,"handling":2.25,"durability":510.0,"mass":1580.0},
+	{"name":"Vanta S","tier":"TIER 4 / SUPERCAR","class":"MID-ENGINE EXOTIC","paint":Color(0.08,0.44,0.32),"width":1.98,"length":4.18,"cabin_width":1.42,"cabin_length":1.42,"cabin_height":0.43,"max_speed":38.0,"acceleration":28.0,"handling":2.9,"durability":390.0,"mass":1360.0},
+	{"name":"Aurex R","tier":"TIER 5 / TRACK","class":"AERODYNAMIC SUPERCAR","paint":Color(0.78,0.70,0.12),"width":2.00,"length":4.30,"cabin_width":1.40,"cabin_length":1.48,"cabin_height":0.42,"max_speed":41.0,"acceleration":30.0,"handling":3.05,"durability":380.0,"mass":1320.0},
 	{"name":"Nyx W16","tier":"TIER 6 / HYPER","class":"HYPER GT","paint":Color(0.24,0.22,0.34),"width":2.04,"length":4.48,"cabin_width":1.46,"cabin_length":1.56,"cabin_height":0.45,"max_speed":44.0,"acceleration":32.0,"handling":2.8,"durability":410.0,"mass":1490.0},
 	{"name":"Kestrel GT","tier":"TIER 2 / SPORT","class":"GRAND TOURER","paint":Color(0.12,0.24,0.42),"width":1.94,"length":4.42,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.53,"max_speed":34.0,"acceleration":23.0,"handling":2.6,"durability":450.0,"mass":1450.0},
 	{"name":"Bravura XR","tier":"TIER 3 / SPORT","class":"SPORT SEDAN","paint":Color(0.58,0.08,0.09),"width":1.96,"length":4.62,"cabin_width":1.58,"cabin_length":1.92,"cabin_height":0.58,"max_speed":36.0,"acceleration":24.0,"handling":2.45,"durability":490.0,"mass":1540.0},
@@ -109,6 +109,7 @@ func _update_touch_controls() -> void:
 
 func _build_intro() -> void:
 	screen_layer = CanvasLayer.new()
+	screen_layer.layer = 10
 	add_child(screen_layer)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -583,8 +584,6 @@ func _add_city_building(center: Vector3, width: float, height: float, depth: flo
 	var palette := [Color(0.39, 0.42, 0.43), Color(0.56, 0.52, 0.45), Color(0.28, 0.34, 0.39), Color(0.48, 0.49, 0.46)]
 	var material := StandardMaterial3D.new()
 	material.albedo_color = palette[style]
-	material.albedo_texture = _make_noise_texture(0.045, 3)
-	material.uv1_scale = Vector3(8, 8, 8)
 	material.roughness = 0.9
 	var building := StaticBody3D.new()
 	building.position = center + Vector3(0, height * 0.5, 0)
@@ -968,12 +967,17 @@ func _build_player() -> void:
 	player.freeze = false
 
 func _build_opponents() -> void:
-	var starts := [Vector3(-18, 1.5, -12), Vector3(18, 1.5, -14), Vector3(-22, 1.5, 8), Vector3(22, 1.5, 10), Vector3(0, 1.5, -25)]
+	var derby_starts := [Vector3(-18, 1.5, -12), Vector3(18, 1.5, -14), Vector3(-22, 1.5, 8), Vector3(22, 1.5, 10), Vector3(0, 1.5, -25)]
+	var race_starts := [Vector3(-7, 1.5, 22), Vector3(7, 1.5, 22), Vector3(-12, 1.5, 30), Vector3(12, 1.5, 30), Vector3(0, 1.5, 38)]
+	var starts := race_starts if current_mode == "RACE" else derby_starts
 	for i in range(starts.size()):
 		var profile_index := (i + 1) % CAR_CATALOG.size()
 		var profile: Dictionary = CAR_CATALOG[profile_index]
 		var rival := _make_car("Rival_%d" % i, profile["paint"], starts[i], false, profile_index)
-		rival.rotation.y = randf_range(-PI, PI)
+		rival.rotation.y = 0.0 if current_mode == "RACE" else randf_range(-PI, PI)
+		rival.set_meta("race_checkpoint", 0)
+		rival.set_meta("race_lap", 1)
+		rival.set_meta("race_finished", false)
 		opponents.append(rival)
 
 func _drive_player(delta: float) -> void:
@@ -1012,72 +1016,89 @@ func _drive_player(delta: float) -> void:
 func _drive_ai(car: RigidBody3D, delta: float) -> void:
 	if car.get_meta("wrecked", false) or not is_instance_valid(player):
 		return
-	var target := player.global_position + player.linear_velocity * 0.42
-	if current_mode == "RACE" and race_points.size() > 0:
-		var index: int = int(race_ai_checkpoint.get(car.get_instance_id(), 0))
+	var target: Vector3
+	if current_mode == "RACE":
+		var index := int(car.get_meta("race_checkpoint", 0))
 		target = race_points[index]
-		if car.global_position.distance_to(target) < 9.0:
-			index = (index + 1) % race_points.size()
-			race_ai_checkpoint[car.get_instance_id()] = index
+		if car.global_position.distance_to(target) < 10.0:
+			index += 1
+			if index >= race_points.size():
+				index = 0
+				var lap := int(car.get_meta("race_lap", 1)) + 1
+				car.set_meta("race_lap", lap)
+				if lap > race_total_laps:
+					car.set_meta("race_finished", true)
+					race_ai_finished = true
+					if not race_finished:
+						race_finished = true
+						_show_game_result("YOU LOST!", "An opponent reached the finish line first.")
+					return
+			car.set_meta("race_checkpoint", index)
+			target = race_points[index]
+	else:
+		target = player.global_position + player.linear_velocity * 0.38
 	var desired := target - car.global_position
 	desired.y = 0.0
 	if desired.length() < 0.1:
 		return
-	var wall_limit := ARENA_SIZE * 0.5 - 8.0
-	var avoidance := Vector3.ZERO
-	var edge_x := wall_limit - absf(car.global_position.x)
-	var edge_z := wall_limit - absf(car.global_position.z)
-	if edge_x < 7.0:
-		avoidance.x -= signf(car.global_position.x) * (7.0 - edge_x) * 2.2
-	if edge_z < 7.0:
-		avoidance.z -= signf(car.global_position.z) * (7.0 - edge_z) * 2.2
-	for obstacle_position in [Vector3(-15, 0, -12), Vector3(15, 0, -12), Vector3(-15, 0, 12), Vector3(15, 0, 12)]:
-		var away: Vector3 = car.global_position - obstacle_position
-		away.y = 0.0
-		var obstacle_distance: float = away.length()
-		if obstacle_distance < 7.0 and obstacle_distance > 0.1:
-			avoidance += away.normalized() * (7.0 - obstacle_distance) * 1.8
+	var avoidance := _ai_raycast_avoidance(car)
 	if current_mode == "DERBY":
+		if car.global_position.distance_to(player.global_position) < 18.0:
+			desired = player.global_position + player.linear_velocity * 0.5 - car.global_position
 		desired += avoidance
-		if car.global_position.distance_to(player.global_position) < 16.0:
-			desired = player.global_position + player.linear_velocity * 0.58 - car.global_position + avoidance
-	elif avoidance.length() > 0.1:
-		desired += avoidance * 0.45
-	if desired.length() < 0.1:
-		return
+	elif current_mode == "RACE":
+		desired += avoidance * 0.65
+	else:
+		desired += avoidance
 	var local_target := car.global_transform.basis.inverse() * desired.normalized()
 	var angle := atan2(local_target.x, -local_target.z)
-	var steer_input := clampf(angle / 0.72, -1.0, 1.0)
+	var steer_input := clampf(angle / 0.78, -1.0, 1.0)
 	var forward_speed := car.linear_velocity.dot(-car.global_transform.basis.z)
 	var travel_direction := -1.0 if forward_speed < -0.2 else 1.0
 	var yaw_target := -steer_input * AI_STEER_RATE * travel_direction
 	car.angular_velocity.y = move_toward(car.angular_velocity.y, yaw_target, AI_STEER_ACCEL * delta)
 	var speed := car.linear_velocity.length()
-	var top_speed := minf(25.0, float(car.get_meta("top_speed", 32.0)) * 0.78)
+	var top_speed := minf(29.0, float(car.get_meta("top_speed", 32.0)) * 0.82)
 	var stuck_time: float = float(car.get_meta("stuck_time", 0.0))
-	if speed < 1.0 and desired.length() > 9.0:
+	if speed < 1.4 and desired.length() > 9.0:
 		stuck_time += delta
 	else:
-		stuck_time = maxf(0.0, stuck_time - delta * 1.5)
+		stuck_time = maxf(0.0, stuck_time - delta * 1.6)
 	car.set_meta("stuck_time", stuck_time)
 	var throttle := 1.0
-	if absf(angle) > 1.45:
-		throttle = 0.35
-	elif absf(angle) > 0.9:
-		throttle = 0.62
-	if stuck_time > 2.0 and stuck_time < 2.85:
-		throttle = -0.75
-	if stuck_time > 3.2:
+	if absf(angle) > 1.55:
+		throttle = 0.25
+	elif absf(angle) > 1.0:
+		throttle = 0.58
+	if stuck_time > 2.0 and stuck_time < 2.9:
+		throttle = -0.8
+	if stuck_time > 3.25:
 		car.set_meta("stuck_time", 0.0)
-		car.angular_velocity.y += -signf(angle) * 0.65
-	var acceleration := float(car.get_meta("acceleration", 22.0)) * 0.88
-	car.apply_central_force(-car.global_transform.basis.z * car.mass * acceleration * throttle)
+		car.angular_velocity.y += -signf(angle) * 0.85
+	car.apply_central_force(-car.global_transform.basis.z * car.mass * float(car.get_meta("acceleration", 22.0)) * 0.9 * throttle)
 	if speed > top_speed:
 		car.linear_velocity = car.linear_velocity.normalized() * top_speed
 	if car.global_position.y < -8:
 		car.global_position = Vector3(randf_range(-18, 18), 2, randf_range(-18, 18))
 		car.linear_velocity = Vector3.ZERO
 		car.angular_velocity = Vector3.ZERO
+
+func _ai_raycast_avoidance(car: RigidBody3D) -> Vector3:
+	var result := Vector3.ZERO
+	var space := get_world_3d().direct_space_state
+	var forward := -car.global_transform.basis.z
+	var right := car.global_transform.basis.x
+	var origin := car.global_position + Vector3(0, 0.78, 0)
+	for side in [-1.0, 1.0]:
+		var direction := (forward + right * side * 0.5).normalized()
+		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 13.0)
+		query.exclude = [car.get_rid()]
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			var distance := origin.distance_to(hit.position)
+			var strength := clampf((13.0 - distance) / 13.0, 0.0, 1.0)
+			result -= right * side * strength * 9.0
+	return result
 
 func _build_camera() -> void:
 	camera_rig = Node3D.new()
@@ -1222,6 +1243,23 @@ func _build_race_route() -> void:
 	race_lap = 1
 	race_finished = false
 	race_ai_checkpoint.clear()
+	var road_mat := StandardMaterial3D.new()
+	road_mat.albedo_color = Color(0.09, 0.105, 0.115)
+	road_mat.albedo_texture = _make_noise_texture(0.10, 4)
+	road_mat.uv1_scale = Vector3(18, 18, 18)
+	road_mat.roughness = 0.94
+	for i in range(race_points.size()):
+		var a := race_points[i]
+		var b := race_points[(i + 1) % race_points.size()]
+		var direction := b - a
+		var road := MeshInstance3D.new()
+		var road_mesh := PlaneMesh.new()
+		road_mesh.size = Vector2(13.0, direction.length() + 6.0)
+		road.mesh = road_mesh
+		road.position = (a + b) * 0.5 + Vector3(0, -0.94, 0)
+		road.rotation.y = atan2(direction.x, direction.z)
+		road.material_override = road_mat
+		add_child(road)
 	for point in race_points:
 		var marker := MeshInstance3D.new()
 		var ring := CylinderMesh.new()
