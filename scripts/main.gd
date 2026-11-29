@@ -111,6 +111,9 @@ const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0
 const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
 
 func _ready() -> void:
+	# Start monitoring before scene setup so a startup hang is covered too.
+	if OS.has_feature("android"):
+		_start_android_watchdog()
 	# Keep the renderer responsive on entry-level Android hardware without
 	# reducing scene detail, texture quality, lighting effects, or physics rate.
 	if OS.has_feature("mobile"):
@@ -124,8 +127,6 @@ func _ready() -> void:
 		get_viewport().scaling_3d_scale = 0.65
 	_load_progress()
 	_build_intro()
-	if OS.has_feature("android"):
-		_start_android_watchdog()
 
 func _process(delta: float) -> void:
 	if OS.has_feature("android"):
