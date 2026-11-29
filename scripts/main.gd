@@ -896,12 +896,17 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(0, 1.16, car_length * 0.37), Vector3(car_width * 0.62, 0.06, 0.08), dark_trim, 0.86)
 
 
-	var collision := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(car_width + 0.12, 0.92, car_length + 0.18)
-	collision.shape = shape
-	collision.position.y = 0.68
-	car.add_child(collision)
+	# Three overlapping crumple zones let the physical collision volume shorten on impact.
+	var crumple_zones: Array[CollisionShape3D] = []
+	for zone_index in range(3):
+		var collision := CollisionShape3D.new()
+		var zone_shape := BoxShape3D.new()
+		zone_shape.size = Vector3(car_width + 0.12, 0.92, car_length * 0.40)
+		collision.shape = zone_shape
+		collision.position = Vector3(0, 0.68, (zone_index - 1) * car_length * 0.30)
+		car.add_child(collision)
+		crumple_zones.append(collision)
+	car.set_meta("crumple_zones", crumple_zones)
 	_add_car_panel(car, Vector3(0, 0.44, -car_length * 0.51), Vector3(car_width + 0.18, 0.16, 0.20), Color(0.16, 0.18, 0.20), 0.82)
 	_add_car_panel(car, Vector3(0, 0.44, car_length * 0.51), Vector3(car_width + 0.18, 0.16, 0.20), Color(0.16, 0.18, 0.20), 0.82)
 	car.body_entered.connect(_on_car_collision.bind(car))
@@ -1360,7 +1365,7 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 		if impact_speed < 8.0 or now - float(car.get_meta("last_hit_time", -10.0)) < 0.38:
 			return
 		car.set_meta("last_hit_time", now)
-		var impact_point := car.global_position - car.linear_velocity.normalized() * 1.4
+		var impact_point := car.global_position + car.linear_velocity.normalized() * 1.4
 		_apply_car_damage(car, _impact_damage(impact_speed, 7.5), impact_point)
 
 func _impact_damage(speed: float, threshold: float) -> float:
@@ -1380,6 +1385,15 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	impact_direction = impact_direction.normalized()
 	var hit_center := Vector3(clampf(local_hit.x, -half_width, half_width), 0.70, clampf(local_hit.z, -half_length, half_length))
 	var dent_depth := clampf(amount * 0.014, 0.035, 0.46)
+	# Collapse the nearest front, cabin or rear collision zone as the shell buckles.
+	var zones: Array = car.get_meta("crumple_zones", [])
+	if zones.size() == 3:
+		var zone_index := 0 if local_hit.z < -half_length * 0.18 else (2 if local_hit.z > half_length * 0.18 else 1)
+		var zone := zones[zone_index] as CollisionShape3D
+		var zone_box := zone.shape as BoxShape3D
+		var collapse := minf(amount * 0.0028, zone_box.size.z * 0.28)
+		zone_box.size.z = maxf(0.65, zone_box.size.z - collapse)
+		zone.position.z -= signf(local_hit.z) * collapse * 0.18
 	# Rebuild the shell mesh with a localized inward dent around the impact point.
 	if is_instance_valid(body_mesh) and body_mesh.mesh != null and body_mesh.mesh.get_surface_count() > 0:
 		var arrays: Array = body_mesh.mesh.surface_get_arrays(0)
