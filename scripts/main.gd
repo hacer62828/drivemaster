@@ -1510,6 +1510,22 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	wheel_mat.roughness = 0.42
 	steering_wheel.material_override = wheel_mat
 	car.add_child(steering_wheel)
+	# Driver forearms and hands sit on the wheel for the cockpit camera.
+	var skin_tone := Color(0.66, 0.43, 0.30)
+	for hand_side in [-1.0, 1.0]:
+		var sleeve := MeshInstance3D.new()
+		var sleeve_mesh := CapsuleMesh.new()
+		sleeve_mesh.radius = 0.075
+		sleeve_mesh.height = 0.48
+		sleeve.mesh = sleeve_mesh
+		sleeve.position = Vector3(hand_side * 0.20 - cabin_width * 0.12, 1.12, -cabin_length * 0.23)
+		sleeve.rotation_degrees.z = hand_side * 52.0
+		var sleeve_mat := StandardMaterial3D.new()
+		sleeve_mat.albedo_color = Color(0.10, 0.15, 0.20)
+		sleeve_mat.roughness = 0.86
+		sleeve.material_override = sleeve_mat
+		car.add_child(sleeve)
+		_add_ellipsoid_panel(car, Vector3(hand_side * 0.30 - cabin_width * 0.12, 1.15, -cabin_length * 0.31), Vector3(0.10, 0.075, 0.09), skin_tone, 0.0, false)
 	for side in [-1.0, 1.0]:
 		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.48, 0.64, 0.0), Vector3(0.085, 0.14, car_length * 0.34), Color(0.10, 0.12, 0.14), 0.72, true)
 		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.33, 0.77, -car_length * 0.48), Vector3(0.22, 0.09, 0.055), Color(0.84, 0.92, 1.0), 0.15, false, true)
@@ -1531,6 +1547,16 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 			rubber.roughness = 0.96
 			wheel.material_override = rubber
 			car.add_child(wheel)
+			# Sidewall lettering bands and subtle tread ribs improve close-up wheel detail.
+			var sidewall := MeshInstance3D.new()
+			var sidewall_mesh := TorusMesh.new()
+			sidewall_mesh.inner_radius = 0.335
+			sidewall_mesh.outer_radius = 0.385
+			sidewall.mesh = sidewall_mesh
+			sidewall.rotation_degrees.z = 90
+			sidewall.position = Vector3(x * 1.006, 0.42, z)
+			sidewall.material_override = rubber
+			car.add_child(sidewall)
 			var hub := MeshInstance3D.new()
 			var hub_mesh := CylinderMesh.new()
 			hub_mesh.radial_segments = 40
@@ -1546,13 +1572,27 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 			hub_mat.roughness = 0.22
 			hub.material_override = hub_mat
 			car.add_child(hub)
-			for spoke_index in range(5):
+			var center_cap := MeshInstance3D.new()
+			var cap_mesh := CylinderMesh.new()
+			cap_mesh.top_radius = 0.075
+			cap_mesh.bottom_radius = 0.075
+			cap_mesh.height = 0.325
+			center_cap.mesh = cap_mesh
+			center_cap.rotation_degrees.z = 90
+			center_cap.position = Vector3(x * 1.008, 0.42, z)
+			var cap_mat := StandardMaterial3D.new()
+			cap_mat.albedo_color = Color(0.82, 0.84, 0.86)
+			cap_mat.metallic = 0.96
+			cap_mat.roughness = 0.16
+			center_cap.material_override = cap_mat
+			car.add_child(center_cap)
+			for spoke_index in range(10):
 				var spoke := MeshInstance3D.new()
 				var spoke_mesh := BoxMesh.new()
-				spoke_mesh.size = Vector3(0.045, 0.26, 0.05)
+				spoke_mesh.size = Vector3(0.035, 0.25, 0.045)
 				spoke.mesh = spoke_mesh
 				spoke.position = Vector3(x * 1.006, 0.42, z)
-				spoke.rotation.x = TAU * float(spoke_index) / 5.0
+				spoke.rotation.x = TAU * float(spoke_index) / 10.0
 				var spoke_mat := StandardMaterial3D.new()
 				spoke_mat.albedo_color = _get_rim_color(profile_index).lightened(0.16)
 				spoke_mat.metallic = 0.96
@@ -1601,9 +1641,25 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		car.add_child(side_window)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.72, 0.0), Vector3(0.028, 0.028, 0.62), Color(0.76, 0.79, 0.82), 0.82)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.74, -0.02), Vector3(0.032, 0.20, 0.36), Color(0.10, 0.12, 0.14), 0.45)
+	# Grille mesh, lower air intakes, exhausts and door hardware add scale cues.
+	for grille_bar in range(7):
+		_add_car_panel(car, Vector3(-car_width * 0.19 + grille_bar * car_width * 0.063, 0.59, -car_length * 0.546), Vector3(0.025, 0.115, 0.018), Color(0.34, 0.39, 0.43), 0.88)
+	for side in [-1.0, 1.0]:
+		_add_car_panel(car, Vector3(side * car_width * 0.48, 0.58, -car_length * 0.49), Vector3(0.10, 0.075, 0.18), dark_trim, 0.62)
+		_add_car_panel(car, Vector3(side * car_width * 0.48, 0.68, car_length * 0.49), Vector3(0.10, 0.075, 0.18), dark_trim, 0.62)
+		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.88, 0.0), Vector3(0.035, 0.035, 0.12), Color(0.76, 0.79, 0.82), 0.82)
+		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.90, -0.02), Vector3(0.038, 0.12, 0.12), dark_trim, 0.45)
 	for vent in range(4):
 		_add_car_panel(car, Vector3(-0.31 + vent * 0.205, 0.93, -car_length * 0.29), Vector3(0.075, 0.02, 0.38), dark_trim, 0.62)
 	# Body kits are applied per vehicle and saved per player-owned car.
+	# Unique trim accents per body class: pickups get bed rails, sports cars get splitters.
+	if profile_index == 9:
+		_add_car_panel(car, Vector3(0, 0.92, car_length * 0.34), Vector3(car_width * 0.78, 0.06, car_length * 0.24), dark_trim, 0.58)
+		for side in [-1.0, 1.0]:
+			_add_car_panel(car, Vector3(side * car_width * 0.40, 1.08, car_length * 0.34), Vector3(0.06, 0.18, car_length * 0.28), paint.darkened(0.12), 0.42)
+	elif profile_index in [3, 4, 5, 10, 11]:
+		_add_car_panel(car, Vector3(0, 0.51, -car_length * 0.56), Vector3(car_width * 0.94, 0.10, 0.32), dark_trim, 0.82)
+		_add_car_panel(car, Vector3(0, 0.64, car_length * 0.48), Vector3(car_width * 0.72, 0.05, 0.16), dark_trim, 0.88)
 	var body_kit := _get_kit_index(profile_index)
 	if body_kit == 1:
 		_add_car_panel(car, Vector3(0, 0.43, -car_length * 0.54), Vector3(car_width * 0.92, 0.08, 0.34), Color(0.035, 0.045, 0.055), 0.86)
