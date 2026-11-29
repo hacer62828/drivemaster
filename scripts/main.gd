@@ -37,6 +37,10 @@ var health_label: Label
 var count_label: Label
 var camera_rig: Node3D
 var chase_camera: Camera3D
+var interior_camera: Camera3D
+var interior_view := false
+var traffic_vehicles: Array[Node3D] = []
+var pedestrians: Array[Node3D] = []
 var screen_layer: CanvasLayer
 var game_started := false
 var current_mode := "DERBY"
@@ -175,6 +179,8 @@ func _process(delta: float) -> void:
 		_watchdog_mutex.unlock()
 	if not game_started and is_instance_valid(preview_car):
 		preview_car.rotation.y += delta * 0.32
+	_update_city_traffic(delta)
+	_update_pedestrians(delta)
 	if OS.has_feature("mobile") and game_started and is_instance_valid(player):
 		_mobile_light_update_timer -= delta
 		if _mobile_light_update_timer <= 0.0:
@@ -750,6 +756,9 @@ func _start_game(mode: String) -> void:
 	for child in screen_layer.get_children():
 		child.queue_free()
 	_dynamic_lights.clear()
+	traffic_vehicles.clear()
+	pedestrians.clear()
+	interior_view = false
 	touch_points.clear()
 	touch_accel = false
 	touch_reverse = false
@@ -972,8 +981,8 @@ func _build_free_drive_map() -> void:
 	concrete.albedo_texture = _make_noise_texture(0.08, 3)
 	concrete.uv1_scale = Vector3(18, 18, 18)
 
-	# Shared city materials prevent hundreds of duplicate GPU resources.
-	var building_palette := [Color(0.39, 0.42, 0.43), Color(0.56, 0.52, 0.45), Color(0.28, 0.34, 0.39), Color(0.48, 0.49, 0.46)]
+	# Varied painted concrete, warm stone, blue glass, terracotta and teal districts.
+	var building_palette := [Color(0.68, 0.39, 0.24), Color(0.30, 0.48, 0.57), Color(0.72, 0.61, 0.39), Color(0.35, 0.52, 0.39), Color(0.52, 0.34, 0.48), Color(0.73, 0.72, 0.62), Color(0.24, 0.43, 0.42), Color(0.61, 0.43, 0.29)]
 	var building_materials: Array[StandardMaterial3D] = []
 	for color in building_palette:
 		var building_material := StandardMaterial3D.new()
@@ -1046,7 +1055,8 @@ func _build_free_drive_map() -> void:
 			if bx == 0 and bz == 0:
 				continue
 			var center := Vector3(bx * 100.0 + 50.0, 0, bz * 100.0 + 50.0)
-			_add_city_building(center, randf_range(34.0, 58.0), randf_range(16.0, 68.0), randf_range(34.0, 58.0), (bx + bz + 12) % 4, building_materials, glass, window_transforms)
+			var district_style := posmod(bx * 3 + bz * 5 + 32, building_materials.size())
+			_add_city_building(center, randf_range(28.0, 52.0), randf_range(12.0, 76.0), randf_range(28.0, 52.0), district_style, building_materials, glass, window_transforms)
 			await get_tree().process_frame
 
 	# Every window is retained; one instanced mesh replaces 63 separately built meshes.
@@ -1085,7 +1095,18 @@ func _build_free_drive_map() -> void:
 	crown_batch.mesh = crown_mesh
 	crown_batch.instance_count = 55
 	for i in range(55):
-		var at := Vector3(randf_range(-420, 420), 0, randf_range(-420, 420))
+		var at := Vector3.ZERO
+		var valid_tree_spot := false
+		for attempt in range(40):
+			var candidate := Vector3(randf_range(-420, 420), 0, randf_range(-420, 420))
+			var road_x_distance := absf(fposmod(candidate.x + 50.0, 100.0) - 50.0)
+			var road_z_distance := absf(fposmod(candidate.z + 50.0, 100.0) - 50.0)
+			if road_x_distance > 20.0 and road_z_distance > 20.0:
+				at = candidate
+				valid_tree_spot = true
+				break
+		if not valid_tree_spot:
+			continue
 		trunk_batch.set_instance_transform(i, Transform3D(Basis(), at + Vector3(0, 1.5, 0)))
 		crown_batch.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(2.0, 2.6, 2.0)), at + Vector3(0, 3.6, 0)))
 		if i % 8 == 7:
@@ -1111,10 +1132,12 @@ func _build_free_drive_map() -> void:
 		_add_street_lamp(Vector3(randf_range(-400, 400), 0, randf_range(-400, 400)), lamp_pole_mesh, lamp_metal)
 		if i % 4 == 3:
 			await get_tree().process_frame
+	await _build_city_traffic()
+	await _build_city_pedestrians()
 	await get_tree().process_frame
 
 func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int, building_materials: Array[StandardMaterial3D], glass: StandardMaterial3D, window_transforms: Array[Transform3D]) -> void:
-	var material: StandardMaterial3D = building_materials[style]
+	var material: StandardMaterial3D = building_materials[posmod(style, building_materials.size())]
 	var building := StaticBody3D.new()
 	building.position = center + Vector3(0, height * 0.5, 0)
 	var mesh := MeshInstance3D.new()
@@ -1136,6 +1159,95 @@ func _add_city_building(center: Vector3, width: float, height: float, depth: flo
 			var x := -width * 0.5 + 2.5 + col * 5.0
 			window_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z - depth * 0.501)))
 			window_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z + depth * 0.501)))
+
+func _build_city_traffic() -> void:
+	# Lightweight moving traffic on the long north/south arterial roads.
+	for lane_x in [-4.0, 4.0]:
+		for i in range(8):
+			var traffic := Node3D.new()
+			traffic.position = Vector3(lane_x, 0.0, -390.0 + float(i) * 105.0)
+			traffic.set_meta("traffic_speed", 8.0 + float((i * 7) % 9))
+			var body := MeshInstance3D.new()
+			var shape := BoxMesh.new()
+			shape.size = Vector3(1.75, 0.62, 3.8)
+			body.mesh = shape
+			var paint := StandardMaterial3D.new()
+			var colors := [Color(0.78, 0.12, 0.08), Color(0.08, 0.32, 0.68), Color(0.78, 0.68, 0.18), Color(0.78, 0.78, 0.74), Color(0.12, 0.48, 0.32)]
+			paint.albedo_color = colors[(i + int(absf(lane_x))) % colors.size()]
+			paint.metallic = 0.42
+			paint.roughness = 0.28
+			body.material_override = paint
+			traffic.add_child(body)
+			var cabin := MeshInstance3D.new()
+			var cabin_mesh := BoxMesh.new()
+			cabin_mesh.size = Vector3(1.45, 0.58, 1.85)
+			cabin.mesh = cabin_mesh
+			cabin.position = Vector3(0, 0.55, -0.05)
+			var glass_mat := StandardMaterial3D.new()
+			glass_mat.albedo_color = Color(0.035, 0.12, 0.19)
+			glass_mat.metallic = 0.35
+			glass_mat.roughness = 0.18
+			cabin.material_override = glass_mat
+			traffic.add_child(cabin)
+			add_child(traffic)
+			traffic_vehicles.append(traffic)
+		await get_tree().process_frame
+
+func _update_city_traffic(delta: float) -> void:
+	for traffic in traffic_vehicles:
+		if not is_instance_valid(traffic):
+			continue
+		traffic.position.z += float(traffic.get_meta("traffic_speed", 10.0)) * delta
+		if traffic.position.z > 455.0:
+			traffic.position.z = -455.0
+
+func _build_city_pedestrians() -> void:
+	var clothing := [Color(0.75, 0.18, 0.12), Color(0.10, 0.32, 0.72), Color(0.86, 0.62, 0.16), Color(0.12, 0.48, 0.30), Color(0.48, 0.22, 0.60)]
+	for i in range(28):
+		var person := Node3D.new()
+		var horizontal := i % 2 == 0
+		var street := float((i % 7) - 3) * 100.0
+		person.position = Vector3(street + 14.0, 0.0, randf_range(-390.0, 390.0)) if horizontal else Vector3(randf_range(-390.0, 390.0), 0.0, street + 14.0)
+		person.set_meta("walk_axis", Vector3(0, 0, 1) if horizontal else Vector3(1, 0, 0))
+		person.set_meta("walk_speed", randf_range(0.65, 1.15))
+		person.set_meta("walk_phase", randf() * TAU)
+		var torso := MeshInstance3D.new()
+		var torso_mesh := CapsuleMesh.new()
+		torso_mesh.radius = 0.20
+		torso_mesh.height = 0.78
+		torso.mesh = torso_mesh
+		var outfit := StandardMaterial3D.new()
+		outfit.albedo_color = clothing[i % clothing.size()]
+		torso.material_override = outfit
+		torso.position.y = 0.92
+		person.add_child(torso)
+		var head := MeshInstance3D.new()
+		var head_mesh := SphereMesh.new()
+		head_mesh.radius = 0.16
+		head_mesh.height = 0.32
+		head.mesh = head_mesh
+		var skin := StandardMaterial3D.new()
+		skin.albedo_color = [Color(0.72,0.48,0.32), Color(0.48,0.30,0.20), Color(0.88,0.68,0.52)][i % 3]
+		head.material_override = skin
+		head.position.y = 1.48
+		person.add_child(head)
+		add_child(person)
+		pedestrians.append(person)
+		await get_tree().process_frame
+
+func _update_pedestrians(delta: float) -> void:
+	for person in pedestrians:
+		if not is_instance_valid(person):
+			continue
+		var axis: Vector3 = person.get_meta("walk_axis", Vector3.FORWARD)
+		person.position += axis * float(person.get_meta("walk_speed", 0.8)) * delta
+		person.set_meta("walk_phase", float(person.get_meta("walk_phase", 0.0)) + delta * 5.0)
+		var torso := person.get_child(0) as MeshInstance3D
+		if is_instance_valid(torso):
+			torso.rotation.x = sin(float(person.get_meta("walk_phase", 0.0))) * 0.08
+		if absf(person.position.x) > 445.0 or absf(person.position.z) > 445.0:
+			person.position.x = clampf(person.position.x, -440.0, 440.0)
+			person.position.z = clampf(person.position.z, -440.0, 440.0)
 
 func _add_city_tree(at: Vector3) -> void:
 	var trunk := MeshInstance3D.new()
@@ -1356,8 +1468,32 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	# Smooth hood, rear deck and rounded cabin give each tier a different silhouette.
 	_add_ellipsoid_panel(car, Vector3(0, 0.80, -car_length * 0.29), Vector3(car_width * 0.47, 0.17, car_length * 0.25), paint, 0.65, true)
 	_add_ellipsoid_panel(car, Vector3(0, 0.78, car_length * 0.31), Vector3(car_width * 0.46, 0.15, car_length * 0.21), paint, 0.65, true)
-	_add_ellipsoid_panel(car, Vector3(0, 1.11, -0.06), Vector3(cabin_width * 0.50, cabin_height, cabin_length * 0.50), Color(0.035, 0.065, 0.085), 0.58, true)
-	_add_ellipsoid_panel(car, Vector3(0, 1.11 + cabin_height * 0.72, -0.06), Vector3(cabin_width * 0.43, 0.065, cabin_length * 0.39), paint, 0.72, true)
+	# Integrated cabin shell and connected roof pillars replace the floating cap.
+	_add_ellipsoid_panel(car, Vector3(0, 1.08, -0.06), Vector3(cabin_width * 0.49, cabin_height * 0.78, cabin_length * 0.49), Color(0.035, 0.065, 0.085), 0.58, true)
+	_add_car_panel(car, Vector3(0, 1.11 + cabin_height * 0.70, -0.06), Vector3(cabin_width * 0.88, 0.105, cabin_length * 0.78), paint, 0.72)
+	for side in [-1.0, 1.0]:
+		for z in [-cabin_length * 0.39, cabin_length * 0.39]:
+			_add_car_panel(car, Vector3(side * cabin_width * 0.46, 1.04, z - 0.06), Vector3(0.075, cabin_height * 1.25, 0.085), paint.darkened(0.12), 0.62)
+	# Cockpit detail: dashboard, seats, console and a visible steering wheel.
+	var interior_dark := Color(0.075, 0.085, 0.095)
+	_add_car_panel(car, Vector3(0, 0.91, -0.13), Vector3(cabin_width * 0.82, 0.12, cabin_length * 0.78), interior_dark, 0.22)
+	_add_car_panel(car, Vector3(0, 1.02, -cabin_length * 0.37), Vector3(cabin_width * 0.86, 0.18, 0.16), Color(0.12, 0.14, 0.16), 0.28)
+	for seat_x in [-cabin_width * 0.23, cabin_width * 0.23]:
+		_add_ellipsoid_panel(car, Vector3(seat_x, 0.98, 0.12), Vector3(0.27, 0.13, 0.34), Color(0.12, 0.075, 0.055), 0.12, true)
+		_add_car_panel(car, Vector3(seat_x, 1.18, 0.30), Vector3(0.48, 0.48, 0.15), Color(0.10, 0.065, 0.05), 0.12)
+	_add_car_panel(car, Vector3(0, 0.98, 0.05), Vector3(0.12, 0.12, 0.62), Color(0.10, 0.11, 0.12), 0.55)
+	var steering_wheel := MeshInstance3D.new()
+	var steering_mesh := TorusMesh.new()
+	steering_mesh.inner_radius = 0.16
+	steering_mesh.outer_radius = 0.205
+	steering_wheel.mesh = steering_mesh
+	steering_wheel.position = Vector3(-cabin_width * 0.25, 1.13, -cabin_length * 0.34)
+	steering_wheel.rotation_degrees.x = 68
+	var wheel_mat := StandardMaterial3D.new()
+	wheel_mat.albedo_color = Color(0.025, 0.028, 0.03)
+	wheel_mat.roughness = 0.42
+	steering_wheel.material_override = wheel_mat
+	car.add_child(steering_wheel)
 	for side in [-1.0, 1.0]:
 		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.48, 0.64, 0.0), Vector3(0.085, 0.14, car_length * 0.34), Color(0.10, 0.12, 0.14), 0.72, true)
 		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.33, 0.77, -car_length * 0.48), Vector3(0.22, 0.09, 0.055), Color(0.84, 0.92, 1.0), 0.15, false, true)
@@ -1425,9 +1561,9 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	for side in [-1.0, 1.0]:
 		var side_window := MeshInstance3D.new()
 		var window_mesh := BoxMesh.new()
-		window_mesh.size = Vector3(0.035, cabin_height * 0.52, cabin_length * 0.64)
+		window_mesh.size = Vector3(0.018, cabin_height * 0.48, cabin_length * 0.58)
 		side_window.mesh = window_mesh
-		side_window.position = Vector3(side * (cabin_width * 0.50 + 0.012), 1.12, -0.06)
+		side_window.position = Vector3(side * (cabin_width * 0.465), 1.08, -0.06)
 		side_window.material_override = glass_material
 		car.add_child(side_window)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.72, 0.0), Vector3(0.028, 0.028, 0.62), Color(0.76, 0.79, 0.82), 0.82)
@@ -1721,23 +1857,48 @@ func _build_camera() -> void:
 	camera_rig = Node3D.new()
 	add_child(camera_rig)
 	var camera := Camera3D.new()
-	camera.position = Vector3(0, 7, 12)
-	camera.rotation_degrees = Vector3(-18, 0, 0)
+	camera.position = Vector3(0, 4.2, 8.5)
+	camera.rotation_degrees = Vector3(-13, 0, 0)
 	camera.current = true
 	camera.fov = 72
 	chase_camera = camera
 	camera_rig.add_child(camera)
+	interior_camera = Camera3D.new()
+	interior_camera.position = Vector3(-0.25, 1.48, -0.35)
+	interior_camera.rotation_degrees = Vector3(-2, 0, 0)
+	interior_camera.fov = 82
+	interior_camera.current = false
+	player.add_child(interior_camera)
 
 func _update_camera(delta: float) -> void:
-	var speed := Vector3(player.linear_velocity.x, 0.0, player.linear_velocity.z).length()
+	var velocity := Vector3(player.linear_velocity.x, 0.0, player.linear_velocity.z)
+	var speed := velocity.length()
 	var forward := -player.global_transform.basis.z
-	var desired := player.global_position - forward * (11.0 + clampf(speed * 0.055, 0.0, 3.5)) + Vector3(0, 7.0 + clampf(speed * 0.018, 0.0, 1.2), 0)
-	camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-3.2 * delta))
-	camera_rig.look_at(player.global_position + Vector3(0, 0.85, 0) + forward * clampf(speed * 0.06, 0.0, 2.0), Vector3.UP)
+	var reversing := player.linear_velocity.dot(forward) < -1.2
+	if interior_view:
+		if is_instance_valid(interior_camera):
+			interior_camera.current = true
+			interior_camera.rotation.y = lerp_angle(interior_camera.rotation.y, clampf(-player.angular_velocity.y * 0.10, -0.18, 0.18), 1.0 - exp(-5.0 * delta))
+		return
 	if is_instance_valid(chase_camera):
-		chase_camera.fov = lerpf(chase_camera.fov, 70.0 + clampf(speed * 0.28, 0.0, 9.0), 1.0 - exp(-2.8 * delta))
-		var target_roll := clampf(-player.angular_velocity.y * 0.035, -0.10, 0.10)
+		chase_camera.current = true
+	var follow_direction := -forward if reversing else forward
+	var distance := 8.5 + clampf(speed * 0.045, 0.0, 3.0)
+	var desired := player.global_position - follow_direction * distance + Vector3(0, 4.2 + clampf(speed * 0.012, 0.0, 0.8), 0)
+	camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-4.8 * delta))
+	camera_rig.look_at(player.global_position + Vector3(0, 0.95, 0) + follow_direction * 2.0, Vector3.UP)
+	if is_instance_valid(chase_camera):
+		chase_camera.fov = lerpf(chase_camera.fov, 70.0 + clampf(speed * 0.24, 0.0, 8.0), 1.0 - exp(-2.8 * delta))
+		var target_roll := clampf(-player.angular_velocity.y * 0.025, -0.08, 0.08)
 		chase_camera.rotation.z = lerpf(chase_camera.rotation.z, target_roll, 1.0 - exp(-4.0 * delta))
+
+func _toggle_camera_view() -> void:
+	interior_view = not interior_view
+	if is_instance_valid(interior_camera):
+		interior_camera.current = interior_view
+	if is_instance_valid(chase_camera):
+		chase_camera.current = not interior_view
+	_log_diagnostic("Camera: view=%s" % ("INTERIOR" if interior_view else "CHASE"))
 
 func _count_live_opponents() -> int:
 	var active := 0
@@ -1800,6 +1961,12 @@ func _build_ui() -> void:
 	_add_touch_hint(layer, "▶", Vector2(165, 565), Vector2(125, 110))
 	_add_pedal(layer, "REVERSE", "▼", Vector2(880, 555), Vector2(150, 135))
 	_add_pedal(layer, "ACCELERATE", "▲", Vector2(1055, 535), Vector2(170, 155))
+	var view_button := Button.new()
+	view_button.text = "INTERIOR / EXTERIOR"
+	view_button.position = Vector2(835, 20)
+	view_button.size = Vector2(205, 48)
+	view_button.pressed.connect(_toggle_camera_view)
+	layer.add_child(view_button)
 	var exit_button := Button.new()
 	exit_button.text = "EXIT TO MENU"
 	exit_button.position = Vector2(1050, 20)
