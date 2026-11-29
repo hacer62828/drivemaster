@@ -802,6 +802,24 @@ func _build_free_drive_map() -> void:
 	concrete.albedo_color = Color(0.43, 0.45, 0.44)
 	concrete.albedo_texture = _make_noise_texture(0.08, 3)
 	concrete.uv1_scale = Vector3(18, 18, 18)
+
+	# Shared city materials prevent hundreds of duplicate GPU resources.
+	var building_palette := [Color(0.39, 0.42, 0.43), Color(0.56, 0.52, 0.45), Color(0.28, 0.34, 0.39), Color(0.48, 0.49, 0.46)]
+	var building_materials: Array[StandardMaterial3D] = []
+	for color in building_palette:
+		var building_material := StandardMaterial3D.new()
+		building_material.albedo_color = color
+		building_material.roughness = 0.9
+		building_materials.append(building_material)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.055, 0.105, 0.14)
+	glass.metallic = 0.45
+	glass.roughness = 0.2
+	glass.emission_enabled = true
+	glass.emission = Color(0.07, 0.10, 0.13)
+	glass.emission_energy_multiplier = 0.16
+
+	var lane_transforms: Array[Transform3D] = []
 	for grid in range(-4, 5):
 		var road_x := MeshInstance3D.new()
 		var road_x_mesh := PlaneMesh.new()
@@ -833,40 +851,84 @@ func _build_free_drive_map() -> void:
 			walk_z.material_override = concrete
 			add_child(walk_z)
 		for dash in range(-18, 19):
-			var mark := MeshInstance3D.new()
-			var mark_mesh := BoxMesh.new()
-			mark_mesh.size = Vector3(0.18, 0.02, 7.0)
-			mark.mesh = mark_mesh
-			mark.position = Vector3(grid * 100.0, 0.04, dash * 24.0)
-			var yellow := StandardMaterial3D.new()
-			yellow.albedo_color = Color(0.86, 0.78, 0.48)
-			mark.material_override = yellow
-			add_child(mark)
-			if dash % 10 == 0:
-				await get_tree().process_frame
+			lane_transforms.append(Transform3D(Basis(), Vector3(grid * 100.0, 0.04, dash * 24.0)))
 		await get_tree().process_frame
+
+	# All 333 lane dashes remain present, but render as one instanced draw.
+	var lane_mesh := BoxMesh.new()
+	lane_mesh.size = Vector3(0.18, 0.02, 7.0)
+	var lane_multimesh := MultiMesh.new()
+	lane_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	lane_multimesh.mesh = lane_mesh
+	lane_multimesh.instance_count = lane_transforms.size()
+	for i in range(lane_transforms.size()):
+		lane_multimesh.set_instance_transform(i, lane_transforms[i])
+	var lane_marks := MultiMeshInstance3D.new()
+	lane_marks.multimesh = lane_multimesh
+	var yellow := StandardMaterial3D.new()
+	yellow.albedo_color = Color(0.86, 0.78, 0.48)
+	lane_marks.material_override = yellow
+	lane_marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(lane_marks)
 	for bx in range(-4, 4):
 		for bz in range(-4, 4):
 			if bx == 0 and bz == 0:
 				continue
 			var center := Vector3(bx * 100.0 + 50.0, 0, bz * 100.0 + 50.0)
-			_add_city_building(center, randf_range(34.0, 58.0), randf_range(16.0, 68.0), randf_range(34.0, 58.0), (bx + bz + 12) % 4)
+			_add_city_building(center, randf_range(34.0, 58.0), randf_range(16.0, 68.0), randf_range(34.0, 58.0), (bx + bz + 12) % 4, building_materials, glass)
 			await get_tree().process_frame
+
+	# Keep all 55 trees, using two instanced batches instead of 110 draw nodes.
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.14
+	trunk_mesh.bottom_radius = 0.22
+	trunk_mesh.height = 3.0
+	var crown_mesh := SphereMesh.new()
+	crown_mesh.radial_segments = 12
+	crown_mesh.rings = 8
+	var trunk_material := StandardMaterial3D.new()
+	trunk_material.albedo_color = Color(0.20, 0.13, 0.075)
+	var leaves_material := StandardMaterial3D.new()
+	leaves_material.albedo_color = Color(0.12, 0.24, 0.12)
+	var trunk_batch := MultiMesh.new()
+	trunk_batch.transform_format = MultiMesh.TRANSFORM_3D
+	trunk_batch.mesh = trunk_mesh
+	trunk_batch.instance_count = 55
+	var crown_batch := MultiMesh.new()
+	crown_batch.transform_format = MultiMesh.TRANSFORM_3D
+	crown_batch.mesh = crown_mesh
+	crown_batch.instance_count = 55
 	for i in range(55):
-		_add_city_tree(Vector3(randf_range(-420, 420), 0, randf_range(-420, 420)))
-		if i % 4 == 3:
+		var at := Vector3(randf_range(-420, 420), 0, randf_range(-420, 420))
+		trunk_batch.set_instance_transform(i, Transform3D(Basis(), at + Vector3(0, 1.5, 0)))
+		crown_batch.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(2.0, 2.6, 2.0)), at + Vector3(0, 3.6, 0)))
+		if i % 8 == 7:
 			await get_tree().process_frame
+	var trunks := MultiMeshInstance3D.new()
+	trunks.multimesh = trunk_batch
+	trunks.material_override = trunk_material
+	add_child(trunks)
+	var crowns := MultiMeshInstance3D.new()
+	crowns.multimesh = crown_batch
+	crowns.material_override = leaves_material
+	add_child(crowns)
+
+	# Reuse pole geometry/material while retaining every individual lamp and light.
+	var lamp_pole_mesh := CylinderMesh.new()
+	lamp_pole_mesh.top_radius = 0.06
+	lamp_pole_mesh.bottom_radius = 0.12
+	lamp_pole_mesh.height = 8.0
+	var lamp_metal := StandardMaterial3D.new()
+	lamp_metal.albedo_color = Color(0.10, 0.12, 0.14)
+	lamp_metal.metallic = 0.82
 	for i in range(32):
-		_add_street_lamp(Vector3(randf_range(-400, 400), 0, randf_range(-400, 400)))
+		_add_street_lamp(Vector3(randf_range(-400, 400), 0, randf_range(-400, 400)), lamp_pole_mesh, lamp_metal)
 		if i % 4 == 3:
 			await get_tree().process_frame
 	await get_tree().process_frame
 
-func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int) -> void:
-	var palette := [Color(0.39, 0.42, 0.43), Color(0.56, 0.52, 0.45), Color(0.28, 0.34, 0.39), Color(0.48, 0.49, 0.46)]
-	var material := StandardMaterial3D.new()
-	material.albedo_color = palette[style]
-	material.roughness = 0.9
+func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int, building_materials: Array[StandardMaterial3D], glass: StandardMaterial3D) -> void:
+	var material: StandardMaterial3D = building_materials[style]
 	var building := StaticBody3D.new()
 	building.position = center + Vector3(0, height * 0.5, 0)
 	var mesh := MeshInstance3D.new()
@@ -881,13 +943,6 @@ func _add_city_building(center: Vector3, width: float, height: float, depth: flo
 	collider.shape = shape
 	building.add_child(collider)
 	add_child(building)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.055, 0.105, 0.14)
-	glass.metallic = 0.45
-	glass.roughness = 0.2
-	glass.emission_enabled = true
-	glass.emission = Color(0.07, 0.10, 0.13)
-	glass.emission_energy_multiplier = 0.16
 	var windows := SurfaceTool.new()
 	windows.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var floors := int(height / 3.5)
@@ -901,6 +956,7 @@ func _add_city_building(center: Vector3, width: float, height: float, depth: flo
 	var window_mesh := MeshInstance3D.new()
 	window_mesh.mesh = windows.commit()
 	window_mesh.material_override = glass
+	window_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	building.add_child(window_mesh)
 
 func _add_city_tree(at: Vector3) -> void:
@@ -927,17 +983,10 @@ func _add_city_tree(at: Vector3) -> void:
 	crown.material_override = leaves
 	add_child(crown)
 
-func _add_street_lamp(at: Vector3) -> void:
+func _add_street_lamp(at: Vector3, mesh: CylinderMesh, metal: StandardMaterial3D) -> void:
 	var pole := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.06
-	mesh.bottom_radius = 0.12
-	mesh.height = 8.0
 	pole.mesh = mesh
 	pole.position = at + Vector3(0, 4, 0)
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.10, 0.12, 0.14)
-	metal.metallic = 0.82
 	pole.material_override = metal
 	add_child(pole)
 	var lamp := OmniLight3D.new()
