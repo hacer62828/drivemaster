@@ -972,10 +972,11 @@ func _build_free_drive_map() -> void:
 	ground_shape.position.y = -0.4
 	ground.add_child(ground_shape)
 	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.10, 0.115, 0.125)
-	asphalt.albedo_texture = _make_noise_texture(0.11, 4)
-	asphalt.uv1_scale = Vector3(32, 32, 32)
-	asphalt.roughness = 0.95
+	asphalt.albedo_color = Color(0.16, 0.17, 0.18)
+	asphalt.albedo_texture = _make_noise_texture(0.22, 5)
+	asphalt.uv1_scale = Vector3(48, 48, 48)
+	asphalt.roughness = 0.88
+	asphalt.metallic = 0.04
 	var concrete := StandardMaterial3D.new()
 	concrete.albedo_color = Color(0.43, 0.45, 0.44)
 	concrete.albedo_texture = _make_noise_texture(0.08, 3)
@@ -987,7 +988,9 @@ func _build_free_drive_map() -> void:
 	for color in building_palette:
 		var building_material := StandardMaterial3D.new()
 		building_material.albedo_color = color
-		building_material.roughness = 0.9
+		building_material.albedo_texture = _make_noise_texture(0.045, 3)
+		building_material.uv1_scale = Vector3(5, 5, 5)
+		building_material.roughness = 0.82
 		building_materials.append(building_material)
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(0.055, 0.105, 0.14)
@@ -1314,8 +1317,19 @@ func _build_world() -> void:
 	sky.sky_material = sky_material
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.85
+	env.ambient_light_energy = 0.92
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ssr_enabled = not OS.has_feature("mobile")
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.12
+	env.ssr_fade_out = 0.35
+	env.ssao_enabled = true
+	env.ssao_radius = 2.2
+	env.ssao_intensity = 1.15
+	env.ssao_power = 1.35
+	env.ssil_enabled = not OS.has_feature("mobile")
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.65
 	env.tonemap_exposure = 1.08
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
@@ -1433,11 +1447,13 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		parent.add_child(car)
 
 	var body_mesh := MeshInstance3D.new()
-	body_mesh.mesh = _create_body_shell(car_width, car_length)
+	body_mesh.mesh = _create_body_shell(car_width, car_length, profile_index)
 	var paint_material := StandardMaterial3D.new()
 	paint_material.albedo_color = paint
-	paint_material.metallic = 0.74
-	paint_material.roughness = 0.19
+	paint_material.albedo_texture = _make_noise_texture(0.16, 3)
+	paint_material.uv1_scale = Vector3(2.5, 2.5, 2.5)
+	paint_material.metallic = 0.68
+	paint_material.roughness = 0.23
 	paint_material.clearcoat_enabled = true
 	paint_material.clearcoat = 0.78
 	paint_material.clearcoat_roughness = 0.18
@@ -1554,10 +1570,27 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.78, 0.02), Vector3(0.035, 0.025, 0.42), dark_trim, 0.75)
 	# Dark glass inserts, window seals and side-number plates give the shell a more finished silhouette.
 	var glass_material := StandardMaterial3D.new()
-	glass_material.albedo_color = Color(0.035, 0.085, 0.12, 0.82)
-	glass_material.metallic = 0.58
-	glass_material.roughness = 0.13
+	glass_material.albedo_color = Color(0.055, 0.12, 0.17, 0.88)
+	glass_material.metallic = 0.72
+	glass_material.roughness = 0.075
 	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# Windscreen and rear glass are seated into the roofline rather than hovering above it.
+	var windshield := MeshInstance3D.new()
+	var windshield_mesh := BoxMesh.new()
+	windshield_mesh.size = Vector3(cabin_width * 0.82, 0.025, cabin_height * 0.72)
+	windshield.mesh = windshield_mesh
+	windshield.position = Vector3(0, 1.20, -cabin_length * 0.40)
+	windshield.rotation_degrees.x = -28
+	windshield.material_override = glass_material
+	car.add_child(windshield)
+	var rear_glass := MeshInstance3D.new()
+	var rear_glass_mesh := BoxMesh.new()
+	rear_glass_mesh.size = Vector3(cabin_width * 0.80, 0.025, cabin_height * 0.65)
+	rear_glass.mesh = rear_glass_mesh
+	rear_glass.position = Vector3(0, 1.20, cabin_length * 0.36)
+	rear_glass.rotation_degrees.x = 28
+	rear_glass.material_override = glass_material
+	car.add_child(rear_glass)
 	for side in [-1.0, 1.0]:
 		var side_window := MeshInstance3D.new()
 		var window_mesh := BoxMesh.new()
@@ -1602,18 +1635,26 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
-func _create_body_shell(width: float, length: float) -> ArrayMesh:
-	# A subdivided shell gives impact dents enough vertices to visibly deform.
+func _create_body_shell(width: float, length: float, profile_index: int = 0) -> ArrayMesh:
+	# Higher-density, profile-specific shell: hatchbacks, sedans, pickups and low sports cars no longer share one silhouette.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var longitudinal := 40
+	var longitudinal := 64
 	var perimeter := 8
 	var rings: Array[PackedVector3Array] = []
 	for slice in range(longitudinal + 1):
 		var t := float(slice) / float(longitudinal)
 		var z := lerpf(-length * 0.5, length * 0.5, t)
-		var half := width * 0.5 * (0.87 + 0.13 * sin(PI * t))
-		var top := 0.86 - absf(t - 0.5) * 0.16
+		var end_taper := 0.87 + 0.13 * sin(PI * t)
+		var half := width * 0.5 * end_taper
+		var roof_profile := 0.0
+		match profile_index:
+			0: roof_profile = -0.035 * absf(t - 0.50) * 2.0
+			1, 2, 6, 7: roof_profile = 0.025 * sin(PI * t)
+			3, 4, 5, 10, 11: roof_profile = 0.075 * sin(PI * clampf((t - 0.18) / 0.64, 0.0, 1.0))
+			8: roof_profile = -0.09
+			9: roof_profile = 0.055 if t > 0.60 else 0.0
+		var top := 0.86 - absf(t - 0.5) * 0.16 + roof_profile
 		rings.append(PackedVector3Array([
 			Vector3(-half * 0.92, 0.46, z), Vector3(half * 0.92, 0.46, z),
 			Vector3(half, 0.60, z), Vector3(half * 0.96, 0.77, z),
