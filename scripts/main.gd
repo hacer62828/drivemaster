@@ -1315,16 +1315,16 @@ func _drive_player(delta: float) -> void:
 	var forward := -player.global_transform.basis.z
 	var speed := player.linear_velocity.dot(forward)
 	var throttle := 0.0
-	if touch_accel or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or Input.is_action_pressed("ui_up"):
+	if touch_accel or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		throttle += 1.0
-	if touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or Input.is_action_pressed("ui_down"):
+	if touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 		throttle -= 1.0
 	var acceleration := float(player.get_meta("acceleration", ACCELERATION))
 	player.apply_central_force(forward * throttle * acceleration * player.mass)
 	var steer := steer_axis
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or Input.is_action_pressed("ui_left"):
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		steer -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or Input.is_action_pressed("ui_right"):
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 		steer += 1.0
 	steer = clampf(steer, -1.0, 1.0)
 	var speed_factor := clampf(absf(speed) / 7.0, 0.20, 1.0)
