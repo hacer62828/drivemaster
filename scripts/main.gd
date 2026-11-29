@@ -653,6 +653,9 @@ func _start_game(mode: String) -> void:
 	await _build_world()
 	if not game_started:
 		return
+	var loading_screen := screen_layer.get_node_or_null("LoadingScreen")
+	if is_instance_valid(loading_screen):
+		loading_screen.queue_free()
 	if current_mode == "RACE":
 		_build_race_route()
 	_build_player()
@@ -867,7 +870,8 @@ func _build_free_drive_map() -> void:
 			var yellow := StandardMaterial3D.new()
 			yellow.albedo_color = Color(0.86, 0.78, 0.48)
 			mark.material_override = yellow
-				if dash % 10 == 0:
+			add_child(mark)
+			if dash % 10 == 0:
 				await get_tree().process_frame
 		await get_tree().process_frame
 	for bx in range(-4, 4):
