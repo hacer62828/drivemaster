@@ -9,17 +9,17 @@ const AI_STEER_RATE := 2.05
 const AI_STEER_ACCEL := 8.5
 const CAR_CATALOG = [
 	{"name":"Cinder 1.6","tier":"TIER 1 / STARTER","class":"ECONOMY HATCH","paint":Color(0.22,0.48,0.62),"width":1.82,"length":3.48,"cabin_width":1.48,"cabin_length":1.54,"cabin_height":0.54,"max_speed":28.0,"acceleration":19.0,"handling":2.35,"durability":430.0,"mass":1120.0},
-	{"name":"Rook RS","tier":"TIER 2 / STREET","class":"TUNER COUPE","paint":Color(0.80,0.80,0.77),"width":1.88,"length":3.78,"cabin_width":1.48,"cabin_length":1.48,"cabin_height":0.52,"max_speed":32.0,"acceleration":22.0,"handling":2.55,"durability":420.0,"mass":1240.0},
-	{"name":"Bastion V8","tier":"TIER 3 / PERFORMANCE","class":"MUSCLE COUPE","paint":Color(0.76,0.28,0.075),"width":2.02,"length":4.16,"cabin_width":1.56,"cabin_length":1.62,"cabin_height":0.58,"max_speed":35.0,"acceleration":25.0,"handling":2.25,"durability":510.0,"mass":1580.0},
-	{"name":"Vanta S","tier":"TIER 4 / SUPERCAR","class":"MID-ENGINE EXOTIC","paint":Color(0.08,0.44,0.32),"width":1.98,"length":4.18,"cabin_width":1.42,"cabin_length":1.42,"cabin_height":0.43,"max_speed":38.0,"acceleration":28.0,"handling":2.9,"durability":390.0,"mass":1360.0},
-	{"name":"Aurex R","tier":"TIER 5 / TRACK","class":"AERODYNAMIC SUPERCAR","paint":Color(0.78,0.70,0.12),"width":2.00,"length":4.30,"cabin_width":1.40,"cabin_length":1.48,"cabin_height":0.42,"max_speed":41.0,"acceleration":30.0,"handling":3.05,"durability":380.0,"mass":1320.0},
-	{"name":"Nyx W16","tier":"TIER 6 / HYPER","class":"HYPER GT","paint":Color(0.24,0.22,0.34),"width":2.04,"length":4.48,"cabin_width":1.46,"cabin_length":1.56,"cabin_height":0.45,"max_speed":44.0,"acceleration":32.0,"handling":2.8,"durability":410.0,"mass":1490.0},
-	{"name":"Kestrel GT","tier":"TIER 2 / SPORT","class":"GRAND TOURER","paint":Color(0.12,0.24,0.42),"width":1.94,"length":4.42,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.53,"max_speed":34.0,"acceleration":23.0,"handling":2.6,"durability":450.0,"mass":1450.0},
-	{"name":"Bravura XR","tier":"TIER 3 / SPORT","class":"SPORT SEDAN","paint":Color(0.58,0.08,0.09),"width":1.96,"length":4.62,"cabin_width":1.58,"cabin_length":1.92,"cabin_height":0.58,"max_speed":36.0,"acceleration":24.0,"handling":2.45,"durability":490.0,"mass":1540.0},
-	{"name":"Solstice R","tier":"TIER 4 / TRACK","class":"LIGHTWEIGHT ROADSTER","paint":Color(0.78,0.78,0.73),"width":1.88,"length":4.02,"cabin_width":1.42,"cabin_length":1.34,"cabin_height":0.38,"max_speed":39.0,"acceleration":29.0,"handling":3.15,"durability":390.0,"mass":1180.0},
-	{"name":"Morrow X","tier":"TIER 1 / UTILITY","class":"OFF-ROAD PICKUP","paint":Color(0.34,0.38,0.30),"width":2.02,"length":4.92,"cabin_width":1.56,"cabin_length":1.66,"cabin_height":0.66,"max_speed":30.0,"acceleration":20.0,"handling":2.0,"durability":590.0,"mass":1850.0},
-	{"name":"Talon R","tier":"TIER 5 / EXOTIC","class":"TRACK SUPERCAR","paint":Color(0.92,0.31,0.045),"width":2.02,"length":4.36,"cabin_width":1.42,"cabin_length":1.44,"cabin_height":0.41,"max_speed":42.0,"acceleration":31.0,"handling":3.2,"durability":390.0,"mass":1310.0},
-	{"name":"Tempest V12","tier":"TIER 6 / HYPER","class":"HYPERSPORT COUPE","paint":Color(0.08,0.10,0.13),"width":2.06,"length":4.58,"cabin_width":1.45,"cabin_length":1.55,"cabin_height":0.43,"max_speed":46.0,"acceleration":34.0,"handling":3.0,"durability":420.0,"mass":1470.0}
+	{"name":"Rook RS","price":10000,"tier":"TIER 2 / STREET","class":"TUNER COUPE","paint":Color(0.80,0.80,0.77),"width":1.88,"length":3.78,"cabin_width":1.48,"cabin_length":1.48,"cabin_height":0.52,"max_speed":32.0,"acceleration":22.0,"handling":2.55,"durability":420.0,"mass":1240.0},
+	{"name":"Bastion V8","price":15000,"tier":"TIER 3 / PERFORMANCE","class":"MUSCLE COUPE","paint":Color(0.76,0.28,0.075),"width":2.02,"length":4.16,"cabin_width":1.56,"cabin_length":1.62,"cabin_height":0.58,"max_speed":35.0,"acceleration":25.0,"handling":2.25,"durability":510.0,"mass":1580.0},
+	{"name":"Vanta S","price":22000,"tier":"TIER 4 / SUPERCAR","class":"MID-ENGINE EXOTIC","paint":Color(0.08,0.44,0.32),"width":1.98,"length":4.18,"cabin_width":1.42,"cabin_length":1.42,"cabin_height":0.43,"max_speed":38.0,"acceleration":28.0,"handling":2.9,"durability":390.0,"mass":1360.0},
+	{"name":"Aurex R","price":30000,"tier":"TIER 5 / TRACK","class":"AERODYNAMIC SUPERCAR","paint":Color(0.78,0.70,0.12),"width":2.00,"length":4.30,"cabin_width":1.40,"cabin_length":1.48,"cabin_height":0.42,"max_speed":41.0,"acceleration":30.0,"handling":3.05,"durability":380.0,"mass":1320.0},
+	{"name":"Nyx W16","price":50000,"tier":"TIER 6 / HYPER","class":"HYPER GT","paint":Color(0.24,0.22,0.34),"width":2.04,"length":4.48,"cabin_width":1.46,"cabin_length":1.56,"cabin_height":0.45,"max_speed":44.0,"acceleration":32.0,"handling":2.8,"durability":410.0,"mass":1490.0},
+	{"name":"Kestrel GT","price":12000,"tier":"TIER 2 / SPORT","class":"GRAND TOURER","paint":Color(0.12,0.24,0.42),"width":1.94,"length":4.42,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.53,"max_speed":34.0,"acceleration":23.0,"handling":2.6,"durability":450.0,"mass":1450.0},
+	{"name":"Bravura XR","price":18000,"tier":"TIER 3 / SPORT","class":"SPORT SEDAN","paint":Color(0.58,0.08,0.09),"width":1.96,"length":4.62,"cabin_width":1.58,"cabin_length":1.92,"cabin_height":0.58,"max_speed":36.0,"acceleration":24.0,"handling":2.45,"durability":490.0,"mass":1540.0},
+	{"name":"Solstice R","price":26000,"tier":"TIER 4 / TRACK","class":"LIGHTWEIGHT ROADSTER","paint":Color(0.78,0.78,0.73),"width":1.88,"length":4.02,"cabin_width":1.42,"cabin_length":1.34,"cabin_height":0.38,"max_speed":39.0,"acceleration":29.0,"handling":3.15,"durability":390.0,"mass":1180.0},
+	{"name":"Morrow X","price":14000,"tier":"TIER 1 / UTILITY","class":"OFF-ROAD PICKUP","paint":Color(0.34,0.38,0.30),"width":2.02,"length":4.92,"cabin_width":1.56,"cabin_length":1.66,"cabin_height":0.66,"max_speed":30.0,"acceleration":20.0,"handling":2.0,"durability":590.0,"mass":1850.0},
+	{"name":"Talon R","price":38000,"tier":"TIER 5 / EXOTIC","class":"TRACK SUPERCAR","paint":Color(0.92,0.31,0.045),"width":2.02,"length":4.36,"cabin_width":1.42,"cabin_length":1.44,"cabin_height":0.41,"max_speed":42.0,"acceleration":31.0,"handling":3.2,"durability":390.0,"mass":1310.0},
+	{"name":"Tempest V12","price":45000,"tier":"TIER 6 / HYPER","class":"HYPERSPORT COUPE","paint":Color(0.08,0.10,0.13),"width":2.06,"length":4.58,"cabin_width":1.45,"cabin_length":1.55,"cabin_height":0.43,"max_speed":46.0,"acceleration":34.0,"handling":3.0,"durability":420.0,"mass":1470.0}
 ]
 
 var player: RigidBody3D
@@ -51,8 +51,25 @@ var selected_car_index := 0
 var preview_car: RigidBody3D
 var game_result_shown := false
 var game_ui_layer: CanvasLayer
+var wallet := 0
+var owned_cars: Array = [0]
+var car_upgrades: Dictionary = {}
+var car_paints: Dictionary = {}
+var car_rims: Dictionary = {}
+var car_kits: Dictionary = {}
+var garage_car_index := 0
+var opponent_corner_label: Label
+var derby_total_opponents := 0
+var reward_paid_this_event := false
+
+const PAINT_NAMES := ["ARCTIC", "RACING RED", "ELECTRIC BLUE", "LIME", "SUNSET ORANGE", "VIOLET", "GRAPHITE", "GOLD", "PEARL"]
+const PAINT_COLORS := [Color(0.88,0.91,0.94), Color(0.78,0.055,0.035), Color(0.035,0.27,0.88), Color(0.22,0.78,0.16), Color(0.96,0.27,0.035), Color(0.40,0.12,0.72), Color(0.10,0.12,0.15), Color(0.82,0.60,0.08), Color(0.60,0.74,0.76)]
+const RIM_NAMES := ["SILVER", "BLACK", "GOLD", "BRONZE", "WHITE", "GUNMETAL"]
+const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0.58,0.12), Color(0.42,0.22,0.11), Color(0.92,0.93,0.94), Color(0.22,0.27,0.32)]
+const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
 
 func _ready() -> void:
+	_load_progress()
 	_build_intro()
 
 func _process(delta: float) -> void:
@@ -205,7 +222,15 @@ func _build_main_menu() -> void:
 	_add_menu_button(menu, "FREE DRIVE", func(): _start_game("FREE DRIVE"))
 	_add_menu_button(menu, "RACE  ·  3 LAPS", func(): _start_game("RACE"))
 	_add_menu_button(menu, "MULTIPLAYER  ·  COMING SOON", func(): _show_notice("Online multiplayer and cross-platform play are planned for a future update."))
-	_add_menu_button(menu, "GARAGE  ·  6 CARS", _build_garage)
+	_add_menu_button(menu, "GARAGE  ·  %d CARS" % CAR_CATALOG.size(), _build_garage)
+	var cash_label := Label.new()
+	cash_label.text = "CASH   $%s" % _format_cash(wallet)
+	cash_label.position = Vector2(970, 58)
+	cash_label.size = Vector2(250, 48)
+	cash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cash_label.add_theme_font_size_override("font_size", 25)
+	cash_label.add_theme_color_override("font_color", Color(0.70, 0.88, 0.58))
+	root.add_child(cash_label)
 	var first_button := menu.get_child(0) as Button
 	if first_button:
 		first_button.grab_focus.call_deferred()
@@ -228,6 +253,7 @@ func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) 
 
 func _build_garage() -> void:
 	preview_car = null
+	garage_car_index = clampi(garage_car_index, 0, CAR_CATALOG.size() - 1)
 	for child in screen_layer.get_children():
 		child.queue_free()
 	var root := Control.new()
@@ -239,49 +265,61 @@ func _build_garage() -> void:
 	root.add_child(bg)
 	var title := Label.new()
 	title.text = "GARAGE / VEHICLE COLLECTION"
-	title.position = Vector2(48, 28)
-	title.add_theme_font_size_override("font_size", 34)
+	title.position = Vector2(38, 22)
+	title.add_theme_font_size_override("font_size", 32)
 	root.add_child(title)
+	var cash := Label.new()
+	cash.text = "CASH  $%s" % _format_cash(wallet)
+	cash.position = Vector2(850, 25)
+	cash.size = Vector2(270, 42)
+	cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cash.add_theme_font_size_override("font_size", 26)
+	cash.add_theme_color_override("font_color", Color(0.70, 0.88, 0.58))
+	root.add_child(cash)
 	var back := Button.new()
 	back.text = "BACK"
-	back.position = Vector2(1090, 30)
-	back.size = Vector2(140, 48)
+	back.position = Vector2(1140, 22)
+	back.size = Vector2(100, 44)
 	back.pressed.connect(_return_to_main_menu)
 	root.add_child(back)
 	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(48, 105)
-	scroll.size = Vector2(430, 560)
+	scroll.position = Vector2(38, 88)
+	scroll.size = Vector2(385, 575)
 	root.add_child(scroll)
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 8)
+	list.add_theme_constant_override("separation", 7)
 	scroll.add_child(list)
 	for i in range(CAR_CATALOG.size()):
 		var profile: Dictionary = CAR_CATALOG[i]
 		var option := Button.new()
-		option.custom_minimum_size = Vector2(400, 58)
-		option.text = "%02d   %s   /   %s" % [i + 1, profile["name"], profile["tier"]]
+		option.custom_minimum_size = Vector2(360, 56)
+		var status := "OWNED" if _is_car_owned(i) else "$%s" % _format_cash(int(profile["price"]))
+		option.text = "%02d   %s\n       %s" % [i + 1, profile["name"], status]
 		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		option.add_theme_font_size_override("font_size", 15)
 		option.pressed.connect(_select_garage_car.bind(i))
 		list.add_child(option)
-		if i == 0:
+		if i == garage_car_index:
 			option.grab_focus.call_deferred()
 	var panel := Panel.new()
-	panel.position = Vector2(510, 105)
-	panel.size = Vector2(720, 560)
+	panel.position = Vector2(442, 88)
+	panel.size = Vector2(798, 575)
 	root.add_child(panel)
-	var chosen: Dictionary = CAR_CATALOG[selected_car_index]
+	var chosen: Dictionary = CAR_CATALOG[garage_car_index]
+	var is_owned := _is_car_owned(garage_car_index)
+	var levels := _get_upgrade_levels(garage_car_index)
 	var name_label := Label.new()
-	name_label.text = str(chosen["name"])
-	name_label.position = Vector2(24, 15)
-	name_label.add_theme_font_size_override("font_size", 30)
+	name_label.text = "%s   /   %s" % [chosen["name"], chosen["tier"]]
+	name_label.position = Vector2(18, 10)
+	name_label.add_theme_font_size_override("font_size", 25)
 	panel.add_child(name_label)
 	var viewport_container := SubViewportContainer.new()
-	viewport_container.position = Vector2(10, 62)
-	viewport_container.size = Vector2(700, 360)
+	viewport_container.position = Vector2(12, 48)
+	viewport_container.size = Vector2(774, 292)
 	viewport_container.stretch = true
 	panel.add_child(viewport_container)
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(900, 520)
+	viewport.size = Vector2i(1000, 430)
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport_container.add_child(viewport)
@@ -290,52 +328,286 @@ func _build_garage() -> void:
 	var world_env := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.035, 0.05, 0.065)
+	env.background_color = Color(0.025, 0.038, 0.052)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.58, 0.64, 0.72)
-	env.ambient_light_energy = 0.8
+	env.ambient_light_color = Color(0.65, 0.72, 0.82)
+	env.ambient_light_energy = 0.95
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.glow_intensity = 0.2
 	world_env.environment = env
 	preview_world.add_child(world_env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-38, -35, 0)
-	sun.light_energy = 1.8
-	sun.shadow_enabled = true
-	preview_world.add_child(sun)
+	var key_light := DirectionalLight3D.new()
+	key_light.rotation_degrees = Vector3(-36, -32, 0)
+	key_light.light_energy = 2.0
+	key_light.shadow_enabled = true
+	preview_world.add_child(key_light)
+	var fill_light := DirectionalLight3D.new()
+	fill_light.rotation_degrees = Vector3(-18, 145, 0)
+	fill_light.light_color = Color(0.45, 0.62, 1.0)
+	fill_light.light_energy = 0.65
+	preview_world.add_child(fill_light)
 	var camera := Camera3D.new()
-	camera.position = Vector3(5.2, 2.8, 7.6)
-	camera.fov = 34
+	camera.position = Vector3(5.7, 3.0, 8.4)
+	camera.fov = 32
 	preview_world.add_child(camera)
-	camera.look_at(Vector3(0, 0.9, 0), Vector3.UP)
+	camera.look_at(Vector3(0, 0.88, 0), Vector3.UP)
 	var floor := MeshInstance3D.new()
 	var floor_mesh := PlaneMesh.new()
 	floor_mesh.size = Vector2(40, 40)
 	floor.mesh = floor_mesh
-	floor.position.y = -0.03
+	floor.position.y = -0.04
 	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_color = Color(0.08, 0.095, 0.11)
-	floor_mat.roughness = 0.85
+	floor_mat.albedo_color = Color(0.065, 0.078, 0.09)
+	floor_mat.metallic = 0.18
+	floor_mat.roughness = 0.62
 	floor.material_override = floor_mat
 	preview_world.add_child(floor)
-	preview_car = _make_car("GaragePreview", chosen["paint"], Vector3(0, -0.05, 0), false, selected_car_index, preview_world)
+	preview_car = _make_car("GaragePreview", _get_car_paint(garage_car_index), Vector3(0, -0.05, 0), false, garage_car_index, preview_world)
 	preview_car.freeze = true
 	preview_car.collision_layer = 0
 	preview_car.collision_mask = 0
-	preview_car.rotation.y = -0.55
+	preview_car.rotation.y = -0.48
 	var stats := Label.new()
-	stats.text = "%s  |  %d km/h  |  Handling %.1f  |  Durability %d" % [chosen["class"], int(float(chosen["max_speed"]) * 3.6), float(chosen["handling"]), int(chosen["durability"])]
-	stats.position = Vector2(24, 438)
-	stats.add_theme_font_size_override("font_size", 17)
+	stats.text = "%s  |  %d km/h  |  HANDLING %.1f  |  ARMOR %d" % [
+		chosen["class"],
+		int((float(chosen["max_speed"]) + int(levels["engine"]) * 1.5) * 3.6),
+		float(chosen["handling"]) + int(levels["handling"]) * 0.20,
+		int(float(chosen["durability"]) * (1.0 + int(levels["armor"]) * 0.14))
+	]
+	stats.position = Vector2(18, 344)
+	stats.size = Vector2(760, 28)
+	stats.add_theme_font_size_override("font_size", 16)
 	panel.add_child(stats)
-	var select := Button.new()
-	select.text = "USE THIS CAR"
-	select.position = Vector2(480, 485)
-	select.size = Vector2(200, 50)
-	select.pressed.connect(_return_to_main_menu)
-	panel.add_child(select)
+	var status_label := Label.new()
+	if is_owned:
+		status_label.text = "OWNED  ·  %s  ·  PAINT: %s  ·  RIMS: %s  ·  KIT: %s" % [
+			"ACTIVE CAR" if selected_car_index == garage_car_index else "IN COLLECTION",
+			_get_paint_name(garage_car_index),
+			RIM_NAMES[_get_rim_index(garage_car_index)],
+			BODY_KIT_NAMES[_get_kit_index(garage_car_index)]
+		]
+	else:
+		status_label.text = "LOCKED  ·  PURCHASE PRICE  $%s" % _format_cash(int(chosen["price"]))
+	status_label.position = Vector2(18, 373)
+	status_label.size = Vector2(760, 25)
+	status_label.add_theme_font_size_override("font_size", 15)
+	status_label.add_theme_color_override("font_color", Color(0.72, 0.80, 0.88))
+	panel.add_child(status_label)
+	var paint_prev := Button.new()
+	paint_prev.text = "◀ PAINT"
+	paint_prev.position = Vector2(18, 407)
+	paint_prev.size = Vector2(135, 38)
+	paint_prev.disabled = not is_owned
+	paint_prev.pressed.connect(_cycle_garage_custom.bind("paint", -1))
+	panel.add_child(paint_prev)
+	var paint_next := Button.new()
+	paint_next.text = "PAINT ▶"
+	paint_next.position = Vector2(160, 407)
+	paint_next.size = Vector2(135, 38)
+	paint_next.disabled = not is_owned
+	paint_next.pressed.connect(_cycle_garage_custom.bind("paint", 1))
+	panel.add_child(paint_next)
+	var rim_prev := Button.new()
+	rim_prev.text = "◀ RIMS"
+	rim_prev.position = Vector2(315, 407)
+	rim_prev.size = Vector2(125, 38)
+	rim_prev.disabled = not is_owned
+	rim_prev.pressed.connect(_cycle_garage_custom.bind("rim", -1))
+	panel.add_child(rim_prev)
+	var rim_next := Button.new()
+	rim_next.text = "RIMS ▶"
+	rim_next.position = Vector2(447, 407)
+	rim_next.size = Vector2(125, 38)
+	rim_next.disabled = not is_owned
+	rim_next.pressed.connect(_cycle_garage_custom.bind("rim", 1))
+	panel.add_child(rim_next)
+	var kit_button := Button.new()
+	kit_button.text = "BODY KIT  ·  %s" % BODY_KIT_NAMES[_get_kit_index(garage_car_index)]
+	kit_button.position = Vector2(580, 407)
+	kit_button.size = Vector2(195, 38)
+	kit_button.disabled = not is_owned
+	kit_button.pressed.connect(_cycle_garage_custom.bind("kit", 1))
+	panel.add_child(kit_button)
+	var upgrade_names := ["ENGINE", "HANDLING", "ARMOR"]
+	var upgrade_kinds := ["engine", "handling", "armor"]
+	var upgrade_x := [18.0, 278.0, 538.0]
+	for i in range(upgrade_kinds.size()):
+		var kind: String = upgrade_kinds[i]
+		var level := int(levels[kind])
+		var cost := _upgrade_cost(kind, level)
+		var upgrade := Button.new()
+		upgrade.text = "%s  %d/5\nUPGRADE  $%s" % [upgrade_names[i], level, _format_cash(cost)]
+		upgrade.position = Vector2(upgrade_x[i], 455)
+		upgrade.size = Vector2(242, 56)
+		upgrade.disabled = not is_owned or level >= 5
+		upgrade.pressed.connect(_buy_upgrade.bind(kind))
+		panel.add_child(upgrade)
+	var action := Button.new()
+	if is_owned:
+		action.text = "USE THIS CAR" if selected_car_index != garage_car_index else "ACTIVE CAR  ·  SELECTED"
+		action.disabled = selected_car_index == garage_car_index
+		action.pressed.connect(_activate_garage_car)
+	else:
+		action.text = "BUY CAR  ·  $%s" % _format_cash(int(chosen["price"]))
+		action.disabled = wallet < int(chosen["price"])
+		action.pressed.connect(_purchase_garage_car)
+	action.position = Vector2(18, 522)
+	action.size = Vector2(757, 42)
+	action.add_theme_font_size_override("font_size", 19)
+	panel.add_child(action)
 
 func _select_garage_car(index: int) -> void:
-	selected_car_index = clampi(index, 0, CAR_CATALOG.size() - 1)
+	garage_car_index = clampi(index, 0, CAR_CATALOG.size() - 1)
+	_build_garage()
+
+func _is_car_owned(index: int) -> bool:
+	return owned_cars.has(index)
+
+func _load_progress() -> void:
+	var save := ConfigFile.new()
+	var error := save.load("user://drivemaster_progress.cfg")
+	if error != OK:
+		return
+	wallet = maxi(0, int(save.get_value("career", "cash", 0)))
+	owned_cars.clear()
+	var loaded_owned: Variant = save.get_value("garage", "owned", [0])
+	if loaded_owned is Array:
+		for value in loaded_owned:
+			var index := int(value)
+			if index >= 0 and index < CAR_CATALOG.size() and not owned_cars.has(index):
+				owned_cars.append(index)
+	if not owned_cars.has(0):
+		owned_cars.append(0)
+	var loaded_selected := int(save.get_value("garage", "selected", 0))
+	selected_car_index = loaded_selected if _is_car_owned(loaded_selected) else 0
+	var loaded_upgrades: Variant = save.get_value("garage", "upgrades", {})
+	var loaded_paints: Variant = save.get_value("garage", "paints", {})
+	var loaded_rims: Variant = save.get_value("garage", "rims", {})
+	var loaded_kits: Variant = save.get_value("garage", "kits", {})
+	if loaded_upgrades is Dictionary:
+		car_upgrades = loaded_upgrades
+	if loaded_paints is Dictionary:
+		car_paints = loaded_paints
+	if loaded_rims is Dictionary:
+		car_rims = loaded_rims
+	if loaded_kits is Dictionary:
+		car_kits = loaded_kits
+
+func _save_progress() -> void:
+	var save := ConfigFile.new()
+	save.set_value("career", "cash", wallet)
+	save.set_value("garage", "owned", owned_cars)
+	save.set_value("garage", "selected", selected_car_index)
+	save.set_value("garage", "upgrades", car_upgrades)
+	save.set_value("garage", "paints", car_paints)
+	save.set_value("garage", "rims", car_rims)
+	save.set_value("garage", "kits", car_kits)
+	var error := save.save("user://drivemaster_progress.cfg")
+	if error != OK:
+		push_warning("DriveMaster progress could not be saved: %s" % error_string(error))
+
+func _format_cash(amount: int) -> String:
+	var raw := str(maxi(0, amount))
+	var formatted := ""
+	for i in range(raw.length()):
+		if i > 0 and (raw.length() - i) % 3 == 0:
+			formatted += ","
+		formatted += raw.substr(i, 1)
+	return formatted
+
+func _get_upgrade_levels(index: int) -> Dictionary:
+	var defaults := {"engine": 0, "handling": 0, "armor": 0}
+	var raw: Variant = car_upgrades.get(str(index), {})
+	if raw is Dictionary:
+		for kind in defaults.keys():
+			defaults[kind] = clampi(int(raw.get(kind, 0)), 0, 5)
+	return defaults
+
+func _upgrade_cost(kind: String, level: int) -> int:
+	var base := 3500
+	if kind == "handling":
+		base = 3000
+	elif kind == "armor":
+		base = 4000
+	return base * (level + 1)
+
+func _get_paint_index(index: int) -> int:
+	return int(car_paints.get(str(index), -1))
+
+func _get_car_paint(index: int) -> Color:
+	var paint_index := _get_paint_index(index)
+	if paint_index < 0:
+		var factory_paint: Color = CAR_CATALOG[index]["paint"]
+		return factory_paint
+	return PAINT_COLORS[clampi(paint_index, 0, PAINT_COLORS.size() - 1)]
+
+func _get_paint_name(index: int) -> String:
+	var paint_index := _get_paint_index(index)
+	return "FACTORY" if paint_index < 0 else PAINT_NAMES[clampi(paint_index, 0, PAINT_NAMES.size() - 1)]
+
+func _get_rim_index(index: int) -> int:
+	return clampi(int(car_rims.get(str(index), 0)), 0, RIM_COLORS.size() - 1)
+
+func _get_rim_color(index: int) -> Color:
+	return RIM_COLORS[_get_rim_index(index)]
+
+func _get_kit_index(index: int) -> int:
+	return clampi(int(car_kits.get(str(index), 0)), 0, BODY_KIT_NAMES.size() - 1)
+
+func _cycle_garage_custom(kind: String, step: int) -> void:
+	if not _is_car_owned(garage_car_index):
+		return
+	var key := str(garage_car_index)
+	if kind == "paint":
+		var current := _get_paint_index(garage_car_index)
+		if current < 0:
+			current = 0 if step > 0 else PAINT_COLORS.size() - 1
+		else:
+			current = posmod(current + step, PAINT_COLORS.size())
+		car_paints[key] = current
+	elif kind == "rim":
+		car_rims[key] = posmod(_get_rim_index(garage_car_index) + step, RIM_COLORS.size())
+	elif kind == "kit":
+		car_kits[key] = posmod(_get_kit_index(garage_car_index) + step, BODY_KIT_NAMES.size())
+	_save_progress()
+	_build_garage()
+
+func _purchase_garage_car() -> void:
+	if _is_car_owned(garage_car_index):
+		return
+	var price := int(CAR_CATALOG[garage_car_index]["price"])
+	if wallet < price:
+		_show_notice("You need $%s more to buy this car." % _format_cash(price - wallet))
+		return
+	wallet -= price
+	owned_cars.append(garage_car_index)
+	selected_car_index = garage_car_index
+	_save_progress()
+	_build_garage()
+
+func _activate_garage_car() -> void:
+	if not _is_car_owned(garage_car_index):
+		return
+	selected_car_index = garage_car_index
+	_save_progress()
+	_return_to_main_menu()
+
+func _buy_upgrade(kind: String) -> void:
+	if not _is_car_owned(garage_car_index):
+		return
+	var levels := _get_upgrade_levels(garage_car_index)
+	var level := int(levels[kind])
+	if level >= 5:
+		return
+	var cost := _upgrade_cost(kind, level)
+	if wallet < cost:
+		_show_notice("You need $%s more for this upgrade." % _format_cash(cost - wallet))
+		return
+	wallet -= cost
+	levels[kind] = level + 1
+	car_upgrades[str(garage_car_index)] = levels
+	_save_progress()
 	_build_garage()
 
 func _return_to_main_menu() -> void:
@@ -370,7 +642,11 @@ func _start_game(mode: String) -> void:
 	current_mode = mode
 	game_started = true
 	game_result_shown = false
+	reward_paid_this_event = false
+	opponent_corner_label = null
+	derby_total_opponents = 0
 	race_finished = false
+	race_ai_finished = false
 	elapsed = 0.0
 	opponents.clear()
 	_build_world()
@@ -399,7 +675,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if current_mode == "RACE" and not race_finished:
 		_update_race_progress()
-	elif current_mode == "DERBY" and opponents.is_empty():
+	elif current_mode == "DERBY" and _count_live_opponents() == 0:
 		_show_game_result("YOU WIN!", "Every opponent has been eliminated.")
 
 func _build_scenery() -> void:
@@ -694,18 +970,25 @@ func _build_world() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.85
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.12
+	env.tonemap_exposure = 1.08
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.10
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.54, 0.63, 0.72)
+	env.fog_density = 0.0012
+	env.fog_sky_affect = 0.22
 	env.glow_enabled = true
-	env.glow_intensity = 0.28
-	env.glow_bloom = 0.08
+	env.glow_intensity = 0.34
+	env.glow_bloom = 0.10
 	world_env.environment = env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -28, 0)
-	sun.light_energy = 1.28
+	sun.light_energy = 1.42
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 115.0
+	sun.directional_shadow_max_distance = 150.0
 	sun.shadow_bias = 0.035
 	sun.shadow_normal_bias = 1.6
 	add_child(sun)
@@ -805,8 +1088,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	body_mesh.mesh = _create_body_shell(car_width, car_length)
 	var paint_material := StandardMaterial3D.new()
 	paint_material.albedo_color = paint
-	paint_material.metallic = 0.68
-	paint_material.roughness = 0.24
+	paint_material.metallic = 0.74
+	paint_material.roughness = 0.19
 	paint_material.clearcoat_enabled = true
 	paint_material.clearcoat = 0.78
 	paint_material.clearcoat_roughness = 0.18
@@ -817,13 +1100,18 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	var shell_arrays: Array = body_mesh.mesh.surface_get_arrays(0)
 	var shell_vertices: PackedVector3Array = shell_arrays[Mesh.ARRAY_VERTEX]
 	car.set_meta("body_mesh", body_mesh)
-	car.set_meta("durability", float(profile["durability"]))
-	car.set_meta("max_durability", float(profile["durability"]))
+	var upgrade_levels := _get_upgrade_levels(profile_index) if is_player else {"engine": 0, "handling": 0, "armor": 0}
+	var engine_level := int(upgrade_levels.get("engine", 0))
+	var handling_level := int(upgrade_levels.get("handling", 0))
+	var armor_level := int(upgrade_levels.get("armor", 0))
+	var upgraded_durability := float(profile["durability"]) * (1.0 + float(armor_level) * 0.14)
+	car.set_meta("durability", upgraded_durability)
+	car.set_meta("max_durability", upgraded_durability)
 	car.set_meta("last_hit_time", -10.0)
 	car.set_meta("wrecked", false)
-	car.set_meta("top_speed", float(profile["max_speed"]))
-	car.set_meta("acceleration", float(profile["acceleration"]))
-	car.set_meta("handling", float(profile["handling"]))
+	car.set_meta("top_speed", float(profile["max_speed"]) + float(engine_level) * 1.5)
+	car.set_meta("acceleration", float(profile["acceleration"]) + float(engine_level) * 1.25)
+	car.set_meta("handling", float(profile["handling"]) + float(handling_level) * 0.20)
 	car.set_meta("car_index", profile_index)
 	car.set_meta("shell_vertices", shell_vertices.duplicate())
 	car.set_meta("smoke_created", false)
@@ -843,6 +1131,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		for z in [-car_length * 0.32, car_length * 0.32]:
 			var wheel := MeshInstance3D.new()
 			var tire := CylinderMesh.new()
+			tire.radial_segments = 40
 			tire.top_radius = 0.39
 			tire.bottom_radius = 0.39
 			tire.height = 0.30
@@ -856,6 +1145,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 			car.add_child(wheel)
 			var hub := MeshInstance3D.new()
 			var hub_mesh := CylinderMesh.new()
+			hub_mesh.radial_segments = 40
 			hub_mesh.top_radius = 0.19
 			hub_mesh.bottom_radius = 0.19
 			hub_mesh.height = 0.31
@@ -863,8 +1153,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 			hub.rotation_degrees.z = 90
 			hub.position = Vector3(x, 0.42, z)
 			var hub_mat := StandardMaterial3D.new()
-			hub_mat.albedo_color = Color(0.48, 0.52, 0.56)
-			hub_mat.metallic = 0.88
+			hub_mat.albedo_color = _get_rim_color(profile_index)
+			hub_mat.metallic = 0.94
 			hub_mat.roughness = 0.22
 			hub.material_override = hub_mat
 			car.add_child(hub)
@@ -876,8 +1166,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 				spoke.position = Vector3(x * 1.006, 0.42, z)
 				spoke.rotation.x = TAU * float(spoke_index) / 5.0
 				var spoke_mat := StandardMaterial3D.new()
-				spoke_mat.albedo_color = Color(0.70, 0.74, 0.78)
-				spoke_mat.metallic = 0.94
+				spoke_mat.albedo_color = _get_rim_color(profile_index).lightened(0.16)
+				spoke_mat.metallic = 0.96
 				spoke_mat.roughness = 0.18
 				spoke.material_override = spoke_mat
 				car.add_child(spoke)
@@ -890,8 +1180,35 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(side * car_width * 0.52, 1.02, -0.30), Vector3(0.20, 0.10, 0.16), paint, 0.65)
 		_add_car_panel(car, Vector3(side * car_width * 0.53, 0.96, -0.30), Vector3(0.11, 0.08, 0.10), dark_trim, 0.82)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.78, 0.02), Vector3(0.035, 0.025, 0.42), dark_trim, 0.75)
-	for vent in range(3):
-		_add_car_panel(car, Vector3(-0.25 + vent * 0.25, 0.93, -car_length * 0.29), Vector3(0.10, 0.018, 0.34), dark_trim, 0.5)
+	# Dark glass inserts, window seals and side-number plates give the shell a more finished silhouette.
+	var glass_material := StandardMaterial3D.new()
+	glass_material.albedo_color = Color(0.035, 0.085, 0.12, 0.82)
+	glass_material.metallic = 0.58
+	glass_material.roughness = 0.13
+	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for side in [-1.0, 1.0]:
+		var side_window := MeshInstance3D.new()
+		var window_mesh := BoxMesh.new()
+		window_mesh.size = Vector3(0.035, cabin_height * 0.52, cabin_length * 0.64)
+		side_window.mesh = window_mesh
+		side_window.position = Vector3(side * (cabin_width * 0.50 + 0.012), 1.12, -0.06)
+		side_window.material_override = glass_material
+		car.add_child(side_window)
+		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.72, 0.0), Vector3(0.028, 0.028, 0.62), Color(0.76, 0.79, 0.82), 0.82)
+		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.74, -0.02), Vector3(0.032, 0.20, 0.36), Color(0.10, 0.12, 0.14), 0.45)
+	for vent in range(4):
+		_add_car_panel(car, Vector3(-0.31 + vent * 0.205, 0.93, -car_length * 0.29), Vector3(0.075, 0.02, 0.38), dark_trim, 0.62)
+	# Body kits are applied per vehicle and saved per player-owned car.
+	var body_kit := _get_kit_index(profile_index)
+	if body_kit == 1:
+		_add_car_panel(car, Vector3(0, 0.43, -car_length * 0.54), Vector3(car_width * 0.92, 0.08, 0.34), Color(0.035, 0.045, 0.055), 0.86)
+		_add_car_panel(car, Vector3(0, 1.13, car_length * 0.43), Vector3(car_width * 0.80, 0.06, 0.10), paint, 0.72)
+		_add_car_panel(car, Vector3(0, 1.34, car_length * 0.43), Vector3(0.08, 0.24, 0.08), Color(0.12, 0.14, 0.16), 0.8)
+	elif body_kit == 2:
+		_add_car_panel(car, Vector3(0, 0.48, -car_length * 0.56), Vector3(car_width * 1.08, 0.22, 0.26), Color(0.11, 0.13, 0.15), 0.92)
+		_add_car_panel(car, Vector3(0, 0.48, car_length * 0.56), Vector3(car_width * 1.08, 0.22, 0.26), Color(0.11, 0.13, 0.15), 0.92)
+		for side in [-1.0, 1.0]:
+			_add_car_panel(car, Vector3(side * car_width * 0.48, 1.31, 0.04), Vector3(0.075, 0.075, cabin_length * 0.88), Color(0.14, 0.16, 0.18), 0.88)
 	if str(profile.get("class", "")).contains("SUPERCAR") or str(profile.get("class", "")).contains("HYPER"):
 		_add_car_panel(car, Vector3(0, 0.76, car_length * 0.48), Vector3(car_width * 0.72, 0.07, 0.12), dark_trim, 0.88)
 		_add_car_panel(car, Vector3(0, 1.16, car_length * 0.37), Vector3(car_width * 0.62, 0.06, 0.08), dark_trim, 0.86)
@@ -917,7 +1234,7 @@ func _create_body_shell(width: float, length: float) -> ArrayMesh:
 	# A subdivided shell gives impact dents enough vertices to visibly deform.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var longitudinal := 24
+	var longitudinal := 40
 	var perimeter := 8
 	var rings: Array[PackedVector3Array] = []
 	for slice in range(longitudinal + 1):
@@ -969,7 +1286,7 @@ func _add_ellipsoid_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, co
 
 func _build_player() -> void:
 	var profile: Dictionary = CAR_CATALOG[selected_car_index]
-	player = _make_car("Player", profile["paint"], Vector3(0, 1.5, 20), true, selected_car_index)
+	player = _make_car("Player", _get_car_paint(selected_car_index), Vector3(0, 1.5, 20), true, selected_car_index)
 	player.freeze = false
 
 func _build_opponents() -> void:
@@ -985,6 +1302,7 @@ func _build_opponents() -> void:
 		rival.set_meta("race_lap", 1)
 		rival.set_meta("race_finished", false)
 		opponents.append(rival)
+	derby_total_opponents = opponents.size()
 
 func _drive_player(delta: float) -> void:
 	if not is_instance_valid(player) or player.get_meta("wrecked", false):
@@ -1137,6 +1455,19 @@ func _update_camera(delta: float) -> void:
 	camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-4.0 * delta))
 	camera_rig.look_at(player.global_position + Vector3(0, 0.8, 0), Vector3.UP)
 
+func _count_live_opponents() -> int:
+	var active := 0
+	for rival in opponents:
+		if is_instance_valid(rival) and not rival.get_meta("wrecked", false):
+			active += 1
+	return active
+
+func _update_opponent_counter() -> void:
+	if not is_instance_valid(opponent_corner_label):
+		return
+	var remaining := _count_live_opponents()
+	opponent_corner_label.text = "OPPONENTS LEFT\n%d / %d" % [remaining, derby_total_opponents]
+
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 2
@@ -1145,26 +1476,41 @@ func _build_ui() -> void:
 	var panel := ColorRect.new()
 	panel.color = Color(0.025, 0.03, 0.035, 0.72)
 	panel.position = Vector2(18, 18)
-	panel.size = Vector2(270, 112)
+	panel.size = Vector2(285, 142)
 	layer.add_child(panel)
 
 	hud = Label.new()
-	hud.position = Vector2(32, 24)
+	hud.position = Vector2(32, 22)
 	hud.add_theme_font_size_override("font_size", 22)
 	hud.text = current_mode
 	layer.add_child(hud)
 	speed_label = Label.new()
-	speed_label.position = Vector2(32, 55)
+	speed_label.position = Vector2(32, 53)
 	speed_label.add_theme_font_size_override("font_size", 20)
 	layer.add_child(speed_label)
 	health_label = Label.new()
-	health_label.position = Vector2(32, 83)
+	health_label.position = Vector2(32, 81)
 	health_label.add_theme_font_size_override("font_size", 17)
 	layer.add_child(health_label)
 	count_label = Label.new()
-	count_label.position = Vector2(32, 110)
-	count_label.add_theme_font_size_override("font_size", 17)
+	count_label.position = Vector2(32, 108)
+	count_label.add_theme_font_size_override("font_size", 16)
 	layer.add_child(count_label)
+	if current_mode == "DERBY":
+		var counter_panel := ColorRect.new()
+		counter_panel.color = Color(0.025, 0.03, 0.035, 0.76)
+		counter_panel.position = Vector2(1000, 88)
+		counter_panel.size = Vector2(250, 76)
+		layer.add_child(counter_panel)
+		opponent_corner_label = Label.new()
+		opponent_corner_label.position = Vector2(1010, 94)
+		opponent_corner_label.size = Vector2(230, 62)
+		opponent_corner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		opponent_corner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		opponent_corner_label.add_theme_font_size_override("font_size", 22)
+		opponent_corner_label.add_theme_color_override("font_color", Color(0.96, 0.84, 0.57))
+		layer.add_child(opponent_corner_label)
+		_update_opponent_counter()
 
 	_add_touch_hint(layer, "◀", Vector2(28, 565), Vector2(125, 110))
 	_add_touch_hint(layer, "▶", Vector2(165, 565), Vector2(125, 110))
@@ -1233,11 +1579,8 @@ func _update_hud() -> void:
 	if current_mode == "RACE":
 		count_label.text = "LAP   %d / %d   CHECKPOINT %d/%d" % [race_lap, race_total_laps, race_checkpoint + 1, race_points.size()]
 	else:
-		var active := 0
-		for rival in opponents:
-			if is_instance_valid(rival) and not rival.get_meta("wrecked", false):
-				active += 1
-		count_label.text = "OPPONENTS   %d" % active
+		count_label.text = "ELIMINATED   %d / %d" % [derby_total_opponents - _count_live_opponents(), derby_total_opponents]
+		_update_opponent_counter()
 	hud.text = current_mode
 
 func _add_car_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, color: Color, metallic: float, emissive: bool = false) -> void:
@@ -1318,6 +1661,12 @@ func _show_game_result(result_title: String, message: String) -> void:
 		return
 	game_result_shown = true
 	game_started = false
+	var result_detail := message
+	if result_title == "YOU WIN!" and (current_mode == "DERBY" or current_mode == "RACE") and not reward_paid_this_event:
+		wallet += 5000
+		reward_paid_this_event = true
+		_save_progress()
+		result_detail += "\n\nREWARD  +$5,000     CASH  $%s" % _format_cash(wallet)
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen_layer.add_child(overlay)
@@ -1338,9 +1687,9 @@ func _show_game_result(result_title: String, message: String) -> void:
 	heading.add_theme_font_size_override("font_size", 48)
 	panel.add_child(heading)
 	var detail := Label.new()
-	detail.text = message
-	detail.position = Vector2(40, 140)
-	detail.size = Vector2(540, 55)
+	detail.text = result_detail
+	detail.position = Vector2(40, 126)
+	detail.size = Vector2(540, 105)
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail.add_theme_font_size_override("font_size", 18)
 	panel.add_child(detail)
@@ -1612,3 +1961,4 @@ func _destroy_car(car: RigidBody3D) -> void:
 	tween.tween_callback(flash.queue_free)
 	if car in opponents:
 		opponents.erase(car)
+		_update_opponent_counter()
