@@ -1092,17 +1092,17 @@ func _drive_ai(car: RigidBody3D, delta: float) -> void:
 func _ai_raycast_avoidance(car: RigidBody3D) -> Vector3:
 	var result := Vector3.ZERO
 	var space := get_world_3d().direct_space_state
-	var forward := -car.global_transform.basis.z
-	var right := car.global_transform.basis.x
-	var origin := car.global_position + Vector3(0, 0.78, 0)
+	var forward: Vector3 = -car.global_transform.basis.z
+	var right: Vector3 = car.global_transform.basis.x
+	var origin: Vector3 = car.global_position + Vector3(0, 0.38, 0)
 	for side in [-1.0, 1.0]:
-		var direction := (forward + right * side * 0.5).normalized()
-		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 13.0)
+		var direction: Vector3 = (forward + right * side * 0.5).normalized()
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + direction * 13.0)
 		query.exclude = [car.get_rid()]
-		var hit := space.intersect_ray(query)
+		var hit: Dictionary = space.intersect_ray(query)
 		if not hit.is_empty():
-			var distance := origin.distance_to(hit.position)
-			var strength := clampf((13.0 - distance) / 13.0, 0.0, 1.0)
+			var distance: float = origin.distance_to(hit.position)
+			var strength: float = clampf((13.0 - distance) / 13.0, 0.0, 1.0)
 			result -= right * side * strength * 9.0
 	return result
 
