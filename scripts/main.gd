@@ -73,7 +73,11 @@ func _ready() -> void:
 	# Keep the renderer responsive on entry-level Android hardware without
 	# reducing scene detail, texture quality, lighting effects, or physics rate.
 	if OS.has_feature("mobile"):
+		# The Blade A54 uses an entry-level PowerVR GPU. Keep the full scene and
+		# effects in the project, but avoid mobile driver workload spikes from
+		# multisampling and too many simultaneous dynamic lights.
 		Engine.max_fps = 30
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	_load_progress()
 	_build_intro()
 
@@ -91,9 +95,24 @@ func _update_nearby_lights() -> void:
 		return
 	# Keep every street/arena lamp in the world, but only submit nearby point
 	# lights to the mobile renderer. The lamp poles and all other scenery stay.
-	for lamp in _dynamic_lights:
-		if is_instance_valid(lamp):
-			lamp.visible = lamp.global_position.distance_to(player.global_position) <= 72.0
+	if OS.has_feature("mobile"):
+		# Keep every lamp in the scene, but illuminate with only the two nearest
+		# fixtures at once to limit clustered-light work on mobile GLES drivers.
+		var nearby: Array[OmniLight3D] = []
+		for lamp in _dynamic_lights:
+			if is_instance_valid(lamp):
+				lamp.visible = false
+				if lamp.global_position.distance_squared_to(player.global_position) <= 72.0 * 72.0:
+					nearby.append(lamp)
+		nearby.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool:
+			return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position)
+		)
+		for i in range(mini(2, nearby.size())):
+			nearby[i].visible = true
+	else:
+		for lamp in _dynamic_lights:
+			if is_instance_valid(lamp):
+				lamp.visible = true
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -324,7 +343,7 @@ func _build_garage() -> void:
 	env.ambient_light_color = Color(0.65, 0.72, 0.82)
 	env.ambient_light_energy = 0.95
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
+	env.glow_enabled = not OS.has_feature("mobile")
 	env.glow_intensity = 0.2
 	world_env.environment = env
 	preview_world.add_child(world_env)
@@ -1081,7 +1100,7 @@ func _build_world() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 1.10
-	env.fog_enabled = true
+	env.fog_enabled = not OS.has_feature("mobile")
 	env.fog_light_color = Color(0.54, 0.63, 0.72)
 	env.fog_density = 0.0012
 	env.fog_sky_affect = 0.22
@@ -1094,7 +1113,7 @@ func _build_world() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -28, 0)
 	sun.light_energy = 1.42
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not OS.has_feature("mobile")
 	sun.directional_shadow_max_distance = 150.0
 	sun.shadow_bias = 0.035
 	sun.shadow_normal_bias = 1.6
