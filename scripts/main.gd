@@ -42,6 +42,9 @@ var camera_rig: Node3D
 var chase_camera: Camera3D
 var interior_camera: Camera3D
 var interior_view := false
+var interior_look_yaw := 0.0
+var interior_look_pitch := -0.035
+var player_skin_index := 2
 var traffic_vehicles: Array[Node3D] = []
 var pedestrians: Array[Node3D] = []
 var screen_layer: CanvasLayer
@@ -152,6 +155,8 @@ const RIM_NAMES := ["SILVER", "BLACK", "GOLD", "BRONZE", "WHITE", "GUNMETAL"]
 const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0.58,0.12), Color(0.42,0.22,0.11), Color(0.92,0.93,0.94), Color(0.22,0.27,0.32)]
 const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
 const ACCESSORY_NAMES := ["STOCK", "ROOF RACK", "REAR WING", "BULL BAR", "HOOD SCOOP", "SIDE STEPS"]
+const SKIN_NAMES := ["LIGHT", "FAIR", "MEDIUM", "TAN", "BROWN", "DARK", "OLIVE", "CUSTOM AMBER"]
+const SKIN_COLORS := [Color(0.94,0.76,0.63), Color(0.82,0.61,0.47), Color(0.70,0.48,0.34), Color(0.58,0.36,0.24), Color(0.43,0.26,0.18), Color(0.27,0.16,0.12), Color(0.60,0.48,0.32), Color(0.76,0.48,0.29)]
 
 func _ready() -> void:
 	_log_diagnostic("========== DriveMaster session started ==========")
@@ -225,6 +230,9 @@ func _input(event: InputEvent) -> void:
 		_update_touch_controls()
 	elif event is InputEventScreenDrag:
 		touch_points[event.index] = event.position
+		if interior_view and event.position.y < get_viewport().get_visible_rect().size.y * 0.62:
+			interior_look_yaw = clampf(interior_look_yaw - event.relative.x * 0.0045, -1.15, 1.15)
+			interior_look_pitch = clampf(interior_look_pitch - event.relative.y * 0.0035, -0.48, 0.34)
 		_update_touch_controls()
 
 func _update_touch_controls() -> void:
@@ -504,6 +512,24 @@ func _build_garage() -> void:
 	stats.size = Vector2(760, 28)
 	stats.add_theme_font_size_override("font_size", 16)
 	panel.add_child(stats)
+	var skin_label := Label.new()
+	skin_label.text = "DRIVER SKIN  ·  %s" % SKIN_NAMES[player_skin_index]
+	skin_label.position = Vector2(18, 445)
+	skin_label.size = Vector2(300, 30)
+	skin_label.add_theme_font_size_override("font_size", 15)
+	panel.add_child(skin_label)
+	var skin_prev := Button.new()
+	skin_prev.text = "◀"
+	skin_prev.position = Vector2(320, 443)
+	skin_prev.size = Vector2(48, 32)
+	skin_prev.pressed.connect(_cycle_player_skin.bind(-1))
+	panel.add_child(skin_prev)
+	var skin_next := Button.new()
+	skin_next.text = "▶"
+	skin_next.position = Vector2(372, 443)
+	skin_next.size = Vector2(48, 32)
+	skin_next.pressed.connect(_cycle_player_skin.bind(1))
+	panel.add_child(skin_next)
 	var status_label := Label.new()
 	if is_owned:
 		status_label.text = "OWNED  ·  %s  ·  PAINT: %s  ·  RIMS: %s  ·  KIT: %s" % [
@@ -618,6 +644,7 @@ func _load_progress() -> void:
 	var loaded_rims: Variant = save.get_value("garage", "rims", {})
 	var loaded_kits: Variant = save.get_value("garage", "kits", {})
 	var loaded_accessories: Variant = save.get_value("garage", "accessories", {})
+	player_skin_index = clampi(int(save.get_value("player", "skin", 2)), 0, SKIN_COLORS.size() - 1)
 	if loaded_upgrades is Dictionary:
 		car_upgrades = loaded_upgrades
 	if loaded_paints is Dictionary:
@@ -639,6 +666,7 @@ func _save_progress() -> void:
 	save.set_value("garage", "rims", car_rims)
 	save.set_value("garage", "kits", car_kits)
 	save.set_value("garage", "accessories", car_accessories)
+	save.set_value("player", "skin", player_skin_index)
 	var error := save.save("user://drivemaster_progress.cfg")
 	if error != OK:
 		push_warning("DriveMaster progress could not be saved: %s" % error_string(error))
@@ -691,6 +719,14 @@ func _get_rim_color(index: int) -> Color:
 func _get_kit_index(index: int) -> int:
 	return clampi(int(car_kits.get(str(index), 0)), 0, BODY_KIT_NAMES.size() - 1)
 
+
+func _get_player_skin_color() -> Color:
+	return SKIN_COLORS[clampi(player_skin_index, 0, SKIN_COLORS.size() - 1)]
+
+func _cycle_player_skin(step: int) -> void:
+	player_skin_index = posmod(player_skin_index + step, SKIN_COLORS.size())
+	_save_progress()
+	_build_garage()
 
 func _get_accessory_index(index: int) -> int:
 	return clampi(int(car_accessories.get(str(index), 0)), 0, ACCESSORY_NAMES.size() - 1)
@@ -1531,7 +1567,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	_add_ellipsoid_panel(car, Vector3(0, 0.80, -car_length * 0.29), Vector3(car_width * 0.47, 0.17, car_length * 0.25), paint, 0.65, true)
 	_add_ellipsoid_panel(car, Vector3(0, 0.78, car_length * 0.31), Vector3(car_width * 0.46, 0.15, car_length * 0.21), paint, 0.65, true)
 	# Integrated cabin shell and connected roof pillars replace the floating cap.
-	_add_ellipsoid_panel(car, Vector3(0, 1.08, -0.06), Vector3(cabin_width * 0.49, cabin_height * 0.78, cabin_length * 0.49), Color(0.035, 0.065, 0.085), 0.58, true)
+	# Keep the cabin open so dashboard, seats, driver and glazing remain visible from cockpit view.
+	_add_car_panel(car, Vector3(0, 0.91, -0.06), Vector3(cabin_width * 0.94, 0.10, cabin_length * 0.92), Color(0.035, 0.045, 0.055), 0.36)
 	_add_car_panel(car, Vector3(0, 1.11 + cabin_height * 0.70, -0.06), Vector3(cabin_width * 0.88, 0.105, cabin_length * 0.78), paint, 0.72)
 	for side in [-1.0, 1.0]:
 		for z in [-cabin_length * 0.39, cabin_length * 0.39]:
@@ -1557,7 +1594,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	steering_wheel.material_override = wheel_mat
 	car.add_child(steering_wheel)
 	# Driver forearms and hands sit on the wheel for the cockpit camera.
-	var skin_tone := Color(0.66, 0.43, 0.30)
+	var skin_tone := _get_player_skin_color() if is_player else SKIN_COLORS[2]
 	for hand_side in [-1.0, 1.0]:
 		var sleeve := MeshInstance3D.new()
 		var sleeve_mesh := CapsuleMesh.new()
@@ -1656,7 +1693,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.78, 0.02), Vector3(0.035, 0.025, 0.42), dark_trim, 0.75)
 	# Dark glass inserts, window seals and side-number plates give the shell a more finished silhouette.
 	var glass_material := StandardMaterial3D.new()
-	glass_material.albedo_color = Color(0.055, 0.12, 0.17, 0.88)
+	glass_material.albedo_color = Color(0.12, 0.22, 0.28, 0.34)
 	glass_material.metallic = 0.72
 	glass_material.roughness = 0.075
 	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1665,8 +1702,9 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	var windshield_mesh := BoxMesh.new()
 	windshield_mesh.size = Vector3(cabin_width * 0.82, 0.025, cabin_height * 0.72)
 	windshield.mesh = windshield_mesh
-	windshield.position = Vector3(0, 1.20, -cabin_length * 0.40)
+	windshield.position = Vector3(0, 1.27, -cabin_length * 0.405)
 	windshield.rotation_degrees.x = -28
+	windshield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	windshield.material_override = glass_material
 	car.add_child(windshield)
 	var rear_glass := MeshInstance3D.new()
@@ -1682,7 +1720,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		var window_mesh := BoxMesh.new()
 		window_mesh.size = Vector3(0.018, cabin_height * 0.48, cabin_length * 0.58)
 		side_window.mesh = window_mesh
-		side_window.position = Vector3(side * (cabin_width * 0.465), 1.08, -0.06)
+		side_window.position = Vector3(side * (cabin_width * 0.465), 1.13, -0.06)
+		side_window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		side_window.material_override = glass_material
 		car.add_child(side_window)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.72, 0.0), Vector3(0.028, 0.028, 0.62), Color(0.76, 0.79, 0.82), 0.82)
@@ -2050,7 +2089,7 @@ func _update_camera(delta: float) -> void:
 	if interior_view:
 		if is_instance_valid(interior_camera):
 			interior_camera.current = true
-			interior_camera.rotation.y = lerp_angle(interior_camera.rotation.y, clampf(-player.angular_velocity.y * 0.10, -0.18, 0.18), 1.0 - exp(-5.0 * delta))
+			interior_camera.rotation = Vector3(interior_look_pitch, interior_look_yaw, 0.0)
 		return
 	if is_instance_valid(chase_camera):
 		chase_camera.current = true
@@ -2133,6 +2172,9 @@ func _update_walker(delta: float) -> void:
 
 func _toggle_camera_view() -> void:
 	if walking_mode: return
+	if not interior_view:
+		interior_look_yaw = 0.0
+		interior_look_pitch = -0.035
 	interior_view = not interior_view
 	if is_instance_valid(interior_camera):
 		interior_camera.current = interior_view
