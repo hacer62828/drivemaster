@@ -60,6 +60,8 @@ var garage_car_index := 0
 var opponent_corner_label: Label
 var derby_total_opponents := 0
 var reward_paid_this_event := false
+var _dynamic_lights: Array[OmniLight3D] = []
+var _mobile_light_update_timer := 0.0
 
 const PAINT_NAMES := ["ARCTIC", "RACING RED", "ELECTRIC BLUE", "LIME", "SUNSET ORANGE", "VIOLET", "GRAPHITE", "GOLD", "PEARL"]
 const PAINT_COLORS := [Color(0.88,0.91,0.94), Color(0.78,0.055,0.035), Color(0.035,0.27,0.88), Color(0.22,0.78,0.16), Color(0.96,0.27,0.035), Color(0.40,0.12,0.72), Color(0.10,0.12,0.15), Color(0.82,0.60,0.08), Color(0.60,0.74,0.76)]
@@ -68,12 +70,30 @@ const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0
 const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
 
 func _ready() -> void:
+	# Keep the renderer responsive on entry-level Android hardware without
+	# reducing scene detail, texture quality, lighting effects, or physics rate.
+	if OS.has_feature("mobile"):
+		Engine.max_fps = 30
 	_load_progress()
 	_build_intro()
 
 func _process(delta: float) -> void:
 	if not game_started and is_instance_valid(preview_car):
 		preview_car.rotation.y += delta * 0.32
+	if OS.has_feature("mobile") and game_started and is_instance_valid(player):
+		_mobile_light_update_timer -= delta
+		if _mobile_light_update_timer <= 0.0:
+			_mobile_light_update_timer = 0.35
+			_update_nearby_lights()
+
+func _update_nearby_lights() -> void:
+	if not is_instance_valid(player):
+		return
+	# Keep every street/arena lamp in the world, but only submit nearby point
+	# lights to the mobile renderer. The lamp poles and all other scenery stay.
+	for lamp in _dynamic_lights:
+		if is_instance_valid(lamp):
+			lamp.visible = lamp.global_position.distance_to(player.global_position) <= 72.0
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -738,7 +758,9 @@ func _build_scenery() -> void:
 			lamp.light_color = Color(0.82, 0.88, 1.0)
 			lamp.light_energy = 1.5
 			lamp.omni_range = 28.0
+			lamp.visible = false if OS.has_feature("mobile") else true
 			add_child(lamp)
+			_dynamic_lights.append(lamp)
 		await get_tree().process_frame
 
 	# Sparse trees on the outer landscape.
@@ -1023,7 +1045,9 @@ func _add_street_lamp(at: Vector3, mesh: CylinderMesh, metal: StandardMaterial3D
 	lamp.light_color = Color(0.78, 0.86, 1.0)
 	lamp.light_energy = 0.8
 	lamp.omni_range = 13.0
+	lamp.visible = false if OS.has_feature("mobile") else true
 	add_child(lamp)
+	_dynamic_lights.append(lamp)
 
 func _make_noise_texture(frequency: float, octaves: int) -> NoiseTexture2D:
 	var noise := FastNoiseLite.new()
