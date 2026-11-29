@@ -960,13 +960,13 @@ func _add_city_building(center: Vector3, width: float, height: float, depth: flo
 	collider.shape = shape
 	building.add_child(collider)
 	add_child(building)
-\tvar floors := int(height / 3.5)
-\tfor floor_index in range(maxi(1, floors)):
-\t\tvar y := 2.0 + floor_index * 3.5
-\t\tfor col in range(maxi(1, int(width / 5.0))):
-\t\t\tvar x := -width * 0.5 + 2.5 + col * 5.0
-\t\t\twindow_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z - depth * 0.501)))
-\t\t\twindow_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z + depth * 0.501)))
+	var floors := int(height / 3.5)
+	for floor_index in range(maxi(1, floors)):
+		var y := 2.0 + floor_index * 3.5
+		for col in range(maxi(1, int(width / 5.0))):
+			var x := -width * 0.5 + 2.5 + col * 5.0
+			window_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z - depth * 0.501)))
+			window_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z + depth * 0.501)))
 
 func _add_city_tree(at: Vector3) -> void:
 	var trunk := MeshInstance3D.new()
