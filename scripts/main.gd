@@ -604,6 +604,11 @@ func _show_notice(message: String) -> void:
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
 
+func _set_loading_status(message: String) -> void:
+	var label := screen_layer.get_node_or_null("LoadingScreen/Status") as Label
+	if is_instance_valid(label):
+		label.text = message
+
 func _start_game(mode: String) -> void:
 	for child in get_children():
 		if child != screen_layer:
@@ -617,6 +622,8 @@ func _start_game(mode: String) -> void:
 	opponent_corner_label = null
 	derby_total_opponents = 0
 	_build_loading_screen()
+	await get_tree().process_frame
+	_set_loading_status("BUILDING WORLD  ·  PLEASE WAIT")
 	race_finished = false
 	race_ai_finished = false
 	elapsed = 0.0
@@ -624,16 +631,22 @@ func _start_game(mode: String) -> void:
 	await _build_world()
 	if not game_started:
 		return
+	if current_mode == "RACE":
+		_set_loading_status("PREPARING RACE ROUTE")
+		_build_race_route()
+	_set_loading_status("BUILDING PLAYER CAR")
+	_build_player()
+	await get_tree().process_frame
+	if current_mode == "DERBY" or current_mode == "RACE":
+		_set_loading_status("BUILDING OPPONENT CARS")
+		await _build_opponents()
+	_set_loading_status("STARTING CAMERA AND CONTROLS")
+	_build_camera()
+	_build_ui()
+	await get_tree().process_frame
 	var loading_screen := screen_layer.get_node_or_null("LoadingScreen")
 	if is_instance_valid(loading_screen):
 		loading_screen.queue_free()
-	if current_mode == "RACE":
-		_build_race_route()
-	_build_player()
-	if current_mode == "DERBY" or current_mode == "RACE":
-		_build_opponents()
-	_build_camera()
-	_build_ui()
 
 func _physics_process(delta: float) -> void:
 	if not game_started or not is_instance_valid(player):
@@ -669,6 +682,7 @@ func _build_scenery() -> void:
 	terrain_mat.uv1_scale = Vector3(18, 18, 18)
 	terrain.material_override = terrain_mat
 	add_child(terrain)
+	await get_tree().process_frame
 
 	# Distant low hills frame the track.
 	for i in 16:
@@ -685,6 +699,8 @@ func _build_scenery() -> void:
 		hill_mat.roughness = 1.0
 		hill.material_override = hill_mat
 		add_child(hill)
+		if i % 4 == 3:
+			await get_tree().process_frame
 
 	# Rows of seating, barriers and floodlights make the arena feel like a venue.
 	var stand_mat := StandardMaterial3D.new()
@@ -723,6 +739,7 @@ func _build_scenery() -> void:
 			lamp.light_energy = 1.5
 			lamp.omni_range = 28.0
 			add_child(lamp)
+		await get_tree().process_frame
 
 	# Sparse trees on the outer landscape.
 	for i in 34:
@@ -752,6 +769,8 @@ func _build_scenery() -> void:
 		crown_mat.albedo_color = Color(0.13, 0.25, 0.14)
 		crown.material_override = crown_mat
 		add_child(crown)
+		if i % 4 == 3:
+			await get_tree().process_frame
 
 func _build_loading_screen() -> void:
 	var loading_root := Control.new()
@@ -763,7 +782,8 @@ func _build_loading_screen() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	loading_root.add_child(backdrop)
 	var label := Label.new()
-	label.text = "GENERATING CITY  ·  PLEASE WAIT"
+	label.name = "Status"
+	label.text = "PREPARING GAME  ·  PLEASE WAIT"
 	label.set_anchors_preset(Control.PRESET_CENTER)
 	label.position = Vector2(-300, -24)
 	label.size = Vector2(600, 48)
@@ -1057,10 +1077,12 @@ func _build_world() -> void:
 	add_child(sun)
 
 	if current_mode == "FREE DRIVE":
+		_set_loading_status("GENERATING CITY  ·  PLEASE WAIT")
 		await _build_free_drive_map()
 		return
 
-	_build_scenery()
+	_set_loading_status("BUILDING ARENA SCENERY")
+	await _build_scenery()
 
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "DirtArena"
@@ -1365,6 +1387,7 @@ func _build_opponents() -> void:
 		rival.set_meta("race_lap", 1)
 		rival.set_meta("race_finished", false)
 		opponents.append(rival)
+		await get_tree().process_frame
 	derby_total_opponents = opponents.size()
 
 func _drive_player(delta: float) -> void:
