@@ -83,6 +83,14 @@ jobs:
           godot --headless --path . --export-debug Android build/DriveMaster.apk
           test -s build/DriveMaster.apk
 
+      - name: Upload APK to GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveMaster-Android-APK-build-${{ github.run_number }}
+          path: build/DriveMaster.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publish APK as a direct download
         env:
           GH_TOKEN: ${{ github.token }}
