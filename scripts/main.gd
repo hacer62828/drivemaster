@@ -96,7 +96,7 @@ func _log_runtime_snapshot() -> void:
 	_log_diagnostic("Runtime | OS=%s | features=%s | renderer=%s | FPS=%d | mode=%s" % [
 		OS.get_name(),
 		", ".join(OS.get_cmdline_user_args()) if not OS.get_cmdline_user_args().is_empty() else "no-user-args",
-		RenderingServer.get_current_rendering_method(),
+		str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "unknown")),
 		Engine.get_frames_per_second(),
 		current_mode
 	])
