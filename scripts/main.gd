@@ -303,7 +303,7 @@ func _build_garage() -> void:
 	sun.shadow_enabled = true
 	preview_world.add_child(sun)
 	var camera := Camera3D.new()
-	camera.position = Vector3(0, 2.8, 8.5)
+	camera.position = Vector3(5.2, 2.8, 7.6)
 	camera.fov = 34
 	preview_world.add_child(camera)
 	camera.look_at(Vector3(0, 0.9, 0), Vector3.UP)
@@ -317,7 +317,7 @@ func _build_garage() -> void:
 	floor_mat.roughness = 0.85
 	floor.material_override = floor_mat
 	preview_world.add_child(floor)
-	preview_car = _make_car("GaragePreview", chosen["paint"], Vector3(0, 0.02, 0), false, selected_car_index, preview_world)
+	preview_car = _make_car("GaragePreview", chosen["paint"], Vector3(0, -0.05, 0), false, selected_car_index, preview_world)
 	preview_car.freeze = true
 	preview_car.collision_layer = 0
 	preview_car.collision_mask = 0
@@ -1095,15 +1095,31 @@ func _ai_raycast_avoidance(car: RigidBody3D) -> Vector3:
 	var forward: Vector3 = -car.global_transform.basis.z
 	var right: Vector3 = car.global_transform.basis.x
 	var origin: Vector3 = car.global_position + Vector3(0, 0.38, 0)
+	var excluded: Array[RID] = [car.get_rid()]
+	if is_instance_valid(player):
+		excluded.append(player.get_rid())
+	for rival in opponents:
+		if is_instance_valid(rival):
+			excluded.append(rival.get_rid())
+	var left_distance := 13.0
+	var right_distance := 13.0
 	for side in [-1.0, 1.0]:
 		var direction: Vector3 = (forward + right * side * 0.5).normalized()
 		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + direction * 13.0)
-		query.exclude = [car.get_rid()]
+		query.exclude = excluded
 		var hit: Dictionary = space.intersect_ray(query)
 		if not hit.is_empty():
 			var distance: float = origin.distance_to(hit.position)
-			var strength: float = clampf((13.0 - distance) / 13.0, 0.0, 1.0)
-			result -= right * side * strength * 9.0
+			if side < 0.0:
+				left_distance = distance
+			else:
+				right_distance = distance
+	if left_distance < 13.0 and right_distance < 13.0:
+		result += right * (1.0 if left_distance < right_distance else -1.0) * 8.0
+	elif left_distance < 13.0:
+		result += right * 8.0 * clampf((13.0 - left_distance) / 13.0, 0.0, 1.0)
+	elif right_distance < 13.0:
+		result -= right * 8.0 * clampf((13.0 - right_distance) / 13.0, 0.0, 1.0)
 	return result
 
 func _build_camera() -> void:
