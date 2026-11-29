@@ -36,6 +36,7 @@ var speed_label: Label
 var health_label: Label
 var count_label: Label
 var camera_rig: Node3D
+var chase_camera: Camera3D
 var screen_layer: CanvasLayer
 var game_started := false
 var current_mode := "DERBY"
@@ -723,6 +724,7 @@ func _return_to_main_menu() -> void:
 	player = null
 	opponents.clear()
 	camera_rig = null
+	chase_camera = null
 	game_ui_layer = null
 	_build_main_menu()
 
@@ -1560,7 +1562,9 @@ func _drive_player(delta: float) -> void:
 	var speed_factor := clampf(absf(speed) / 7.0, 0.20, 1.0)
 	var travel_direction := -1.0 if speed < -0.2 else 1.0
 	var handling := float(player.get_meta("handling", STEER_RATE))
-	var desired_yaw_rate := -steer * travel_direction * handling * speed_factor
+	var high_speed_steer_limit := lerpf(1.0, 0.42, clampf(absf(speed) / maxf(1.0, float(player.get_meta("top_speed", MAX_SPEED))), 0.0, 1.0))
+	var desired_yaw_rate := -steer * travel_direction * handling * speed_factor * high_speed_steer_limit
+	_apply_tire_physics(player, delta)
 	player.angular_velocity.y = move_toward(player.angular_velocity.y, desired_yaw_rate, STEER_ACCEL * delta)
 	var max_speed := float(player.get_meta("top_speed", MAX_SPEED))
 	if speed > max_speed:
@@ -1646,12 +1650,39 @@ func _drive_ai(car: RigidBody3D, delta: float) -> void:
 		car.set_meta("stuck_time", 0.0)
 		car.angular_velocity.y += -signf(angle) * 0.85
 	car.apply_central_force(-car.global_transform.basis.z * car.mass * float(car.get_meta("acceleration", 22.0)) * 0.9 * throttle)
+	_apply_tire_physics(car, delta)
 	if speed > top_speed:
 		car.linear_velocity = car.linear_velocity.normalized() * top_speed
 	if car.global_position.y < -8:
 		car.global_position = Vector3(randf_range(-18, 18), 2, randf_range(-18, 18))
 		car.linear_velocity = Vector3.ZERO
 		car.angular_velocity = Vector3.ZERO
+
+func _apply_tire_physics(car: RigidBody3D, delta: float) -> void:
+	# Four-wheel grip approximation: lateral tire force resists sliding while
+	# aerodynamic drag and downforce scale naturally with road speed.
+	if not is_instance_valid(car) or car.get_meta("wrecked", false):
+		return
+	var velocity := car.linear_velocity
+	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := flat_velocity.length()
+	if speed < 0.05:
+		return
+	var right := car.global_transform.basis.x.normalized()
+	var lateral_speed := flat_velocity.dot(right)
+	var grip_multiplier := 1.18
+	if current_mode == "DERBY":
+		grip_multiplier = 0.92
+	elif current_mode == "RACE":
+		grip_multiplier = 1.24
+	var max_lateral_force := car.mass * 9.81 * grip_multiplier
+	var requested_lateral_force := absf(lateral_speed) * car.mass * 4.2
+	var lateral_force := minf(requested_lateral_force, max_lateral_force)
+	car.apply_central_force(-right * signf(lateral_speed) * lateral_force)
+	var aerodynamic_drag := flat_velocity * speed * 0.42
+	car.apply_central_force(-aerodynamic_drag)
+	var downforce := minf(speed * speed * 0.55, 8000.0)
+	car.apply_central_force(Vector3.DOWN * downforce)
 
 func _ai_raycast_avoidance(car: RigidBody3D) -> Vector3:
 	var result := Vector3.ZERO
@@ -1694,12 +1725,19 @@ func _build_camera() -> void:
 	camera.rotation_degrees = Vector3(-18, 0, 0)
 	camera.current = true
 	camera.fov = 72
+	chase_camera = camera
 	camera_rig.add_child(camera)
 
 func _update_camera(delta: float) -> void:
-	var desired := player.global_position + Vector3(0, 7, 11)
-	camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-4.0 * delta))
-	camera_rig.look_at(player.global_position + Vector3(0, 0.8, 0), Vector3.UP)
+	var speed := Vector3(player.linear_velocity.x, 0.0, player.linear_velocity.z).length()
+	var forward := -player.global_transform.basis.z
+	var desired := player.global_position - forward * (11.0 + clampf(speed * 0.055, 0.0, 3.5)) + Vector3(0, 7.0 + clampf(speed * 0.018, 0.0, 1.2), 0)
+	camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-3.2 * delta))
+	camera_rig.look_at(player.global_position + Vector3(0, 0.85, 0) + forward * clampf(speed * 0.06, 0.0, 2.0), Vector3.UP)
+	if is_instance_valid(chase_camera):
+		chase_camera.fov = lerpf(chase_camera.fov, 70.0 + clampf(speed * 0.28, 0.0, 9.0), 1.0 - exp(-2.8 * delta))
+		var target_roll := clampf(-player.angular_velocity.y * 0.035, -0.10, 0.10)
+		chase_camera.rotation.z = lerpf(chase_camera.rotation.z, target_roll, 1.0 - exp(-4.0 * delta))
 
 func _count_live_opponents() -> int:
 	var active := 0
