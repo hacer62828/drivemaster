@@ -810,7 +810,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if current_mode == "RACE" and not race_finished:
 		_update_race_progress()
-	elif current_mode == "DERBY" and _count_live_opponents() == 0:
+	elif current_mode == "DERBY" and derby_total_opponents > 0 and _count_live_opponents() == 0:
 		_show_game_result("YOU WIN!", "Every opponent has been eliminated.")
 
 func _build_scenery() -> void:
