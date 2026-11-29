@@ -645,11 +645,14 @@ func _start_game(mode: String) -> void:
 	reward_paid_this_event = false
 	opponent_corner_label = null
 	derby_total_opponents = 0
+	_build_loading_screen()
 	race_finished = false
 	race_ai_finished = false
 	elapsed = 0.0
 	opponents.clear()
-	_build_world()
+	await _build_world()
+	if not game_started:
+		return
 	if current_mode == "RACE":
 		_build_race_route()
 	_build_player()
@@ -776,6 +779,25 @@ func _build_scenery() -> void:
 		crown.material_override = crown_mat
 		add_child(crown)
 
+func _build_loading_screen() -> void:
+	var loading_root := Control.new()
+	loading_root.name = "LoadingScreen"
+	loading_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen_layer.add_child(loading_root)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.012, 0.016, 0.022, 0.96)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loading_root.add_child(backdrop)
+	var label := Label.new()
+	label.text = "GENERATING CITY  ·  PLEASE WAIT"
+	label.set_anchors_preset(Control.PRESET_CENTER)
+	label.position = Vector2(-300, -24)
+	label.size = Vector2(600, 48)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 25)
+	label.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
+	loading_root.add_child(label)
+
 func _build_free_drive_map() -> void:
 	var ground := StaticBody3D.new()
 	add_child(ground)
@@ -845,17 +867,25 @@ func _build_free_drive_map() -> void:
 			var yellow := StandardMaterial3D.new()
 			yellow.albedo_color = Color(0.86, 0.78, 0.48)
 			mark.material_override = yellow
-			add_child(mark)
+				if dash % 10 == 0:
+				await get_tree().process_frame
+		await get_tree().process_frame
 	for bx in range(-4, 4):
 		for bz in range(-4, 4):
 			if bx == 0 and bz == 0:
 				continue
 			var center := Vector3(bx * 100.0 + 50.0, 0, bz * 100.0 + 50.0)
 			_add_city_building(center, randf_range(34.0, 58.0), randf_range(16.0, 68.0), randf_range(34.0, 58.0), (bx + bz + 12) % 4)
+			await get_tree().process_frame
 	for i in range(55):
 		_add_city_tree(Vector3(randf_range(-420, 420), 0, randf_range(-420, 420)))
+		if i % 4 == 3:
+			await get_tree().process_frame
 	for i in range(32):
 		_add_street_lamp(Vector3(randf_range(-400, 400), 0, randf_range(-400, 400)))
+		if i % 4 == 3:
+			await get_tree().process_frame
+	await get_tree().process_frame
 
 func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int) -> void:
 	var palette := [Color(0.39, 0.42, 0.43), Color(0.56, 0.52, 0.45), Color(0.28, 0.34, 0.39), Color(0.48, 0.49, 0.46)]
@@ -994,7 +1024,7 @@ func _build_world() -> void:
 	add_child(sun)
 
 	if current_mode == "FREE DRIVE":
-		_build_free_drive_map()
+		await _build_free_drive_map()
 		return
 
 	_build_scenery()
