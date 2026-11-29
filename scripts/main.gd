@@ -818,7 +818,9 @@ func _build_free_drive_map() -> void:
 	glass.emission_enabled = true
 	glass.emission = Color(0.07, 0.10, 0.13)
 	glass.emission_energy_multiplier = 0.16
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 
+	var window_transforms: Array[Transform3D] = []
 	var lane_transforms: Array[Transform3D] = []
 	for grid in range(-4, 5):
 		var road_x := MeshInstance3D.new()
@@ -875,8 +877,23 @@ func _build_free_drive_map() -> void:
 			if bx == 0 and bz == 0:
 				continue
 			var center := Vector3(bx * 100.0 + 50.0, 0, bz * 100.0 + 50.0)
-			_add_city_building(center, randf_range(34.0, 58.0), randf_range(16.0, 68.0), randf_range(34.0, 58.0), (bx + bz + 12) % 4, building_materials, glass)
+			_add_city_building(center, randf_range(34.0, 58.0), randf_range(16.0, 68.0), randf_range(34.0, 58.0), (bx + bz + 12) % 4, building_materials, glass, window_transforms)
 			await get_tree().process_frame
+
+	# Every window is retained; one instanced mesh replaces 63 separately built meshes.
+	var window_quad := QuadMesh.new()
+	window_quad.size = Vector2(2.0, 1.8)
+	var window_batch := MultiMesh.new()
+	window_batch.transform_format = MultiMesh.TRANSFORM_3D
+	window_batch.mesh = window_quad
+	window_batch.instance_count = window_transforms.size()
+	for i in range(window_transforms.size()):
+		window_batch.set_instance_transform(i, window_transforms[i])
+	var all_windows := MultiMeshInstance3D.new()
+	all_windows.multimesh = window_batch
+	all_windows.material_override = glass
+	all_windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(all_windows)
 
 	# Keep all 55 trees, using two instanced batches instead of 110 draw nodes.
 	var trunk_mesh := CylinderMesh.new()
@@ -927,7 +944,7 @@ func _build_free_drive_map() -> void:
 			await get_tree().process_frame
 	await get_tree().process_frame
 
-func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int, building_materials: Array[StandardMaterial3D], glass: StandardMaterial3D) -> void:
+func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int, building_materials: Array[StandardMaterial3D], glass: StandardMaterial3D, window_transforms: Array[Transform3D]) -> void:
 	var material: StandardMaterial3D = building_materials[style]
 	var building := StaticBody3D.new()
 	building.position = center + Vector3(0, height * 0.5, 0)
@@ -943,21 +960,13 @@ func _add_city_building(center: Vector3, width: float, height: float, depth: flo
 	collider.shape = shape
 	building.add_child(collider)
 	add_child(building)
-	var windows := SurfaceTool.new()
-	windows.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var floors := int(height / 3.5)
-	for floor_index in range(maxi(1, floors)):
-		var y := -height * 0.5 + 2.0 + floor_index * 3.5
-		for col in range(maxi(1, int(width / 5.0))):
-			var x := -width * 0.5 + 2.5 + col * 5.0
-			_add_quad(windows, Vector3(x-1.0,y-0.9,-depth*0.501), Vector3(x+1.0,y-0.9,-depth*0.501), Vector3(x+1.0,y+0.9,-depth*0.501), Vector3(x-1.0,y+0.9,-depth*0.501))
-			_add_quad(windows, Vector3(x+1.0,y-0.9,depth*0.501), Vector3(x-1.0,y-0.9,depth*0.501), Vector3(x-1.0,y+0.9,depth*0.501), Vector3(x+1.0,y+0.9,depth*0.501))
-	windows.generate_normals()
-	var window_mesh := MeshInstance3D.new()
-	window_mesh.mesh = windows.commit()
-	window_mesh.material_override = glass
-	window_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	building.add_child(window_mesh)
+\tvar floors := int(height / 3.5)
+\tfor floor_index in range(maxi(1, floors)):
+\t\tvar y := 2.0 + floor_index * 3.5
+\t\tfor col in range(maxi(1, int(width / 5.0))):
+\t\t\tvar x := -width * 0.5 + 2.5 + col * 5.0
+\t\t\twindow_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z - depth * 0.501)))
+\t\t\twindow_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z + depth * 0.501)))
 
 func _add_city_tree(at: Vector3) -> void:
 	var trunk := MeshInstance3D.new()
