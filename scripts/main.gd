@@ -46,6 +46,7 @@ var race_lap := 1
 var race_total_laps := 3
 var race_finished := false
 var race_ai_checkpoint: Dictionary = {}
+var race_ai_finished := false
 var selected_car_index := 0
 var preview_car: RigidBody3D
 var game_result_shown := false
@@ -1256,7 +1257,7 @@ func _build_race_route() -> void:
 	for i in range(race_points.size()):
 		var a := race_points[i]
 		var b := race_points[(i + 1) % race_points.size()]
-		var direction := b - a
+		var direction: Vector3 = b - a
 		var road := MeshInstance3D.new()
 		var road_mesh := PlaneMesh.new()
 		road_mesh.size = Vector2(13.0, direction.length() + 6.0)
