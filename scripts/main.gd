@@ -1104,7 +1104,7 @@ func _build_world() -> void:
 	env.fog_light_color = Color(0.54, 0.63, 0.72)
 	env.fog_density = 0.0012
 	env.fog_sky_affect = 0.22
-	env.glow_enabled = true
+	env.glow_enabled = not OS.has_feature("mobile")
 	env.glow_intensity = 0.34
 	env.glow_bloom = 0.10
 	world_env.environment = env
