@@ -38,7 +38,6 @@ var count_label: Label
 var camera_rig: Node3D
 var screen_layer: CanvasLayer
 var game_started := false
-var intro_active := true
 var current_mode := "DERBY"
 var race_points: Array[Vector3] = []
 var race_checkpoint := 0
@@ -77,23 +76,6 @@ func _process(delta: float) -> void:
 		preview_car.rotation.y += delta * 0.32
 
 func _input(event: InputEvent) -> void:
-	# Handle Android TV's OK/DPAD-center directly on the intro screen.
-	# Different remotes expose this as Enter, keypad Enter, or Space.
-	if intro_active and event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE:
-			_show_main_menu()
-			get_viewport().set_input_as_handled()
-			return
-
-	# Android TV remotes commonly send Escape/Back for the system Back key.
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE and game_started:
-			_return_to_main_menu()
-			get_viewport().set_input_as_handled()
-			return
-
-	# Keep touch input for phones while allowing Godot's focused Controls to
-	# receive ui_up/ui_down/ui_left/ui_right/ui_accept from TV remotes.
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			touch_points[event.index] = event.position
@@ -170,12 +152,8 @@ func _build_intro() -> void:
 	ok.add_theme_font_size_override("font_size", 23)
 	ok.pressed.connect(_show_main_menu)
 	center.add_child(ok)
-	ok.grab_focus.call_deferred()
 
 func _show_main_menu() -> void:
-	if not intro_active:
-		return
-	intro_active = false
 	var fade := ColorRect.new()
 	fade.color = Color.BLACK
 	fade.modulate.a = 0.0
@@ -231,10 +209,6 @@ func _build_main_menu() -> void:
 	cash_label.add_theme_font_size_override("font_size", 25)
 	cash_label.add_theme_color_override("font_color", Color(0.70, 0.88, 0.58))
 	root.add_child(cash_label)
-	var first_button := menu.get_child(0) as Button
-	if first_button:
-		first_button.grab_focus.call_deferred()
-
 	var footer := Label.new()
 	footer.text = "ANDROID BUILD  •  EARLY PROTOTYPE"
 	footer.position = Vector2(75, 650)
@@ -248,7 +222,6 @@ func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) 
 	button.custom_minimum_size = Vector2(390, 58)
 	button.add_theme_font_size_override("font_size", 19)
 	button.pressed.connect(action)
-	button.focus_mode = Control.FOCUS_ALL
 	parent.add_child(button)
 
 func _build_garage() -> void:
@@ -299,8 +272,6 @@ func _build_garage() -> void:
 		option.add_theme_font_size_override("font_size", 15)
 		option.pressed.connect(_select_garage_car.bind(i))
 		list.add_child(option)
-		if i == garage_car_index:
-			option.grab_focus.call_deferred()
 	var panel := Panel.new()
 	panel.position = Vector2(442, 88)
 	panel.size = Vector2(798, 575)
