@@ -23,6 +23,9 @@ const CAR_CATALOG = [
 ]
 
 var player: RigidBody3D
+var walker: CharacterBody3D
+var walking_mode := false
+var walk_axis := Vector2.ZERO
 var opponents: Array[RigidBody3D] = []
 var touch_points: Dictionary = {}
 var touch_accel := false
@@ -224,6 +227,18 @@ func _input(event: InputEvent) -> void:
 
 func _update_touch_controls() -> void:
 	var size := get_viewport().get_visible_rect().size
+	if walking_mode:
+		var walk_x := 0.0
+		var walk_y := 0.0
+		for point in touch_points.values():
+			var p: Vector2 = point
+			if p.y >= size.y * 0.62:
+				if p.x < size.x * 0.25: walk_x -= 1.0
+				elif p.x < size.x * 0.50: walk_x += 1.0
+				elif p.x >= size.x * 0.78: walk_y -= 1.0
+				elif p.x >= size.x * 0.55: walk_y += 1.0
+		walk_axis = Vector2(walk_x, walk_y).limit_length(1.0)
+		return
 	var left_pressed := false
 	var right_pressed := false
 	touch_accel = false
@@ -728,6 +743,9 @@ func _return_to_main_menu() -> void:
 	for child in screen_layer.get_children():
 		child.queue_free()
 	player = null
+	if is_instance_valid(walker): walker.queue_free()
+	walker = null
+	walking_mode = false
 	opponents.clear()
 	camera_rig = null
 	chase_camera = null
@@ -759,6 +777,11 @@ func _start_game(mode: String) -> void:
 	traffic_vehicles.clear()
 	pedestrians.clear()
 	interior_view = false
+	walking_mode = false
+	walk_axis = Vector2.ZERO
+	if is_instance_valid(walker):
+		walker.queue_free()
+	walker = null
 	touch_points.clear()
 	touch_accel = false
 	touch_reverse = false
@@ -808,6 +831,10 @@ func _physics_process(delta: float) -> void:
 	if not game_started or not is_instance_valid(player):
 		return
 	elapsed += delta
+	if walking_mode and is_instance_valid(walker):
+		_update_walker(delta)
+		_update_camera(delta)
+		return
 	if player.get_meta("wrecked", false):
 		_show_game_result("YOU LOST!", "Your car has been wrecked.")
 		return
@@ -1968,6 +1995,14 @@ func _build_camera() -> void:
 	player.add_child(interior_camera)
 
 func _update_camera(delta: float) -> void:
+	if walking_mode and is_instance_valid(walker):
+		var walk_forward := -camera_rig.global_transform.basis.z
+		walk_forward.y = 0.0
+		walk_forward = walk_forward.normalized()
+		var target_camera := walker.global_position - walk_forward * 4.8 + Vector3(0, 2.5, 0)
+		camera_rig.global_position = camera_rig.global_position.lerp(target_camera, 1.0 - exp(-5.0 * delta))
+		camera_rig.look_at(walker.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+		return
 	var velocity := Vector3(player.linear_velocity.x, 0.0, player.linear_velocity.z)
 	var speed := velocity.length()
 	var forward := -player.global_transform.basis.z
@@ -1989,7 +2024,75 @@ func _update_camera(delta: float) -> void:
 		var target_roll := clampf(-player.angular_velocity.y * 0.025, -0.08, 0.08)
 		chase_camera.rotation.z = lerpf(chase_camera.rotation.z, target_roll, 1.0 - exp(-4.0 * delta))
 
+
+func _toggle_walking_mode() -> void:
+	if not is_instance_valid(player):
+		return
+	walking_mode = not walking_mode
+	interior_view = false
+	if walking_mode:
+		walker = CharacterBody3D.new()
+		walker.name = "PlayerOnFoot"
+		walker.position = player.global_position + player.global_transform.basis.x * 2.2 + Vector3(0, 0.1, 0)
+		var capsule := CapsuleMesh.new()
+		capsule.radius = 0.34
+		capsule.height = 1.72
+		var body := MeshInstance3D.new()
+		body.mesh = capsule
+		var person_mat := StandardMaterial3D.new()
+		person_mat.albedo_color = Color(0.16, 0.22, 0.28)
+		person_mat.roughness = 0.88
+		body.material_override = person_mat
+		body.position.y = 0.86
+		walker.add_child(body)
+		var collider := CollisionShape3D.new()
+		var shape := CapsuleShape3D.new()
+		shape.radius = 0.34
+		shape.height = 1.72
+		collider.shape = shape
+		collider.position.y = 0.86
+		walker.add_child(collider)
+		add_child(walker)
+		player.freeze = true
+		player.linear_velocity = Vector3.ZERO
+		player.angular_velocity = Vector3.ZERO
+		if is_instance_valid(interior_camera): interior_camera.current = false
+		if is_instance_valid(chase_camera): chase_camera.current = true
+		if game_ui_layer:
+			for child in game_ui_layer.get_children():
+				if child is Button and child.text == "LEAVE CAR": child.text = "ENTER CAR"
+	else:
+		if is_instance_valid(walker): walker.queue_free()
+		walker = null
+		player.freeze = false
+		if game_ui_layer:
+			for child in game_ui_layer.get_children():
+				if child is Button and child.text == "ENTER CAR": child.text = "LEAVE CAR"
+	walk_axis = Vector2.ZERO
+	touch_points.clear()
+	_log_diagnostic("On foot: %s" % str(walking_mode))
+
+func _update_walker(delta: float) -> void:
+	if not is_instance_valid(walker): return
+	var axis := walk_axis
+	axis.y += float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
+	axis.y -= float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
+	axis.x += float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
+	axis.x -= float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
+	axis = axis.limit_length(1.0)
+	var view_forward := -camera_rig.global_transform.basis.z if is_instance_valid(camera_rig) else Vector3.FORWARD
+	view_forward.y = 0.0
+	view_forward = view_forward.normalized()
+	var view_right := view_forward.cross(Vector3.UP).normalized()
+	var direction := (view_right * axis.x + view_forward * -axis.y).normalized()
+	walker.velocity.x = direction.x * 4.2
+	walker.velocity.z = direction.z * 4.2
+	if not walker.is_on_floor(): walker.velocity.y -= 18.0 * delta
+	else: walker.velocity.y = -0.2
+	walker.move_and_slide()
+
 func _toggle_camera_view() -> void:
+	if walking_mode: return
 	interior_view = not interior_view
 	if is_instance_valid(interior_camera):
 		interior_camera.current = interior_view
@@ -2064,6 +2167,12 @@ func _build_ui() -> void:
 	view_button.size = Vector2(205, 48)
 	view_button.pressed.connect(_toggle_camera_view)
 	layer.add_child(view_button)
+	var walk_button := Button.new()
+	walk_button.text = "LEAVE CAR"
+	walk_button.position = Vector2(835, 76)
+	walk_button.size = Vector2(205, 48)
+	walk_button.pressed.connect(_toggle_walking_mode)
+	layer.add_child(walk_button)
 	var exit_button := Button.new()
 	exit_button.text = "EXIT TO MENU"
 	exit_button.position = Vector2(1050, 20)
