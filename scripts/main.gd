@@ -41,6 +41,8 @@ var race_total_laps := 3
 var race_finished := false
 var race_ai_checkpoint: Dictionary = {}
 var selected_car_index := 0
+var game_result_shown := false
+var game_ui_layer: CanvasLayer
 
 func _ready() -> void:
 	_build_intro()
@@ -326,8 +328,17 @@ func _select_garage_car(index: int) -> void:
 	_build_garage()
 
 func _return_to_main_menu() -> void:
+	game_started = false
+	game_result_shown = false
+	for child in get_children():
+		if child != screen_layer:
+			child.queue_free()
 	for child in screen_layer.get_children():
 		child.queue_free()
+	player = null
+	opponents.clear()
+	camera_rig = null
+	game_ui_layer = null
 	_build_main_menu()
 
 func _show_notice(message: String) -> void:
@@ -340,32 +351,45 @@ func _show_notice(message: String) -> void:
 	dialog.popup_centered()
 
 func _start_game(mode: String) -> void:
-	current_mode = mode
-	game_started = true
+	for child in get_children():
+		if child != screen_layer:
+			child.queue_free()
 	for child in screen_layer.get_children():
 		child.queue_free()
+	current_mode = mode
+	game_started = true
+	game_result_shown = false
+	race_finished = false
+	elapsed = 0.0
+	opponents.clear()
 	_build_world()
+	if current_mode == "RACE":
+		_build_race_route()
 	_build_player()
 	if current_mode == "DERBY" or current_mode == "RACE":
-		if current_mode == "RACE":
-			_build_race_route()
 		_build_opponents()
 	_build_camera()
 	_build_ui()
 
 func _physics_process(delta: float) -> void:
-	if not game_started:
+	if not game_started or not is_instance_valid(player):
 		return
 	elapsed += delta
-	if is_instance_valid(player):
-		_drive_player(delta)
-		_update_camera(delta)
-		_update_hud()
-	for rival in opponents:
-		if is_instance_valid(rival):
+	if player.get_meta("wrecked", false):
+		_show_game_result("YOU LOST!", "Your car has been wrecked.")
+		return
+	_drive_player(delta)
+	_update_camera(delta)
+	_update_hud()
+	for rival in opponents.duplicate():
+		if is_instance_valid(rival) and not rival.get_meta("wrecked", false):
 			_drive_ai(rival, delta)
+	if not game_started:
+		return
 	if current_mode == "RACE" and not race_finished:
 		_update_race_progress()
+	elif current_mode == "DERBY" and opponents.is_empty():
+		_show_game_result("YOU WIN!", "Every opponent has been eliminated.")
 
 func _build_scenery() -> void:
 	# Large terrain backdrop gives the arena a horizon instead of an empty void.
@@ -858,6 +882,8 @@ func _update_camera(delta: float) -> void:
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 2
+	game_ui_layer = layer
 	add_child(layer)
 	var panel := ColorRect.new()
 	panel.color = Color(0.025, 0.03, 0.035, 0.72)
@@ -887,6 +913,13 @@ func _build_ui() -> void:
 	_add_touch_hint(layer, "▶", Vector2(165, 565), Vector2(125, 110))
 	_add_pedal(layer, "REVERSE", "▼", Vector2(880, 555), Vector2(150, 135))
 	_add_pedal(layer, "ACCELERATE", "▲", Vector2(1055, 535), Vector2(170, 155))
+	var exit_button := Button.new()
+	exit_button.text = "EXIT TO MENU"
+	exit_button.position = Vector2(1050, 20)
+	exit_button.size = Vector2(190, 48)
+	exit_button.pressed.connect(_return_to_main_menu)
+	exit_button.focus_mode = Control.FOCUS_ALL
+	layer.add_child(exit_button)
 
 func _add_touch_hint(parent: CanvasLayer, caption: String, pos: Vector2, dimensions: Vector2) -> void:
 	var panel := Panel.new()
@@ -991,6 +1024,8 @@ func _build_race_route() -> void:
 		add_child(marker)
 
 func _update_race_progress() -> void:
+	if race_points.is_empty():
+		return
 	if player.global_position.distance_to(race_points[race_checkpoint]) < 8.0:
 		race_checkpoint += 1
 		if race_checkpoint >= race_points.size():
@@ -998,25 +1033,86 @@ func _update_race_progress() -> void:
 			race_lap += 1
 			if race_lap > race_total_laps:
 				race_finished = true
-				var dialog := AcceptDialog.new()
-				dialog.title = "RACE COMPLETE"
-				dialog.dialog_text = "You finished the 3-lap race."
-				add_child(dialog)
-				dialog.popup_centered()
+				var ai_won := false
+				for rival in opponents:
+					if is_instance_valid(rival) and rival.get_meta("race_finished", false):
+						ai_won = true
+				_show_game_result("YOU LOST!" if ai_won else "YOU WIN!", "The race is over. Return to the title screen or race again.")
+
+func _show_game_result(result_title: String, message: String) -> void:
+	if game_result_shown:
+		return
+	game_result_shown = true
+	game_started = false
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen_layer.add_child(overlay)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.78)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(shade)
+	var panel := Panel.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.position = Vector2(-310, -185)
+	panel.size = Vector2(620, 370)
+	overlay.add_child(panel)
+	var heading := Label.new()
+	heading.text = result_title
+	heading.position = Vector2(35, 48)
+	heading.size = Vector2(550, 70)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 48)
+	panel.add_child(heading)
+	var detail := Label.new()
+	detail.text = message
+	detail.position = Vector2(40, 140)
+	detail.size = Vector2(540, 55)
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	detail.add_theme_font_size_override("font_size", 18)
+	panel.add_child(detail)
+	var menu_button := Button.new()
+	menu_button.text = "RETURN TO TITLE"
+	menu_button.position = Vector2(70, 260)
+	menu_button.size = Vector2(215, 55)
+	menu_button.pressed.connect(_return_to_main_menu)
+	panel.add_child(menu_button)
+	var retry := Button.new()
+	retry.text = "PLAY AGAIN"
+	retry.position = Vector2(335, 260)
+	retry.size = Vector2(215, 55)
+	retry.pressed.connect(_restart_current_mode)
+	panel.add_child(retry)
+	menu_button.grab_focus.call_deferred()
+
+func _restart_current_mode() -> void:
+	var mode := current_mode
+	_start_game(mode)
 
 func _on_car_collision(other: Node, car: RigidBody3D) -> void:
-	if car.get_meta("wrecked", false):
+	if car.get_meta("wrecked", false) or not is_instance_valid(other):
 		return
-	if other is RigidBody3D and other != car:
-		var relative_speed: float = (car.linear_velocity - other.linear_velocity).length()
-		if relative_speed > 2.5:
-			var now := elapsed
-			if now - float(car.get_meta("last_hit_time", -10.0)) > 0.18:
-				car.set_meta("last_hit_time", now)
-				_apply_car_damage(car, (relative_speed - 2.5) * 1.25, other.global_position)
-			if not other.get_meta("wrecked", false) and now - float(other.get_meta("last_hit_time", -10.0)) > 0.18:
-				other.set_meta("last_hit_time", now)
-				_apply_car_damage(other, (relative_speed - 2.5) * 1.25, car.global_position)
+	var now := elapsed
+	if other is RigidBody3D and other != car and other.has_meta("durability"):
+		var rival := other as RigidBody3D
+		var relative_speed: float = (car.linear_velocity - rival.linear_velocity).length()
+		if relative_speed < 6.0:
+			return
+		if now - float(car.get_meta("last_hit_time", -10.0)) > 0.38:
+			car.set_meta("last_hit_time", now)
+			_apply_car_damage(car, _impact_damage(relative_speed, 5.5), rival.global_position)
+		if not rival.get_meta("wrecked", false) and now - float(rival.get_meta("last_hit_time", -10.0)) > 0.38:
+			rival.set_meta("last_hit_time", now)
+			_apply_car_damage(rival, _impact_damage(relative_speed, 5.5), car.global_position)
+	else:
+		var impact_speed := car.linear_velocity.length()
+		if impact_speed < 8.0 or now - float(car.get_meta("last_hit_time", -10.0)) < 0.38:
+			return
+		car.set_meta("last_hit_time", now)
+		var impact_point := car.global_position - car.linear_velocity.normalized() * 1.4
+		_apply_car_damage(car, _impact_damage(impact_speed, 7.5), impact_point)
+
+func _impact_damage(speed: float, threshold: float) -> float:
+	return clampf(pow(maxf(0.0, speed - threshold), 1.32) * 0.58, 0.0, 34.0)
 
 func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) -> void:
 	var durability := maxf(0.0, float(car.get_meta("durability", 100.0)) - amount)
