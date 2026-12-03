@@ -23,6 +23,9 @@ const CAR_CATALOG = [
 ]
 
 var player: RigidBody3D
+var walker: CharacterBody3D
+var walking_mode := false
+var walk_axis := Vector2.ZERO
 var opponents: Array[RigidBody3D] = []
 var touch_points: Dictionary = {}
 var touch_accel := false
@@ -36,6 +39,14 @@ var speed_label: Label
 var health_label: Label
 var count_label: Label
 var camera_rig: Node3D
+var chase_camera: Camera3D
+var interior_camera: Camera3D
+var interior_view := false
+var interior_look_yaw := 0.0
+var interior_look_pitch := -0.035
+var player_skin_index := 2
+var traffic_vehicles: Array[Node3D] = []
+var pedestrians: Array[Node3D] = []
 var screen_layer: CanvasLayer
 var game_started := false
 var current_mode := "DERBY"
@@ -56,6 +67,7 @@ var car_upgrades: Dictionary = {}
 var car_paints: Dictionary = {}
 var car_rims: Dictionary = {}
 var car_kits: Dictionary = {}
+var car_accessories: Dictionary = {}
 var garage_car_index := 0
 var opponent_corner_label: Label
 var derby_total_opponents := 0
@@ -63,13 +75,96 @@ var reward_paid_this_event := false
 var _dynamic_lights: Array[OmniLight3D] = []
 var _mobile_light_update_timer := 0.0
 
+# Android-only watchdog. The worker thread checks whether the main game loop
+# has produced a heartbeat within the last 10 seconds.
+var _watchdog_mutex := Mutex.new()
+var _watchdog_thread: Thread
+var _watchdog_last_heartbeat_usec := 0
+var _watchdog_running := false
+
+const DIAGNOSTIC_LOG_PATH := "user://drivemaster.log"
+const DIAGNOSTIC_LOG_MAX_BYTES := 1048576
+
+func _log_diagnostic(message: String) -> void:
+	var file_mode := FileAccess.READ_WRITE if FileAccess.file_exists(DIAGNOSTIC_LOG_PATH) else FileAccess.WRITE
+	if file_mode == FileAccess.READ_WRITE:
+		var existing := FileAccess.open(DIAGNOSTIC_LOG_PATH, FileAccess.READ)
+		if existing != null:
+			var current_size := existing.get_length()
+			existing.close()
+			if current_size > DIAGNOSTIC_LOG_MAX_BYTES:
+				file_mode = FileAccess.WRITE
+	var log_file := FileAccess.open(DIAGNOSTIC_LOG_PATH, file_mode)
+	if log_file == null:
+		push_warning("DriveMaster could not open diagnostic log: %s" % error_string(FileAccess.get_open_error()))
+		return
+	log_file.seek_end()
+	var stamp := Time.get_datetime_string_from_system(true, true)
+	log_file.store_line("[%s] %s" % [stamp, message])
+	log_file.flush()
+	log_file.close()
+
+func _log_runtime_snapshot() -> void:
+	_log_diagnostic("Runtime | OS=%s | features=%s | renderer=%s | FPS=%d | mode=%s" % [
+		OS.get_name(),
+		", ".join(OS.get_cmdline_user_args()) if not OS.get_cmdline_user_args().is_empty() else "no-user-args",
+		str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "unknown")),
+		Engine.get_frames_per_second(),
+		current_mode
+	])
+
+
+func _start_android_watchdog() -> void:
+	_watchdog_mutex.lock()
+	_watchdog_last_heartbeat_usec = Time.get_ticks_usec()
+	_watchdog_running = true
+	_watchdog_mutex.unlock()
+	_watchdog_thread = Thread.new()
+	var start_error := _watchdog_thread.start(_android_watchdog_worker)
+	if start_error != OK:
+		_watchdog_mutex.lock()
+		_watchdog_running = false
+		_watchdog_mutex.unlock()
+		push_warning("DriveMaster watchdog could not start: %s" % error_string(start_error))
+
+func _android_watchdog_worker() -> void:
+	while true:
+		_watchdog_mutex.lock()
+		var keep_running := _watchdog_running
+		var last_heartbeat := _watchdog_last_heartbeat_usec
+		_watchdog_mutex.unlock()
+		if not keep_running:
+			return
+		if Time.get_ticks_usec() - last_heartbeat > 10_000_000:
+			# Terminate only this Android app process; do not reboot the device.
+			OS.kill(OS.get_process_id())
+			return
+		OS.delay_msec(250)
+
+func _exit_tree() -> void:
+	_log_diagnostic("Lifecycle: main scene exiting")
+	if _watchdog_thread != null and _watchdog_thread.is_started():
+		_watchdog_mutex.lock()
+		_watchdog_running = false
+		_watchdog_mutex.unlock()
+		_watchdog_thread.wait_to_finish()
+
 const PAINT_NAMES := ["ARCTIC", "RACING RED", "ELECTRIC BLUE", "LIME", "SUNSET ORANGE", "VIOLET", "GRAPHITE", "GOLD", "PEARL"]
 const PAINT_COLORS := [Color(0.88,0.91,0.94), Color(0.78,0.055,0.035), Color(0.035,0.27,0.88), Color(0.22,0.78,0.16), Color(0.96,0.27,0.035), Color(0.40,0.12,0.72), Color(0.10,0.12,0.15), Color(0.82,0.60,0.08), Color(0.60,0.74,0.76)]
 const RIM_NAMES := ["SILVER", "BLACK", "GOLD", "BRONZE", "WHITE", "GUNMETAL"]
 const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0.58,0.12), Color(0.42,0.22,0.11), Color(0.92,0.93,0.94), Color(0.22,0.27,0.32)]
 const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
+const ACCESSORY_NAMES := ["STOCK", "ROOF RACK", "REAR WING", "BULL BAR", "HOOD SCOOP", "SIDE STEPS"]
+const SKIN_NAMES := ["LIGHT", "FAIR", "MEDIUM", "TAN", "BROWN", "DARK", "OLIVE", "CUSTOM AMBER"]
+const SKIN_COLORS := [Color(0.94,0.76,0.63), Color(0.82,0.61,0.47), Color(0.70,0.48,0.34), Color(0.58,0.36,0.24), Color(0.43,0.26,0.18), Color(0.27,0.16,0.12), Color(0.60,0.48,0.32), Color(0.76,0.48,0.29)]
 
 func _ready() -> void:
+	_log_diagnostic("========== DriveMaster session started ==========")
+	_log_runtime_snapshot()
+	# Start monitoring before scene setup so a startup hang is covered too.
+	if OS.has_feature("android"):
+		_log_diagnostic("Android watchdog starting; timeout=10 seconds")
+		_start_android_watchdog()
 	# Keep the renderer responsive on entry-level Android hardware without
 	# reducing scene detail, texture quality, lighting effects, or physics rate.
 	if OS.has_feature("mobile"):
@@ -80,13 +175,22 @@ func _ready() -> void:
 		Engine.physics_ticks_per_second = 30
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		get_viewport().scaling_3d_scale = 0.8
+		get_viewport().scaling_3d_scale = 0.65
+	_log_diagnostic("Startup: loading saved progress")
 	_load_progress()
+	_log_diagnostic("Startup: building intro screen")
 	_build_intro()
+	_log_diagnostic("Startup: intro screen ready")
 
 func _process(delta: float) -> void:
+	if OS.has_feature("android"):
+		_watchdog_mutex.lock()
+		_watchdog_last_heartbeat_usec = Time.get_ticks_usec()
+		_watchdog_mutex.unlock()
 	if not game_started and is_instance_valid(preview_car):
 		preview_car.rotation.y += delta * 0.32
+	_update_city_traffic(delta)
+	_update_pedestrians(delta)
 	if OS.has_feature("mobile") and game_started and is_instance_valid(player):
 		_mobile_light_update_timer -= delta
 		if _mobile_light_update_timer <= 0.0:
@@ -126,10 +230,25 @@ func _input(event: InputEvent) -> void:
 		_update_touch_controls()
 	elif event is InputEventScreenDrag:
 		touch_points[event.index] = event.position
+		if interior_view and event.position.y < get_viewport().get_visible_rect().size.y * 0.62:
+			interior_look_yaw = clampf(interior_look_yaw - event.relative.x * 0.0045, -1.15, 1.15)
+			interior_look_pitch = clampf(interior_look_pitch - event.relative.y * 0.0035, -0.48, 0.34)
 		_update_touch_controls()
 
 func _update_touch_controls() -> void:
 	var size := get_viewport().get_visible_rect().size
+	if walking_mode:
+		var walk_x := 0.0
+		var walk_y := 0.0
+		for point in touch_points.values():
+			var p: Vector2 = point
+			if p.y >= size.y * 0.62:
+				if p.x < size.x * 0.25: walk_x -= 1.0
+				elif p.x < size.x * 0.50: walk_x += 1.0
+				elif p.x >= size.x * 0.78: walk_y -= 1.0
+				elif p.x >= size.x * 0.55: walk_y += 1.0
+		walk_axis = Vector2(walk_x, walk_y).limit_length(1.0)
+		return
 	var left_pressed := false
 	var right_pressed := false
 	touch_accel = false
@@ -196,6 +315,7 @@ func _build_intro() -> void:
 	center.add_child(ok)
 
 func _show_main_menu() -> void:
+	_log_diagnostic("UI: transitioning from intro to main menu")
 	var fade := ColorRect.new()
 	fade.color = Color.BLACK
 	fade.modulate.a = 0.0
@@ -214,9 +334,11 @@ func _build_main_menu() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen_layer.add_child(root)
+	_build_menu_panorama(root)
 	var background := ColorRect.new()
-	background.color = Color(0.015, 0.018, 0.022)
+	background.color = Color(0.008, 0.012, 0.020, 0.42)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(background)
 
 	var title := Label.new()
@@ -257,6 +379,130 @@ func _build_main_menu() -> void:
 	footer.add_theme_font_size_override("font_size", 14)
 	footer.add_theme_color_override("font_color", Color(0.42, 0.45, 0.49))
 	root.add_child(footer)
+
+
+func _build_menu_panorama(root: Control) -> void:
+	# A lightweight 3D city panorama behind the menu UI. It is generated from
+	# original geometry, so it needs no external/copyrighted game assets.
+	var panorama := SubViewportContainer.new()
+	panorama.name = "MainMenuPanorama"
+	panorama.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panorama.stretch = true
+	panorama.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(panorama)
+	root.move_child(panorama, 0)
+
+	var viewport := SubViewport.new()
+	viewport.name = "PanoramaViewport"
+	viewport.size = Vector2i(1280, 720)
+	viewport.own_world_3d = true
+	viewport.transparent_bg = false
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	panorama.add_child(viewport)
+
+	var world := Node3D.new()
+	world.name = "PanoramaWorld"
+	viewport.add_child(world)
+	var environment_node := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.035, 0.085, 0.16)
+	sky_material.sky_horizon_color = Color(0.95, 0.40, 0.19)
+	sky_material.ground_bottom_color = Color(0.025, 0.032, 0.045)
+	sky_material.ground_horizon_color = Color(0.18, 0.12, 0.12)
+	sky_material.sun_angle_max = 18.0
+	sky_material.sun_curve = 0.12
+	sky.sky_material = sky_material
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.43, 0.48, 0.58)
+	environment.ambient_light_energy = 0.65
+	environment_node.environment = environment
+	world.add_child(environment_node)
+
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 8.5, 28)
+	camera.fov = 62.0
+	camera.current = true
+	world.add_child(camera)
+	camera.look_at(Vector3(0, 5.2, -18), Vector3.UP)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-28, -24, 0)
+	sun.light_color = Color(1.0, 0.72, 0.53)
+	sun.light_energy = 1.15
+	world.add_child(sun)
+
+	var ground := MeshInstance3D.new()
+	var ground_mesh := PlaneMesh.new()
+	ground_mesh.size = Vector2(220, 150)
+	ground.mesh = ground_mesh
+	ground.position = Vector3(0, -0.15, -28)
+	var ground_mat := StandardMaterial3D.new()
+	ground_mat.albedo_color = Color(0.075, 0.085, 0.095)
+	ground_mat.roughness = 0.96
+	ground.material_override = ground_mat
+	world.add_child(ground)
+
+	# Layered skyline: varied heights, silhouettes, rooftop details and warm
+	# windows create a wide city view without expensive real-time effects.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 62828
+	for i in range(46):
+		var depth := rng.randf_range(-48.0, -8.0)
+		var x := -62.0 + float(i) * 2.75 + rng.randf_range(-1.0, 1.0)
+		var width := rng.randf_range(1.8, 4.8)
+		var height := rng.randf_range(5.0, 24.0)
+		var building := MeshInstance3D.new()
+		var block := BoxMesh.new()
+		block.size = Vector3(width, height, rng.randf_range(3.0, 7.0))
+		building.mesh = block
+		building.position = Vector3(x, height * 0.5 - 0.1, depth)
+		var material := StandardMaterial3D.new()
+		var tone := rng.randf_range(0.055, 0.19)
+		material.albedo_color = Color(tone * 0.78, tone * 0.88, tone * 1.08)
+		material.roughness = 0.88
+		building.material_override = material
+		world.add_child(building)
+		if i % 2 == 0:
+			var crown := MeshInstance3D.new()
+			var crown_mesh := BoxMesh.new()
+			crown_mesh.size = Vector3(width * 0.42, rng.randf_range(1.0, 3.2), 0.8)
+			crown.mesh = crown_mesh
+			crown.position = building.position + Vector3(0, height * 0.5 + 0.8, 0)
+			crown.material_override = material
+			world.add_child(crown)
+		# Sparse lit window strips add scale while keeping draw calls bounded.
+		if i % 3 == 0:
+			var windows := MeshInstance3D.new()
+			var window_mesh := BoxMesh.new()
+			window_mesh.size = Vector3(width * 0.58, maxf(1.0, height * 0.62), 0.035)
+			windows.mesh = window_mesh
+			windows.position = building.position + Vector3(0, 0, block.size.z * 0.5 + 0.025)
+			var window_mat := StandardMaterial3D.new()
+			window_mat.albedo_color = Color(0.75, 0.48, 0.23, 0.72)
+			window_mat.emission_enabled = true
+			window_mat.emission = Color(0.42, 0.19, 0.055)
+			window_mat.emission_energy_multiplier = 0.65
+			windows.material_override = window_mat
+			world.add_child(windows)
+
+	# Low dark hills and a few distant towers break up the flat horizon.
+	for i in range(7):
+		var hill := MeshInstance3D.new()
+		var hill_mesh := SphereMesh.new()
+		hill_mesh.radius = rng.randf_range(9.0, 17.0)
+		hill_mesh.height = rng.randf_range(5.0, 9.0)
+		hill.mesh = hill_mesh
+		hill.position = Vector3(-58.0 + i * 19.0, -1.5, -56.0)
+		var hill_mat := StandardMaterial3D.new()
+		hill_mat.albedo_color = Color(0.055, 0.085, 0.095)
+		hill_mat.roughness = 1.0
+		hill.material_override = hill_mat
+		world.add_child(hill)
+
 
 func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
 	var button := Button.new()
@@ -392,6 +638,24 @@ func _build_garage() -> void:
 	stats.size = Vector2(760, 28)
 	stats.add_theme_font_size_override("font_size", 16)
 	panel.add_child(stats)
+	var skin_label := Label.new()
+	skin_label.text = "DRIVER SKIN  ·  %s" % SKIN_NAMES[player_skin_index]
+	skin_label.position = Vector2(18, 445)
+	skin_label.size = Vector2(300, 30)
+	skin_label.add_theme_font_size_override("font_size", 15)
+	panel.add_child(skin_label)
+	var skin_prev := Button.new()
+	skin_prev.text = "◀"
+	skin_prev.position = Vector2(320, 443)
+	skin_prev.size = Vector2(48, 32)
+	skin_prev.pressed.connect(_cycle_player_skin.bind(-1))
+	panel.add_child(skin_prev)
+	var skin_next := Button.new()
+	skin_next.text = "▶"
+	skin_next.position = Vector2(372, 443)
+	skin_next.size = Vector2(48, 32)
+	skin_next.pressed.connect(_cycle_player_skin.bind(1))
+	panel.add_child(skin_next)
 	var status_label := Label.new()
 	if is_owned:
 		status_label.text = "OWNED  ·  %s  ·  PAINT: %s  ·  RIMS: %s  ·  KIT: %s" % [
@@ -442,6 +706,13 @@ func _build_garage() -> void:
 	kit_button.disabled = not is_owned
 	kit_button.pressed.connect(_cycle_garage_custom.bind("kit", 1))
 	panel.add_child(kit_button)
+	var accessory_button := Button.new()
+	accessory_button.text = "ACCESSORY  ·  %s  (TAP TO CYCLE)" % ACCESSORY_NAMES[_get_accessory_index(garage_car_index)]
+	accessory_button.position = Vector2(18, 480)
+	accessory_button.size = Vector2(757, 30)
+	accessory_button.disabled = not is_owned
+	accessory_button.pressed.connect(_cycle_garage_custom.bind("accessory", 1))
+	panel.add_child(accessory_button)
 	var upgrade_names := ["ENGINE", "HANDLING", "ARMOR"]
 	var upgrade_kinds := ["engine", "handling", "armor"]
 	var upgrade_x := [18.0, 278.0, 538.0]
@@ -451,8 +722,8 @@ func _build_garage() -> void:
 		var cost := _upgrade_cost(kind, level)
 		var upgrade := Button.new()
 		upgrade.text = "%s  %d/5\nUPGRADE  $%s" % [upgrade_names[i], level, _format_cash(cost)]
-		upgrade.position = Vector2(upgrade_x[i], 455)
-		upgrade.size = Vector2(242, 56)
+		upgrade.position = Vector2(upgrade_x[i], 516)
+		upgrade.size = Vector2(242, 40)
 		upgrade.disabled = not is_owned or level >= 5
 		upgrade.pressed.connect(_buy_upgrade.bind(kind))
 		panel.add_child(upgrade)
@@ -465,8 +736,8 @@ func _build_garage() -> void:
 		action.text = "BUY CAR  ·  $%s" % _format_cash(int(chosen["price"]))
 		action.disabled = wallet < int(chosen["price"])
 		action.pressed.connect(_purchase_garage_car)
-	action.position = Vector2(18, 522)
-	action.size = Vector2(757, 42)
+	action.position = Vector2(18, 548)
+	action.size = Vector2(757, 25)
 	action.add_theme_font_size_override("font_size", 19)
 	panel.add_child(action)
 
@@ -498,6 +769,8 @@ func _load_progress() -> void:
 	var loaded_paints: Variant = save.get_value("garage", "paints", {})
 	var loaded_rims: Variant = save.get_value("garage", "rims", {})
 	var loaded_kits: Variant = save.get_value("garage", "kits", {})
+	var loaded_accessories: Variant = save.get_value("garage", "accessories", {})
+	player_skin_index = clampi(int(save.get_value("player", "skin", 2)), 0, SKIN_COLORS.size() - 1)
 	if loaded_upgrades is Dictionary:
 		car_upgrades = loaded_upgrades
 	if loaded_paints is Dictionary:
@@ -506,6 +779,8 @@ func _load_progress() -> void:
 		car_rims = loaded_rims
 	if loaded_kits is Dictionary:
 		car_kits = loaded_kits
+	if loaded_accessories is Dictionary:
+		car_accessories = loaded_accessories
 
 func _save_progress() -> void:
 	var save := ConfigFile.new()
@@ -516,6 +791,8 @@ func _save_progress() -> void:
 	save.set_value("garage", "paints", car_paints)
 	save.set_value("garage", "rims", car_rims)
 	save.set_value("garage", "kits", car_kits)
+	save.set_value("garage", "accessories", car_accessories)
+	save.set_value("player", "skin", player_skin_index)
 	var error := save.save("user://drivemaster_progress.cfg")
 	if error != OK:
 		push_warning("DriveMaster progress could not be saved: %s" % error_string(error))
@@ -568,6 +845,18 @@ func _get_rim_color(index: int) -> Color:
 func _get_kit_index(index: int) -> int:
 	return clampi(int(car_kits.get(str(index), 0)), 0, BODY_KIT_NAMES.size() - 1)
 
+
+func _get_player_skin_color() -> Color:
+	return SKIN_COLORS[clampi(player_skin_index, 0, SKIN_COLORS.size() - 1)]
+
+func _cycle_player_skin(step: int) -> void:
+	player_skin_index = posmod(player_skin_index + step, SKIN_COLORS.size())
+	_save_progress()
+	_build_garage()
+
+func _get_accessory_index(index: int) -> int:
+	return clampi(int(car_accessories.get(str(index), 0)), 0, ACCESSORY_NAMES.size() - 1)
+
 func _cycle_garage_custom(kind: String, step: int) -> void:
 	if not _is_car_owned(garage_car_index):
 		return
@@ -583,6 +872,8 @@ func _cycle_garage_custom(kind: String, step: int) -> void:
 		car_rims[key] = posmod(_get_rim_index(garage_car_index) + step, RIM_COLORS.size())
 	elif kind == "kit":
 		car_kits[key] = posmod(_get_kit_index(garage_car_index) + step, BODY_KIT_NAMES.size())
+	elif kind == "accessory":
+		car_accessories[key] = posmod(_get_accessory_index(garage_car_index) + step, ACCESSORY_NAMES.size())
 	_save_progress()
 	_build_garage()
 
@@ -624,6 +915,7 @@ func _buy_upgrade(kind: String) -> void:
 	_build_garage()
 
 func _return_to_main_menu() -> void:
+	_log_diagnostic("Game: returning to main menu from mode=%s elapsed=%.2f" % [current_mode, elapsed])
 	game_started = false
 	game_result_shown = false
 	for child in get_children():
@@ -632,8 +924,12 @@ func _return_to_main_menu() -> void:
 	for child in screen_layer.get_children():
 		child.queue_free()
 	player = null
+	if is_instance_valid(walker): walker.queue_free()
+	walker = null
+	walking_mode = false
 	opponents.clear()
 	camera_rig = null
+	chase_camera = null
 	game_ui_layer = null
 	_build_main_menu()
 
@@ -652,11 +948,25 @@ func _set_loading_status(message: String) -> void:
 		label.text = message
 
 func _start_game(mode: String) -> void:
+	_log_diagnostic("Game: requested mode=%s" % mode)
 	for child in get_children():
 		if child != screen_layer:
 			child.queue_free()
 	for child in screen_layer.get_children():
 		child.queue_free()
+	_dynamic_lights.clear()
+	traffic_vehicles.clear()
+	pedestrians.clear()
+	interior_view = false
+	walking_mode = false
+	walk_axis = Vector2.ZERO
+	if is_instance_valid(walker):
+		walker.queue_free()
+	walker = null
+	touch_points.clear()
+	touch_accel = false
+	touch_reverse = false
+	steer_axis = 0.0
 	current_mode = mode
 	game_started = true
 	game_result_shown = false
@@ -664,27 +974,35 @@ func _start_game(mode: String) -> void:
 	opponent_corner_label = null
 	derby_total_opponents = 0
 	_build_loading_screen()
+	_log_diagnostic("Game: loading screen ready; beginning world build for mode=%s" % current_mode)
 	await get_tree().process_frame
 	_set_loading_status("BUILDING WORLD  ·  PLEASE WAIT")
+	_log_diagnostic("Game: building world")
 	race_finished = false
 	race_ai_finished = false
 	elapsed = 0.0
 	opponents.clear()
 	await _build_world()
+	_log_diagnostic("Game: world build completed for mode=%s" % current_mode)
 	if not game_started:
+		_log_diagnostic("Game: world build aborted because game_started became false")
 		return
 	if current_mode == "RACE":
 		_set_loading_status("PREPARING RACE ROUTE")
 		_build_race_route()
+		_log_diagnostic("Game: race route built")
 	_set_loading_status("BUILDING PLAYER CAR")
 	_build_player()
+	_log_diagnostic("Game: player car built")
 	await get_tree().process_frame
 	if current_mode == "DERBY" or current_mode == "RACE":
 		_set_loading_status("BUILDING OPPONENT CARS")
 		await _build_opponents()
+		_log_diagnostic("Game: opponents built; count=%d" % opponents.size())
 	_set_loading_status("STARTING CAMERA AND CONTROLS")
 	_build_camera()
 	_build_ui()
+	_log_diagnostic("Game: camera and UI built")
 	await get_tree().process_frame
 	var loading_screen := screen_layer.get_node_or_null("LoadingScreen")
 	if is_instance_valid(loading_screen):
@@ -694,6 +1012,10 @@ func _physics_process(delta: float) -> void:
 	if not game_started or not is_instance_valid(player):
 		return
 	elapsed += delta
+	if walking_mode and is_instance_valid(walker):
+		_update_walker(delta)
+		_update_camera(delta)
+		return
 	if player.get_meta("wrecked", false):
 		_show_game_result("YOU LOST!", "Your car has been wrecked.")
 		return
@@ -707,7 +1029,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if current_mode == "RACE" and not race_finished:
 		_update_race_progress()
-	elif current_mode == "DERBY" and _count_live_opponents() == 0:
+	elif current_mode == "DERBY" and derby_total_opponents > 0 and _count_live_opponents() == 0:
 		_show_game_result("YOU WIN!", "Every opponent has been eliminated.")
 
 func _build_scenery() -> void:
@@ -858,22 +1180,25 @@ func _build_free_drive_map() -> void:
 	ground_shape.position.y = -0.4
 	ground.add_child(ground_shape)
 	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.10, 0.115, 0.125)
-	asphalt.albedo_texture = _make_noise_texture(0.11, 4)
-	asphalt.uv1_scale = Vector3(32, 32, 32)
-	asphalt.roughness = 0.95
+	asphalt.albedo_color = Color(0.16, 0.17, 0.18)
+	asphalt.albedo_texture = _make_noise_texture(0.22, 5)
+	asphalt.uv1_scale = Vector3(48, 48, 48)
+	asphalt.roughness = 0.88
+	asphalt.metallic = 0.04
 	var concrete := StandardMaterial3D.new()
 	concrete.albedo_color = Color(0.43, 0.45, 0.44)
 	concrete.albedo_texture = _make_noise_texture(0.08, 3)
 	concrete.uv1_scale = Vector3(18, 18, 18)
 
-	# Shared city materials prevent hundreds of duplicate GPU resources.
-	var building_palette := [Color(0.39, 0.42, 0.43), Color(0.56, 0.52, 0.45), Color(0.28, 0.34, 0.39), Color(0.48, 0.49, 0.46)]
+	# Varied painted concrete, warm stone, blue glass, terracotta and teal districts.
+	var building_palette := [Color(0.68, 0.39, 0.24), Color(0.30, 0.48, 0.57), Color(0.72, 0.61, 0.39), Color(0.35, 0.52, 0.39), Color(0.52, 0.34, 0.48), Color(0.73, 0.72, 0.62), Color(0.24, 0.43, 0.42), Color(0.61, 0.43, 0.29)]
 	var building_materials: Array[StandardMaterial3D] = []
 	for color in building_palette:
 		var building_material := StandardMaterial3D.new()
 		building_material.albedo_color = color
-		building_material.roughness = 0.9
+		building_material.albedo_texture = _make_noise_texture(0.045, 3)
+		building_material.uv1_scale = Vector3(5, 5, 5)
+		building_material.roughness = 0.82
 		building_materials.append(building_material)
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(0.055, 0.105, 0.14)
@@ -941,7 +1266,8 @@ func _build_free_drive_map() -> void:
 			if bx == 0 and bz == 0:
 				continue
 			var center := Vector3(bx * 100.0 + 50.0, 0, bz * 100.0 + 50.0)
-			_add_city_building(center, randf_range(34.0, 58.0), randf_range(16.0, 68.0), randf_range(34.0, 58.0), (bx + bz + 12) % 4, building_materials, glass, window_transforms)
+			var district_style := posmod(bx * 3 + bz * 5 + 32, building_materials.size())
+			_add_city_building(center, randf_range(28.0, 52.0), randf_range(12.0, 76.0), randf_range(28.0, 52.0), district_style, building_materials, glass, window_transforms)
 			await get_tree().process_frame
 
 	# Every window is retained; one instanced mesh replaces 63 separately built meshes.
@@ -980,7 +1306,18 @@ func _build_free_drive_map() -> void:
 	crown_batch.mesh = crown_mesh
 	crown_batch.instance_count = 55
 	for i in range(55):
-		var at := Vector3(randf_range(-420, 420), 0, randf_range(-420, 420))
+		var at := Vector3.ZERO
+		var valid_tree_spot := false
+		for attempt in range(40):
+			var candidate := Vector3(randf_range(-420, 420), 0, randf_range(-420, 420))
+			var road_x_distance := absf(fposmod(candidate.x + 50.0, 100.0) - 50.0)
+			var road_z_distance := absf(fposmod(candidate.z + 50.0, 100.0) - 50.0)
+			if road_x_distance > 20.0 and road_z_distance > 20.0:
+				at = candidate
+				valid_tree_spot = true
+				break
+		if not valid_tree_spot:
+			continue
 		trunk_batch.set_instance_transform(i, Transform3D(Basis(), at + Vector3(0, 1.5, 0)))
 		crown_batch.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(2.0, 2.6, 2.0)), at + Vector3(0, 3.6, 0)))
 		if i % 8 == 7:
@@ -1006,10 +1343,12 @@ func _build_free_drive_map() -> void:
 		_add_street_lamp(Vector3(randf_range(-400, 400), 0, randf_range(-400, 400)), lamp_pole_mesh, lamp_metal)
 		if i % 4 == 3:
 			await get_tree().process_frame
+	await _build_city_traffic()
+	await _build_city_pedestrians()
 	await get_tree().process_frame
 
 func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int, building_materials: Array[StandardMaterial3D], glass: StandardMaterial3D, window_transforms: Array[Transform3D]) -> void:
-	var material: StandardMaterial3D = building_materials[style]
+	var material: StandardMaterial3D = building_materials[posmod(style, building_materials.size())]
 	var building := StaticBody3D.new()
 	building.position = center + Vector3(0, height * 0.5, 0)
 	var mesh := MeshInstance3D.new()
@@ -1031,6 +1370,95 @@ func _add_city_building(center: Vector3, width: float, height: float, depth: flo
 			var x := -width * 0.5 + 2.5 + col * 5.0
 			window_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z - depth * 0.501)))
 			window_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z + depth * 0.501)))
+
+func _build_city_traffic() -> void:
+	# Lightweight moving traffic on the long north/south arterial roads.
+	for lane_x in [-4.0, 4.0]:
+		for i in range(8):
+			var traffic := Node3D.new()
+			traffic.position = Vector3(lane_x, 0.0, -390.0 + float(i) * 105.0)
+			traffic.set_meta("traffic_speed", 8.0 + float((i * 7) % 9))
+			var body := MeshInstance3D.new()
+			var shape := BoxMesh.new()
+			shape.size = Vector3(1.75, 0.62, 3.8)
+			body.mesh = shape
+			var paint := StandardMaterial3D.new()
+			var colors := [Color(0.78, 0.12, 0.08), Color(0.08, 0.32, 0.68), Color(0.78, 0.68, 0.18), Color(0.78, 0.78, 0.74), Color(0.12, 0.48, 0.32)]
+			paint.albedo_color = colors[(i + int(absf(lane_x))) % colors.size()]
+			paint.metallic = 0.42
+			paint.roughness = 0.28
+			body.material_override = paint
+			traffic.add_child(body)
+			var cabin := MeshInstance3D.new()
+			var cabin_mesh := BoxMesh.new()
+			cabin_mesh.size = Vector3(1.45, 0.58, 1.85)
+			cabin.mesh = cabin_mesh
+			cabin.position = Vector3(0, 0.55, -0.05)
+			var glass_mat := StandardMaterial3D.new()
+			glass_mat.albedo_color = Color(0.035, 0.12, 0.19)
+			glass_mat.metallic = 0.35
+			glass_mat.roughness = 0.18
+			cabin.material_override = glass_mat
+			traffic.add_child(cabin)
+			add_child(traffic)
+			traffic_vehicles.append(traffic)
+		await get_tree().process_frame
+
+func _update_city_traffic(delta: float) -> void:
+	for traffic in traffic_vehicles:
+		if not is_instance_valid(traffic):
+			continue
+		traffic.position.z += float(traffic.get_meta("traffic_speed", 10.0)) * delta
+		if traffic.position.z > 455.0:
+			traffic.position.z = -455.0
+
+func _build_city_pedestrians() -> void:
+	var clothing := [Color(0.75, 0.18, 0.12), Color(0.10, 0.32, 0.72), Color(0.86, 0.62, 0.16), Color(0.12, 0.48, 0.30), Color(0.48, 0.22, 0.60)]
+	for i in range(28):
+		var person := Node3D.new()
+		var horizontal := i % 2 == 0
+		var street := float((i % 7) - 3) * 100.0
+		person.position = Vector3(street + 14.0, 0.0, randf_range(-390.0, 390.0)) if horizontal else Vector3(randf_range(-390.0, 390.0), 0.0, street + 14.0)
+		person.set_meta("walk_axis", Vector3(0, 0, 1) if horizontal else Vector3(1, 0, 0))
+		person.set_meta("walk_speed", randf_range(0.65, 1.15))
+		person.set_meta("walk_phase", randf() * TAU)
+		var torso := MeshInstance3D.new()
+		var torso_mesh := CapsuleMesh.new()
+		torso_mesh.radius = 0.20
+		torso_mesh.height = 0.78
+		torso.mesh = torso_mesh
+		var outfit := StandardMaterial3D.new()
+		outfit.albedo_color = clothing[i % clothing.size()]
+		torso.material_override = outfit
+		torso.position.y = 0.92
+		person.add_child(torso)
+		var head := MeshInstance3D.new()
+		var head_mesh := SphereMesh.new()
+		head_mesh.radius = 0.16
+		head_mesh.height = 0.32
+		head.mesh = head_mesh
+		var skin := StandardMaterial3D.new()
+		skin.albedo_color = [Color(0.72,0.48,0.32), Color(0.48,0.30,0.20), Color(0.88,0.68,0.52)][i % 3]
+		head.material_override = skin
+		head.position.y = 1.48
+		person.add_child(head)
+		add_child(person)
+		pedestrians.append(person)
+		await get_tree().process_frame
+
+func _update_pedestrians(delta: float) -> void:
+	for person in pedestrians:
+		if not is_instance_valid(person):
+			continue
+		var axis: Vector3 = person.get_meta("walk_axis", Vector3.FORWARD)
+		person.position += axis * float(person.get_meta("walk_speed", 0.8)) * delta
+		person.set_meta("walk_phase", float(person.get_meta("walk_phase", 0.0)) + delta * 5.0)
+		var torso := person.get_child(0) as MeshInstance3D
+		if is_instance_valid(torso):
+			torso.rotation.x = sin(float(person.get_meta("walk_phase", 0.0))) * 0.08
+		if absf(person.position.x) > 445.0 or absf(person.position.z) > 445.0:
+			person.position.x = clampf(person.position.x, -440.0, 440.0)
+			person.position.z = clampf(person.position.z, -440.0, 440.0)
 
 func _add_city_tree(at: Vector3) -> void:
 	var trunk := MeshInstance3D.new()
@@ -1097,8 +1525,19 @@ func _build_world() -> void:
 	sky.sky_material = sky_material
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.85
+	env.ambient_light_energy = 0.92
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ssr_enabled = not OS.has_feature("mobile")
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.12
+	env.ssr_fade_out = 0.35
+	env.ssao_enabled = true
+	env.ssao_radius = 2.2
+	env.ssao_intensity = 1.15
+	env.ssao_power = 1.35
+	env.ssil_enabled = not OS.has_feature("mobile")
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.65
 	env.tonemap_exposure = 1.08
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
@@ -1216,11 +1655,13 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		parent.add_child(car)
 
 	var body_mesh := MeshInstance3D.new()
-	body_mesh.mesh = _create_body_shell(car_width, car_length)
+	body_mesh.mesh = _create_body_shell(car_width, car_length, profile_index)
 	var paint_material := StandardMaterial3D.new()
 	paint_material.albedo_color = paint
-	paint_material.metallic = 0.74
-	paint_material.roughness = 0.19
+	paint_material.albedo_texture = _make_noise_texture(0.16, 3)
+	paint_material.uv1_scale = Vector3(2.5, 2.5, 2.5)
+	paint_material.metallic = 0.68
+	paint_material.roughness = 0.23
 	paint_material.clearcoat_enabled = true
 	paint_material.clearcoat = 0.78
 	paint_material.clearcoat_roughness = 0.18
@@ -1251,8 +1692,49 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	# Smooth hood, rear deck and rounded cabin give each tier a different silhouette.
 	_add_ellipsoid_panel(car, Vector3(0, 0.80, -car_length * 0.29), Vector3(car_width * 0.47, 0.17, car_length * 0.25), paint, 0.65, true)
 	_add_ellipsoid_panel(car, Vector3(0, 0.78, car_length * 0.31), Vector3(car_width * 0.46, 0.15, car_length * 0.21), paint, 0.65, true)
-	_add_ellipsoid_panel(car, Vector3(0, 1.11, -0.06), Vector3(cabin_width * 0.50, cabin_height, cabin_length * 0.50), Color(0.035, 0.065, 0.085), 0.58, true)
-	_add_ellipsoid_panel(car, Vector3(0, 1.11 + cabin_height * 0.72, -0.06), Vector3(cabin_width * 0.43, 0.065, cabin_length * 0.39), paint, 0.72, true)
+	# Integrated cabin shell and connected roof pillars replace the floating cap.
+	# Keep the cabin open so dashboard, seats, driver and glazing remain visible from cockpit view.
+	_add_car_panel(car, Vector3(0, 0.91, -0.06), Vector3(cabin_width * 0.94, 0.10, cabin_length * 0.92), Color(0.035, 0.045, 0.055), 0.36)
+	_add_car_panel(car, Vector3(0, 1.11 + cabin_height * 0.70, -0.06), Vector3(cabin_width * 0.88, 0.105, cabin_length * 0.78), paint, 0.72)
+	for side in [-1.0, 1.0]:
+		for z in [-cabin_length * 0.39, cabin_length * 0.39]:
+			_add_car_panel(car, Vector3(side * cabin_width * 0.46, 1.04, z - 0.06), Vector3(0.075, cabin_height * 1.25, 0.085), paint.darkened(0.12), 0.62)
+	# Cockpit detail: dashboard, seats, console and a visible steering wheel.
+	var interior_dark := Color(0.075, 0.085, 0.095)
+	_add_car_panel(car, Vector3(0, 0.91, -0.13), Vector3(cabin_width * 0.82, 0.12, cabin_length * 0.78), interior_dark, 0.22)
+	_add_car_panel(car, Vector3(0, 1.02, -cabin_length * 0.37), Vector3(cabin_width * 0.86, 0.18, 0.16), Color(0.12, 0.14, 0.16), 0.28)
+	for seat_x in [-cabin_width * 0.23, cabin_width * 0.23]:
+		_add_ellipsoid_panel(car, Vector3(seat_x, 0.98, 0.12), Vector3(0.27, 0.13, 0.34), Color(0.12, 0.075, 0.055), 0.12, true)
+		_add_car_panel(car, Vector3(seat_x, 1.18, 0.30), Vector3(0.48, 0.48, 0.15), Color(0.10, 0.065, 0.05), 0.12)
+	_add_car_panel(car, Vector3(0, 0.98, 0.05), Vector3(0.12, 0.12, 0.62), Color(0.10, 0.11, 0.12), 0.55)
+	var steering_wheel := MeshInstance3D.new()
+	var steering_mesh := TorusMesh.new()
+	steering_mesh.inner_radius = 0.16
+	steering_mesh.outer_radius = 0.205
+	steering_wheel.mesh = steering_mesh
+	steering_wheel.position = Vector3(-cabin_width * 0.25, 1.13, -cabin_length * 0.34)
+	steering_wheel.rotation_degrees.x = 68
+	var wheel_mat := StandardMaterial3D.new()
+	wheel_mat.albedo_color = Color(0.025, 0.028, 0.03)
+	wheel_mat.roughness = 0.42
+	steering_wheel.material_override = wheel_mat
+	car.add_child(steering_wheel)
+	# Driver forearms and hands sit on the wheel for the cockpit camera.
+	var skin_tone := _get_player_skin_color() if is_player else SKIN_COLORS[2]
+	for hand_side in [-1.0, 1.0]:
+		var sleeve := MeshInstance3D.new()
+		var sleeve_mesh := CapsuleMesh.new()
+		sleeve_mesh.radius = 0.075
+		sleeve_mesh.height = 0.48
+		sleeve.mesh = sleeve_mesh
+		sleeve.position = Vector3(hand_side * 0.20 - cabin_width * 0.12, 1.12, -cabin_length * 0.23)
+		sleeve.rotation_degrees.z = hand_side * 52.0
+		var sleeve_mat := StandardMaterial3D.new()
+		sleeve_mat.albedo_color = Color(0.10, 0.15, 0.20)
+		sleeve_mat.roughness = 0.86
+		sleeve.material_override = sleeve_mat
+		car.add_child(sleeve)
+		_add_ellipsoid_panel(car, Vector3(hand_side * 0.30 - cabin_width * 0.12, 1.15, -cabin_length * 0.31), Vector3(0.10, 0.075, 0.09), skin_tone, 0.0, false)
 	for side in [-1.0, 1.0]:
 		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.48, 0.64, 0.0), Vector3(0.085, 0.14, car_length * 0.34), Color(0.10, 0.12, 0.14), 0.72, true)
 		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.33, 0.77, -car_length * 0.48), Vector3(0.22, 0.09, 0.055), Color(0.84, 0.92, 1.0), 0.15, false, true)
@@ -1274,6 +1756,16 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 			rubber.roughness = 0.96
 			wheel.material_override = rubber
 			car.add_child(wheel)
+			# Sidewall lettering bands and subtle tread ribs improve close-up wheel detail.
+			var sidewall := MeshInstance3D.new()
+			var sidewall_mesh := TorusMesh.new()
+			sidewall_mesh.inner_radius = 0.335
+			sidewall_mesh.outer_radius = 0.385
+			sidewall.mesh = sidewall_mesh
+			sidewall.rotation_degrees.z = 90
+			sidewall.position = Vector3(x * 1.006, 0.42, z)
+			sidewall.material_override = rubber
+			car.add_child(sidewall)
 			var hub := MeshInstance3D.new()
 			var hub_mesh := CylinderMesh.new()
 			hub_mesh.radial_segments = 40
@@ -1289,13 +1781,27 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 			hub_mat.roughness = 0.22
 			hub.material_override = hub_mat
 			car.add_child(hub)
-			for spoke_index in range(5):
+			var center_cap := MeshInstance3D.new()
+			var cap_mesh := CylinderMesh.new()
+			cap_mesh.top_radius = 0.075
+			cap_mesh.bottom_radius = 0.075
+			cap_mesh.height = 0.325
+			center_cap.mesh = cap_mesh
+			center_cap.rotation_degrees.z = 90
+			center_cap.position = Vector3(x * 1.008, 0.42, z)
+			var cap_mat := StandardMaterial3D.new()
+			cap_mat.albedo_color = Color(0.82, 0.84, 0.86)
+			cap_mat.metallic = 0.96
+			cap_mat.roughness = 0.16
+			center_cap.material_override = cap_mat
+			car.add_child(center_cap)
+			for spoke_index in range(10):
 				var spoke := MeshInstance3D.new()
 				var spoke_mesh := BoxMesh.new()
-				spoke_mesh.size = Vector3(0.045, 0.26, 0.05)
+				spoke_mesh.size = Vector3(0.035, 0.25, 0.045)
 				spoke.mesh = spoke_mesh
 				spoke.position = Vector3(x * 1.006, 0.42, z)
-				spoke.rotation.x = TAU * float(spoke_index) / 5.0
+				spoke.rotation.x = TAU * float(spoke_index) / 10.0
 				var spoke_mat := StandardMaterial3D.new()
 				spoke_mat.albedo_color = _get_rim_color(profile_index).lightened(0.16)
 				spoke_mat.metallic = 0.96
@@ -1313,23 +1819,58 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.78, 0.02), Vector3(0.035, 0.025, 0.42), dark_trim, 0.75)
 	# Dark glass inserts, window seals and side-number plates give the shell a more finished silhouette.
 	var glass_material := StandardMaterial3D.new()
-	glass_material.albedo_color = Color(0.035, 0.085, 0.12, 0.82)
-	glass_material.metallic = 0.58
-	glass_material.roughness = 0.13
+	glass_material.albedo_color = Color(0.12, 0.22, 0.28, 0.34)
+	glass_material.metallic = 0.72
+	glass_material.roughness = 0.075
 	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# Windscreen and rear glass are seated into the roofline rather than hovering above it.
+	var windshield := MeshInstance3D.new()
+	var windshield_mesh := BoxMesh.new()
+	windshield_mesh.size = Vector3(cabin_width * 0.82, 0.025, cabin_height * 0.72)
+	windshield.mesh = windshield_mesh
+	windshield.position = Vector3(0, 1.27, -cabin_length * 0.405)
+	windshield.rotation_degrees.x = -28
+	windshield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	windshield.material_override = glass_material
+	car.add_child(windshield)
+	var rear_glass := MeshInstance3D.new()
+	var rear_glass_mesh := BoxMesh.new()
+	rear_glass_mesh.size = Vector3(cabin_width * 0.80, 0.025, cabin_height * 0.65)
+	rear_glass.mesh = rear_glass_mesh
+	rear_glass.position = Vector3(0, 1.20, cabin_length * 0.36)
+	rear_glass.rotation_degrees.x = 28
+	rear_glass.material_override = glass_material
+	car.add_child(rear_glass)
 	for side in [-1.0, 1.0]:
 		var side_window := MeshInstance3D.new()
 		var window_mesh := BoxMesh.new()
-		window_mesh.size = Vector3(0.035, cabin_height * 0.52, cabin_length * 0.64)
+		window_mesh.size = Vector3(0.018, cabin_height * 0.48, cabin_length * 0.58)
 		side_window.mesh = window_mesh
-		side_window.position = Vector3(side * (cabin_width * 0.50 + 0.012), 1.12, -0.06)
+		side_window.position = Vector3(side * (cabin_width * 0.465), 1.13, -0.06)
+		side_window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		side_window.material_override = glass_material
 		car.add_child(side_window)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.72, 0.0), Vector3(0.028, 0.028, 0.62), Color(0.76, 0.79, 0.82), 0.82)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.74, -0.02), Vector3(0.032, 0.20, 0.36), Color(0.10, 0.12, 0.14), 0.45)
+	# Grille mesh, lower air intakes, exhausts and door hardware add scale cues.
+	for grille_bar in range(7):
+		_add_car_panel(car, Vector3(-car_width * 0.19 + grille_bar * car_width * 0.063, 0.59, -car_length * 0.546), Vector3(0.025, 0.115, 0.018), Color(0.34, 0.39, 0.43), 0.88)
+	for side in [-1.0, 1.0]:
+		_add_car_panel(car, Vector3(side * car_width * 0.48, 0.58, -car_length * 0.49), Vector3(0.10, 0.075, 0.18), dark_trim, 0.62)
+		_add_car_panel(car, Vector3(side * car_width * 0.48, 0.68, car_length * 0.49), Vector3(0.10, 0.075, 0.18), dark_trim, 0.62)
+		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.88, 0.0), Vector3(0.035, 0.035, 0.12), Color(0.76, 0.79, 0.82), 0.82)
+		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.90, -0.02), Vector3(0.038, 0.12, 0.12), dark_trim, 0.45)
 	for vent in range(4):
 		_add_car_panel(car, Vector3(-0.31 + vent * 0.205, 0.93, -car_length * 0.29), Vector3(0.075, 0.02, 0.38), dark_trim, 0.62)
 	# Body kits are applied per vehicle and saved per player-owned car.
+	# Unique trim accents per body class: pickups get bed rails, sports cars get splitters.
+	if profile_index == 9:
+		_add_car_panel(car, Vector3(0, 0.92, car_length * 0.34), Vector3(car_width * 0.78, 0.06, car_length * 0.24), dark_trim, 0.58)
+		for side in [-1.0, 1.0]:
+			_add_car_panel(car, Vector3(side * car_width * 0.40, 1.08, car_length * 0.34), Vector3(0.06, 0.18, car_length * 0.28), paint.darkened(0.12), 0.42)
+	elif profile_index in [3, 4, 5, 10, 11]:
+		_add_car_panel(car, Vector3(0, 0.51, -car_length * 0.56), Vector3(car_width * 0.94, 0.10, 0.32), dark_trim, 0.82)
+		_add_car_panel(car, Vector3(0, 0.64, car_length * 0.48), Vector3(car_width * 0.72, 0.05, 0.16), dark_trim, 0.88)
 	var body_kit := _get_kit_index(profile_index)
 	if body_kit == 1:
 		_add_car_panel(car, Vector3(0, 0.43, -car_length * 0.54), Vector3(car_width * 0.92, 0.08, 0.34), Color(0.035, 0.045, 0.055), 0.86)
@@ -1345,6 +1886,27 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(0, 1.16, car_length * 0.37), Vector3(car_width * 0.62, 0.06, 0.08), dark_trim, 0.86)
 
 
+	# Optional bolt-on accessories are individually selectable and saved per car.
+	var accessory := _get_accessory_index(profile_index)
+	match accessory:
+		1:
+			for side in [-1.0, 1.0]:
+				_add_car_panel(car, Vector3(side * cabin_width * 0.39, 1.49 + cabin_height * 0.68, -0.05), Vector3(0.055, 0.055, cabin_length * 0.92), dark_trim, 0.82)
+			for z in [-cabin_length * 0.35, cabin_length * 0.35]:
+				_add_car_panel(car, Vector3(0, 1.49 + cabin_height * 0.68, z - 0.05), Vector3(cabin_width * 0.82, 0.055, 0.055), dark_trim, 0.82)
+		2:
+			_add_car_panel(car, Vector3(0, 1.18, car_length * 0.49), Vector3(car_width * 0.82, 0.10, 0.20), dark_trim, 0.88)
+			for side in [-1.0, 1.0]:
+				_add_car_panel(car, Vector3(side * car_width * 0.29, 1.02, car_length * 0.47), Vector3(0.08, 0.28, 0.08), dark_trim, 0.82)
+		3:
+			_add_car_panel(car, Vector3(0, 0.66, -car_length * 0.56), Vector3(car_width * 0.94, 0.28, 0.16), Color(0.20, 0.23, 0.25), 0.88)
+			for side in [-1.0, 1.0]:
+				_add_car_panel(car, Vector3(side * car_width * 0.40, 0.79, -car_length * 0.53), Vector3(0.10, 0.38, 0.12), Color(0.20, 0.23, 0.25), 0.88)
+		4:
+			_add_car_panel(car, Vector3(0, 0.98, -car_length * 0.26), Vector3(car_width * 0.25, 0.12, car_length * 0.18), dark_trim, 0.62)
+		5:
+			for side in [-1.0, 1.0]:
+				_add_car_panel(car, Vector3(side * car_width * 0.55, 0.48, 0.02), Vector3(0.12, 0.10, car_length * 0.48), Color(0.20, 0.23, 0.25), 0.86)
 	# Three overlapping crumple zones let the physical collision volume shorten on impact.
 	var crumple_zones: Array[CollisionShape3D] = []
 	for zone_index in range(3):
@@ -1361,18 +1923,26 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
-func _create_body_shell(width: float, length: float) -> ArrayMesh:
-	# A subdivided shell gives impact dents enough vertices to visibly deform.
+func _create_body_shell(width: float, length: float, profile_index: int = 0) -> ArrayMesh:
+	# Higher-density, profile-specific shell: hatchbacks, sedans, pickups and low sports cars no longer share one silhouette.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var longitudinal := 40
+	var longitudinal := 64
 	var perimeter := 8
 	var rings: Array[PackedVector3Array] = []
 	for slice in range(longitudinal + 1):
 		var t := float(slice) / float(longitudinal)
 		var z := lerpf(-length * 0.5, length * 0.5, t)
-		var half := width * 0.5 * (0.87 + 0.13 * sin(PI * t))
-		var top := 0.86 - absf(t - 0.5) * 0.16
+		var end_taper := 0.87 + 0.13 * sin(PI * t)
+		var half := width * 0.5 * end_taper
+		var roof_profile := 0.0
+		match profile_index:
+			0: roof_profile = -0.035 * absf(t - 0.50) * 2.0
+			1, 2, 6, 7: roof_profile = 0.025 * sin(PI * t)
+			3, 4, 5, 10, 11: roof_profile = 0.075 * sin(PI * clampf((t - 0.18) / 0.64, 0.0, 1.0))
+			8: roof_profile = -0.09
+			9: roof_profile = 0.055 if t > 0.60 else 0.0
+		var top := 0.86 - absf(t - 0.5) * 0.16 + roof_profile
 		rings.append(PackedVector3Array([
 			Vector3(-half * 0.92, 0.46, z), Vector3(half * 0.92, 0.46, z),
 			Vector3(half, 0.60, z), Vector3(half * 0.96, 0.77, z),
@@ -1457,7 +2027,9 @@ func _drive_player(delta: float) -> void:
 	var speed_factor := clampf(absf(speed) / 7.0, 0.20, 1.0)
 	var travel_direction := -1.0 if speed < -0.2 else 1.0
 	var handling := float(player.get_meta("handling", STEER_RATE))
-	var desired_yaw_rate := -steer * travel_direction * handling * speed_factor
+	var high_speed_steer_limit := lerpf(1.0, 0.42, clampf(absf(speed) / maxf(1.0, float(player.get_meta("top_speed", MAX_SPEED))), 0.0, 1.0))
+	var desired_yaw_rate := -steer * travel_direction * handling * speed_factor * high_speed_steer_limit
+	_apply_tire_physics(player, delta)
 	player.angular_velocity.y = move_toward(player.angular_velocity.y, desired_yaw_rate, STEER_ACCEL * delta)
 	var max_speed := float(player.get_meta("top_speed", MAX_SPEED))
 	if speed > max_speed:
@@ -1497,7 +2069,18 @@ func _drive_ai(car: RigidBody3D, delta: float) -> void:
 	desired.y = 0.0
 	if desired.length() < 0.1:
 		return
-	var avoidance := _ai_raycast_avoidance(car)
+	var avoidance := Vector3.ZERO
+	if OS.has_feature("mobile"):
+		var refresh_in := float(car.get_meta("avoidance_refresh", 0.0)) - delta
+		if refresh_in <= 0.0:
+			avoidance = _ai_raycast_avoidance(car)
+			car.set_meta("avoidance_cache", avoidance)
+			car.set_meta("avoidance_refresh", 0.12)
+		else:
+			avoidance = car.get_meta("avoidance_cache", Vector3.ZERO)
+			car.set_meta("avoidance_refresh", refresh_in)
+	else:
+		avoidance = _ai_raycast_avoidance(car)
 	if current_mode == "DERBY":
 		if car.global_position.distance_to(player.global_position) < 18.0:
 			desired = player.global_position + player.linear_velocity * 0.5 - car.global_position
@@ -1532,12 +2115,39 @@ func _drive_ai(car: RigidBody3D, delta: float) -> void:
 		car.set_meta("stuck_time", 0.0)
 		car.angular_velocity.y += -signf(angle) * 0.85
 	car.apply_central_force(-car.global_transform.basis.z * car.mass * float(car.get_meta("acceleration", 22.0)) * 0.9 * throttle)
+	_apply_tire_physics(car, delta)
 	if speed > top_speed:
 		car.linear_velocity = car.linear_velocity.normalized() * top_speed
 	if car.global_position.y < -8:
 		car.global_position = Vector3(randf_range(-18, 18), 2, randf_range(-18, 18))
 		car.linear_velocity = Vector3.ZERO
 		car.angular_velocity = Vector3.ZERO
+
+func _apply_tire_physics(car: RigidBody3D, delta: float) -> void:
+	# Four-wheel grip approximation: lateral tire force resists sliding while
+	# aerodynamic drag and downforce scale naturally with road speed.
+	if not is_instance_valid(car) or car.get_meta("wrecked", false):
+		return
+	var velocity := car.linear_velocity
+	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := flat_velocity.length()
+	if speed < 0.05:
+		return
+	var right := car.global_transform.basis.x.normalized()
+	var lateral_speed := flat_velocity.dot(right)
+	var grip_multiplier := 1.18
+	if current_mode == "DERBY":
+		grip_multiplier = 0.92
+	elif current_mode == "RACE":
+		grip_multiplier = 1.24
+	var max_lateral_force := car.mass * 9.81 * grip_multiplier
+	var requested_lateral_force := absf(lateral_speed) * car.mass * 4.2
+	var lateral_force := minf(requested_lateral_force, max_lateral_force)
+	car.apply_central_force(-right * signf(lateral_speed) * lateral_force)
+	var aerodynamic_drag := flat_velocity * speed * 0.42
+	car.apply_central_force(-aerodynamic_drag)
+	var downforce := minf(speed * speed * 0.55, 8000.0)
+	car.apply_central_force(Vector3.DOWN * downforce)
 
 func _ai_raycast_avoidance(car: RigidBody3D) -> Vector3:
 	var result := Vector3.ZERO
@@ -1576,16 +2186,127 @@ func _build_camera() -> void:
 	camera_rig = Node3D.new()
 	add_child(camera_rig)
 	var camera := Camera3D.new()
-	camera.position = Vector3(0, 7, 12)
-	camera.rotation_degrees = Vector3(-18, 0, 0)
+	camera.position = Vector3(0, 4.2, 8.5)
+	camera.rotation_degrees = Vector3(-13, 0, 0)
 	camera.current = true
 	camera.fov = 72
+	chase_camera = camera
 	camera_rig.add_child(camera)
+	interior_camera = Camera3D.new()
+	interior_camera.position = Vector3(-0.25, 1.48, -0.35)
+	interior_camera.rotation_degrees = Vector3(-2, 0, 0)
+	interior_camera.fov = 82
+	interior_camera.current = false
+	player.add_child(interior_camera)
 
 func _update_camera(delta: float) -> void:
-	var desired := player.global_position + Vector3(0, 7, 11)
-	camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-4.0 * delta))
-	camera_rig.look_at(player.global_position + Vector3(0, 0.8, 0), Vector3.UP)
+	if walking_mode and is_instance_valid(walker):
+		var walk_forward := -camera_rig.global_transform.basis.z
+		walk_forward.y = 0.0
+		walk_forward = walk_forward.normalized()
+		var target_camera := walker.global_position - walk_forward * 4.8 + Vector3(0, 2.5, 0)
+		camera_rig.global_position = camera_rig.global_position.lerp(target_camera, 1.0 - exp(-5.0 * delta))
+		camera_rig.look_at(walker.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+		return
+	var velocity := Vector3(player.linear_velocity.x, 0.0, player.linear_velocity.z)
+	var speed := velocity.length()
+	var forward := -player.global_transform.basis.z
+	var reversing := player.linear_velocity.dot(forward) < -1.2
+	if interior_view:
+		if is_instance_valid(interior_camera):
+			interior_camera.current = true
+			interior_camera.rotation = Vector3(interior_look_pitch, interior_look_yaw, 0.0)
+		return
+	if is_instance_valid(chase_camera):
+		chase_camera.current = true
+	var follow_direction := -forward if reversing else forward
+	var distance := 8.5 + clampf(speed * 0.045, 0.0, 3.0)
+	var desired := player.global_position - follow_direction * distance + Vector3(0, 4.2 + clampf(speed * 0.012, 0.0, 0.8), 0)
+	camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-4.8 * delta))
+	camera_rig.look_at(player.global_position + Vector3(0, 0.95, 0) + follow_direction * 2.0, Vector3.UP)
+	if is_instance_valid(chase_camera):
+		chase_camera.fov = lerpf(chase_camera.fov, 70.0 + clampf(speed * 0.24, 0.0, 8.0), 1.0 - exp(-2.8 * delta))
+		var target_roll := clampf(-player.angular_velocity.y * 0.025, -0.08, 0.08)
+		chase_camera.rotation.z = lerpf(chase_camera.rotation.z, target_roll, 1.0 - exp(-4.0 * delta))
+
+
+func _toggle_walking_mode() -> void:
+	if not is_instance_valid(player):
+		return
+	walking_mode = not walking_mode
+	interior_view = false
+	if walking_mode:
+		walker = CharacterBody3D.new()
+		walker.name = "PlayerOnFoot"
+		walker.position = player.global_position + player.global_transform.basis.x * 2.2 + Vector3(0, 0.1, 0)
+		var capsule := CapsuleMesh.new()
+		capsule.radius = 0.34
+		capsule.height = 1.72
+		var body := MeshInstance3D.new()
+		body.mesh = capsule
+		var person_mat := StandardMaterial3D.new()
+		person_mat.albedo_color = Color(0.16, 0.22, 0.28)
+		person_mat.roughness = 0.88
+		body.material_override = person_mat
+		body.position.y = 0.86
+		walker.add_child(body)
+		var collider := CollisionShape3D.new()
+		var shape := CapsuleShape3D.new()
+		shape.radius = 0.34
+		shape.height = 1.72
+		collider.shape = shape
+		collider.position.y = 0.86
+		walker.add_child(collider)
+		add_child(walker)
+		player.freeze = true
+		player.linear_velocity = Vector3.ZERO
+		player.angular_velocity = Vector3.ZERO
+		if is_instance_valid(interior_camera): interior_camera.current = false
+		if is_instance_valid(chase_camera): chase_camera.current = true
+		if game_ui_layer:
+			for child in game_ui_layer.get_children():
+				if child is Button and child.text == "LEAVE CAR": child.text = "ENTER CAR"
+	else:
+		if is_instance_valid(walker): walker.queue_free()
+		walker = null
+		player.freeze = false
+		if game_ui_layer:
+			for child in game_ui_layer.get_children():
+				if child is Button and child.text == "ENTER CAR": child.text = "LEAVE CAR"
+	walk_axis = Vector2.ZERO
+	touch_points.clear()
+	_log_diagnostic("On foot: %s" % str(walking_mode))
+
+func _update_walker(delta: float) -> void:
+	if not is_instance_valid(walker): return
+	var axis := walk_axis
+	axis.y += float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
+	axis.y -= float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
+	axis.x += float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
+	axis.x -= float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
+	axis = axis.limit_length(1.0)
+	var view_forward := -camera_rig.global_transform.basis.z if is_instance_valid(camera_rig) else Vector3.FORWARD
+	view_forward.y = 0.0
+	view_forward = view_forward.normalized()
+	var view_right := view_forward.cross(Vector3.UP).normalized()
+	var direction := (view_right * axis.x + view_forward * -axis.y).normalized()
+	walker.velocity.x = direction.x * 4.2
+	walker.velocity.z = direction.z * 4.2
+	if not walker.is_on_floor(): walker.velocity.y -= 18.0 * delta
+	else: walker.velocity.y = -0.2
+	walker.move_and_slide()
+
+func _toggle_camera_view() -> void:
+	if walking_mode: return
+	if not interior_view:
+		interior_look_yaw = 0.0
+		interior_look_pitch = -0.035
+	interior_view = not interior_view
+	if is_instance_valid(interior_camera):
+		interior_camera.current = interior_view
+	if is_instance_valid(chase_camera):
+		chase_camera.current = not interior_view
+	_log_diagnostic("Camera: view=%s" % ("INTERIOR" if interior_view else "CHASE"))
 
 func _count_live_opponents() -> int:
 	var active := 0
@@ -1648,6 +2369,18 @@ func _build_ui() -> void:
 	_add_touch_hint(layer, "▶", Vector2(165, 565), Vector2(125, 110))
 	_add_pedal(layer, "REVERSE", "▼", Vector2(880, 555), Vector2(150, 135))
 	_add_pedal(layer, "ACCELERATE", "▲", Vector2(1055, 535), Vector2(170, 155))
+	var view_button := Button.new()
+	view_button.text = "INTERIOR / EXTERIOR"
+	view_button.position = Vector2(835, 20)
+	view_button.size = Vector2(205, 48)
+	view_button.pressed.connect(_toggle_camera_view)
+	layer.add_child(view_button)
+	var walk_button := Button.new()
+	walk_button.text = "LEAVE CAR"
+	walk_button.position = Vector2(835, 76)
+	walk_button.size = Vector2(205, 48)
+	walk_button.pressed.connect(_toggle_walking_mode)
+	layer.add_child(walk_button)
 	var exit_button := Button.new()
 	exit_button.text = "EXIT TO MENU"
 	exit_button.position = Vector2(1050, 20)
@@ -1789,6 +2522,7 @@ func _update_race_progress() -> void:
 				_show_game_result("YOU LOST!" if ai_won else "YOU WIN!", "The race is over. Return to the title screen or race again.")
 
 func _show_game_result(result_title: String, message: String) -> void:
+	_log_diagnostic("Game result: %s | mode=%s | elapsed=%.2f | hits=%d" % [result_title, current_mode, elapsed, hits])
 	if game_result_shown:
 		return
 	game_result_shown = true
