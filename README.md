@@ -10,6 +10,17 @@ A mobile-first 3D demolition derby prototype built in Godot 4.3. The project is 
 - Follow camera and mobile HUD
 - Android APK build workflow through GitHub Actions
 
+## Placeholder vehicle models
+
+Vehicle models currently use procedural Godot meshes so development can continue without Blender:
+- Chunky, low-poly cartoon-style body shell with separate bonnet, cabin, and rear deck pieces
+- Blue-tinted transparent window panes
+- Simple cabin interior with seats, dashboard, animated steering wheel, and three pedals
+- Four separate wheel assemblies; front wheels steer and all wheels spin based on vehicle speed
+- Switchable player headlights using the in-game LIGHTS button or the L key
+
+These are temporary procedural models intended to be replaced or refined when custom Blender assets are available.
+
 ## Developer lab
 
 The main menu includes a persistent **Developer Mode** switch. When enabled, it opens a Developer Lab with:
