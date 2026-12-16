@@ -325,6 +325,7 @@ func _build_intro() -> void:
 	ok.add_theme_font_size_override("font_size", 23)
 	ok.pressed.connect(_show_main_menu)
 	center.add_child(ok)
+	_apply_ui_theme(root)
 
 func _show_main_menu() -> void:
 	var fade := ColorRect.new()
@@ -619,6 +620,7 @@ func _build_developer_lab() -> void:
 	footer.add_theme_font_size_override("font_size", 14)
 	footer.add_theme_color_override("font_color", Color(0.48, 0.55, 0.63))
 	panel.add_child(footer)
+	_apply_ui_theme(root)
 
 func _add_developer_toggle(parent: Control, caption: String, setting_key: String, at: Vector2) -> void:
 	var toggle := CheckButton.new()
@@ -1131,6 +1133,7 @@ func _build_garage() -> void:
 	action.size = Vector2(757, 42)
 	action.add_theme_font_size_override("font_size", 19)
 	panel.add_child(action)
+	_apply_ui_theme(root)
 
 func _select_garage_car(index: int) -> void:
 	garage_car_index = clampi(index, 0, CAR_CATALOG.size() - 1)
@@ -2742,6 +2745,7 @@ func _show_game_result(result_title: String, message: String) -> void:
 	retry.pressed.connect(_restart_current_mode)
 	panel.add_child(retry)
 	menu_button.grab_focus.call_deferred()
+	_apply_ui_theme(overlay)
 
 func _restart_current_mode() -> void:
 	var mode := current_mode
