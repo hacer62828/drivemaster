@@ -1979,7 +1979,12 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	# Cartoon-like low-poly body: flat bonnet, raised block cabin and square rear deck.
 	_add_car_panel(car, Vector3(0, 0.76, -car_length * 0.29), Vector3(car_width * 0.94, 0.30, car_length * 0.39), paint, 0.48)
 	_add_car_panel(car, Vector3(0, 0.75, car_length * 0.32), Vector3(car_width * 0.92, 0.28, car_length * 0.30), paint, 0.48)
-	_add_car_panel(car, Vector3(0, 1.12, -0.06), Vector3(cabin_width, cabin_height * 1.75, cabin_length), paint.darkened(0.08), 0.35)
+	# Open cabin frame: transparent panes stay visible instead of being hidden by a solid cabin block.
+	for side in [-1.0, 1.0]:
+		_add_car_panel(car, Vector3(side * cabin_width * 0.49, 1.14, -cabin_length * 0.45), Vector3(0.12, cabin_height * 1.78, 0.13), paint.darkened(0.08), 0.35)
+		_add_car_panel(car, Vector3(side * cabin_width * 0.49, 1.14, cabin_length * 0.45), Vector3(0.12, cabin_height * 1.78, 0.13), paint.darkened(0.08), 0.35)
+		_add_car_panel(car, Vector3(side * cabin_width * 0.49, 1.12, 0.0), Vector3(0.11, cabin_height * 1.68, 0.11), paint.darkened(0.08), 0.35)
+		_add_car_panel(car, Vector3(side * cabin_width * 0.50, 0.79, -0.06), Vector3(0.12, 0.26, cabin_length * 0.88), paint.darkened(0.10), 0.35)
 	_add_car_panel(car, Vector3(0, 1.11 + cabin_height * 0.88, -0.06), Vector3(cabin_width * 0.91, 0.075, cabin_length * 0.91), paint.lightened(0.08), 0.42)
 	for side in [-1.0, 1.0]:
 		_add_car_panel(car, Vector3(side * car_width * 0.48, 0.64, 0.0), Vector3(0.10, 0.18, car_length * 0.34), Color(0.10, 0.12, 0.14), 0.72)
