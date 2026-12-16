@@ -34,6 +34,7 @@ var elapsed := 0.0
 var hud: Label
 var speed_label: Label
 var health_label: Label
+var headlight_button: Button
 var count_label: Label
 var camera_rig: Node3D
 var screen_layer: CanvasLayer
@@ -62,6 +63,7 @@ var derby_total_opponents := 0
 var reward_paid_this_event := false
 var _dynamic_lights: Array[OmniLight3D] = []
 var _mobile_light_update_timer := 0.0
+var headlights_enabled := false
 var developer_mode_enabled := false
 var developer_lab_root: Control
 var vr_preview_root: Control
@@ -111,6 +113,8 @@ func _process(delta: float) -> void:
 		if vr_preview_stats_timer <= 0.0:
 			vr_preview_stats_timer = 0.35
 			vr_preview_stats_label.text = "LOCAL PREVIEW  ·  %d FPS" % Engine.get_frames_per_second()
+	if game_started:
+		_animate_car_visuals(delta)
 	if OS.has_feature("mobile") and game_started and is_instance_valid(player):
 		_mobile_light_update_timer -= delta
 		if _mobile_light_update_timer <= 0.0:
@@ -142,6 +146,8 @@ func _update_nearby_lights() -> void:
 				lamp.visible = true
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and game_started:
+		_toggle_player_headlights()
 	if vr_preview_active:
 		if event is InputEventScreenDrag and bool(vr_preview_settings.get("head_look", true)):
 			vr_preview_yaw = clampf(vr_preview_yaw - event.relative.x * 0.12, -65.0, 65.0)
@@ -1767,60 +1773,117 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.set_meta("smoke_created", false)
 	car.set_meta("fire_created", false)
 
-	# Smooth hood, rear deck and rounded cabin give each tier a different silhouette.
-	_add_ellipsoid_panel(car, Vector3(0, 0.80, -car_length * 0.29), Vector3(car_width * 0.47, 0.17, car_length * 0.25), paint, 0.65, true)
-	_add_ellipsoid_panel(car, Vector3(0, 0.78, car_length * 0.31), Vector3(car_width * 0.46, 0.15, car_length * 0.21), paint, 0.65, true)
-	_add_ellipsoid_panel(car, Vector3(0, 1.11, -0.06), Vector3(cabin_width * 0.50, cabin_height, cabin_length * 0.50), Color(0.035, 0.065, 0.085), 0.58, true)
-	_add_ellipsoid_panel(car, Vector3(0, 1.11 + cabin_height * 0.72, -0.06), Vector3(cabin_width * 0.43, 0.065, cabin_length * 0.39), paint, 0.72, true)
+	# Cartoon-like low-poly body: flat bonnet, raised block cabin and square rear deck.
+	_add_car_panel(car, Vector3(0, 0.76, -car_length * 0.29), Vector3(car_width * 0.94, 0.30, car_length * 0.39), paint, 0.48)
+	_add_car_panel(car, Vector3(0, 0.75, car_length * 0.32), Vector3(car_width * 0.92, 0.28, car_length * 0.30), paint, 0.48)
+	_add_car_panel(car, Vector3(0, 1.12, -0.06), Vector3(cabin_width, cabin_height * 1.75, cabin_length), paint.darkened(0.08), 0.35)
+	_add_car_panel(car, Vector3(0, 1.11 + cabin_height * 0.88, -0.06), Vector3(cabin_width * 0.91, 0.075, cabin_length * 0.91), paint.lightened(0.08), 0.42)
 	for side in [-1.0, 1.0]:
-		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.48, 0.64, 0.0), Vector3(0.085, 0.14, car_length * 0.34), Color(0.10, 0.12, 0.14), 0.72, true)
-		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.33, 0.77, -car_length * 0.48), Vector3(0.22, 0.09, 0.055), Color(0.84, 0.92, 1.0), 0.15, false, true)
-		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.33, 0.77, car_length * 0.48), Vector3(0.22, 0.085, 0.055), Color(0.90, 0.035, 0.018), 0.15, false, true)
+		_add_car_panel(car, Vector3(side * car_width * 0.48, 0.64, 0.0), Vector3(0.10, 0.18, car_length * 0.34), Color(0.10, 0.12, 0.14), 0.72)
+		_add_car_panel(car, Vector3(side * car_width * 0.33, 0.77, -car_length * 0.48), Vector3(0.25, 0.12, 0.07), Color(0.88, 0.94, 1.0), 0.10, true)
+		_add_car_panel(car, Vector3(side * car_width * 0.33, 0.77, car_length * 0.48), Vector3(0.25, 0.11, 0.07), Color(0.90, 0.035, 0.018), 0.10, true)
 
+	# Four separate wheel assemblies allow visible steering and rotation.
+	var wheel_pivots: Array[Node3D] = []
+	var wheel_spinners: Array[Node3D] = []
 	for x in [-car_width * 0.51, car_width * 0.51]:
 		for z in [-car_length * 0.32, car_length * 0.32]:
-			var wheel := MeshInstance3D.new()
-			var tire := CylinderMesh.new()
-			tire.radial_segments = 40
-			tire.top_radius = 0.39
-			tire.bottom_radius = 0.39
-			tire.height = 0.30
-			wheel.mesh = tire
-			wheel.rotation_degrees.z = 90
-			wheel.position = Vector3(x, 0.42, z)
+			var wheel_pivot := Node3D.new()
+			wheel_pivot.position = Vector3(x, 0.42, z)
+			car.add_child(wheel_pivot)
+			var spinner := Node3D.new()
+			wheel_pivot.add_child(spinner)
+			var tire := MeshInstance3D.new()
+			var tire_mesh := CylinderMesh.new()
+			tire_mesh.radial_segments = 20
+			tire_mesh.top_radius = 0.39
+			tire_mesh.bottom_radius = 0.39
+			tire_mesh.height = 0.30
+			tire.mesh = tire_mesh
+			tire.rotation_degrees.z = 90
 			var rubber := StandardMaterial3D.new()
 			rubber.albedo_color = Color(0.025, 0.027, 0.03)
 			rubber.roughness = 0.96
-			wheel.material_override = rubber
-			car.add_child(wheel)
+			tire.material_override = rubber
+			spinner.add_child(tire)
 			var hub := MeshInstance3D.new()
 			var hub_mesh := CylinderMesh.new()
-			hub_mesh.radial_segments = 40
+			hub_mesh.radial_segments = 16
 			hub_mesh.top_radius = 0.19
 			hub_mesh.bottom_radius = 0.19
 			hub_mesh.height = 0.31
 			hub.mesh = hub_mesh
 			hub.rotation_degrees.z = 90
-			hub.position = Vector3(x, 0.42, z)
 			var hub_mat := StandardMaterial3D.new()
 			hub_mat.albedo_color = _get_rim_color(profile_index)
-			hub_mat.metallic = 0.94
-			hub_mat.roughness = 0.22
+			hub_mat.metallic = 0.82
+			hub_mat.roughness = 0.25
 			hub.material_override = hub_mat
-			car.add_child(hub)
+			spinner.add_child(hub)
 			for spoke_index in range(5):
 				var spoke := MeshInstance3D.new()
 				var spoke_mesh := BoxMesh.new()
 				spoke_mesh.size = Vector3(0.045, 0.26, 0.05)
 				spoke.mesh = spoke_mesh
-				spoke.position = Vector3(x * 1.006, 0.42, z)
+				spoke.position = Vector3(0, 0, 0)
 				spoke.rotation.x = TAU * float(spoke_index) / 5.0
-				var spoke_mat := StandardMaterial3D.new()
-				spoke_mat.albedo_color = _get_rim_color(profile_index).lightened(0.16)
-				spoke_mat.metallic = 0.96
-				spoke_mat.roughness = 0.18
-				spoke.material_override = spoke_mat
-				car.add_child(spoke)
+				spoke.material_override = hub_mat
+				spinner.add_child(spoke)
+			wheel_pivots.append(wheel_pivot)
+			wheel_spinners.append(spinner)
+	car.set_meta("wheel_pivots", wheel_pivots)
+	car.set_meta("wheel_spinners", wheel_spinners)
+	car.set_meta("wheel_spin", 0.0)
+
+	# Simple cabin interior: dashboard, seats, steering wheel and three pedals.
+	var interior_dark := Color(0.035, 0.043, 0.052)
+	_add_car_panel(car, Vector3(0, 0.91, -0.47), Vector3(cabin_width * 0.94, 0.16, 0.30), interior_dark, 0.18)
+	for seat_x in [-cabin_width * 0.27, cabin_width * 0.27]:
+		_add_car_panel(car, Vector3(seat_x, 0.91, 0.22), Vector3(0.42, 0.68, 0.42), Color(0.07, 0.08, 0.09), 0.12)
+		_add_car_panel(car, Vector3(seat_x, 1.20, 0.38), Vector3(0.42, 0.42, 0.16), Color(0.08, 0.09, 0.10), 0.12)
+	var steering_wheel_visual := MeshInstance3D.new()
+	var steering_ring := TorusMesh.new()
+	steering_ring.inner_radius = 0.16
+	steering_ring.outer_radius = 0.205
+	steering_wheel_visual.mesh = steering_ring
+	steering_wheel_visual.position = Vector3(-0.31, 1.12, -0.13)
+	steering_wheel_visual.material_override = _make_simple_material(Color(0.018, 0.022, 0.027), 0.28)
+	car.add_child(steering_wheel_visual)
+	car.set_meta("steering_wheel_visual", steering_wheel_visual)
+	var steering_column := MeshInstance3D.new()
+	var column_mesh := BoxMesh.new()
+	column_mesh.size = Vector3(0.09, 0.10, 0.36)
+	steering_column.mesh = column_mesh
+	steering_column.position = Vector3(-0.31, 0.99, -0.02)
+	steering_column.material_override = steering_wheel_visual.material_override
+	car.add_child(steering_column)
+	var pedal_visuals: Array[Node3D] = []
+	for pedal_index in range(3):
+		var pedal := MeshInstance3D.new()
+		var pedal_mesh := BoxMesh.new()
+		pedal_mesh.size = Vector3(0.13, 0.055, 0.19)
+		pedal.mesh = pedal_mesh
+		pedal.position = Vector3(-0.22 + pedal_index * 0.22, 0.59, 0.47)
+		pedal.rotation.x = -0.22
+		pedal.material_override = _make_simple_material(Color(0.30, 0.33, 0.36), 0.72)
+		car.add_child(pedal)
+		pedal_visuals.append(pedal)
+	car.set_meta("pedal_visuals", pedal_visuals)
+
+	# Headlamp housings and real spotlights; only the player's lights are switchable.
+	var headlight_nodes: Array[SpotLight3D] = []
+	for side in [-1.0, 1.0]:
+		var lamp := SpotLight3D.new()
+		lamp.position = Vector3(side * car_width * 0.33, 0.80, -car_length * 0.525)
+		lamp.rotation_degrees = Vector3(0, 0, 0)
+		lamp.light_color = Color(0.82, 0.91, 1.0)
+		lamp.light_energy = 2.2
+		lamp.spot_range = 28.0
+		lamp.spot_angle = 34.0
+		lamp.visible = is_player and headlights_enabled
+		car.add_child(lamp)
+		headlight_nodes.append(lamp)
+	car.set_meta("headlight_nodes", headlight_nodes)
 	# Grille, intake, mirrors, door seams and aerodynamic trim.
 	var dark_trim := Color(0.025, 0.032, 0.04)
 	_add_car_panel(car, Vector3(0, 0.59, -car_length * 0.525), Vector3(car_width * 0.48, 0.19, 0.07), dark_trim, 0.45)
@@ -1830,22 +1893,36 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(side * car_width * 0.52, 1.02, -0.30), Vector3(0.20, 0.10, 0.16), paint, 0.65)
 		_add_car_panel(car, Vector3(side * car_width * 0.53, 0.96, -0.30), Vector3(0.11, 0.08, 0.10), dark_trim, 0.82)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.78, 0.02), Vector3(0.035, 0.025, 0.42), dark_trim, 0.75)
-	# Dark glass inserts, window seals and side-number plates give the shell a more finished silhouette.
+	# Transparent blue-tinted windows, kept as separate simple panes.
 	var glass_material := StandardMaterial3D.new()
-	glass_material.albedo_color = Color(0.035, 0.085, 0.12, 0.82)
-	glass_material.metallic = 0.58
-	glass_material.roughness = 0.13
+	glass_material.albedo_color = Color(0.12, 0.27, 0.34, 0.42)
+	glass_material.metallic = 0.12
+	glass_material.roughness = 0.12
 	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var windshield := MeshInstance3D.new()
+	var windshield_mesh := BoxMesh.new()
+	windshield_mesh.size = Vector3(cabin_width * 0.78, cabin_height * 1.05, 0.035)
+	windshield.mesh = windshield_mesh
+	windshield.position = Vector3(0, 1.17, -cabin_length * 0.49)
+	windshield.material_override = glass_material
+	car.add_child(windshield)
+	var rear_glass := MeshInstance3D.new()
+	var rear_mesh := BoxMesh.new()
+	rear_mesh.size = Vector3(cabin_width * 0.76, cabin_height * 0.92, 0.035)
+	rear_glass.mesh = rear_mesh
+	rear_glass.position = Vector3(0, 1.17, cabin_length * 0.48)
+	rear_glass.material_override = glass_material
+	car.add_child(rear_glass)
 	for side in [-1.0, 1.0]:
 		var side_window := MeshInstance3D.new()
 		var window_mesh := BoxMesh.new()
-		window_mesh.size = Vector3(0.035, cabin_height * 0.52, cabin_length * 0.64)
+		window_mesh.size = Vector3(0.035, cabin_height * 0.95, cabin_length * 0.64)
 		side_window.mesh = window_mesh
 		side_window.position = Vector3(side * (cabin_width * 0.50 + 0.012), 1.12, -0.06)
 		side_window.material_override = glass_material
 		car.add_child(side_window)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.72, 0.0), Vector3(0.028, 0.028, 0.62), Color(0.76, 0.79, 0.82), 0.82)
-		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.74, -0.02), Vector3(0.032, 0.20, 0.36), Color(0.10, 0.12, 0.14), 0.45)
+		_add_car_panel(car, Vector3(side * car_width * 0.53, 0.96, -0.30), Vector3(0.20, 0.12, 0.18), paint, 0.55)
 	for vent in range(4):
 		_add_car_panel(car, Vector3(-0.31 + vent * 0.205, 0.93, -car_length * 0.29), Vector3(0.075, 0.02, 0.38), dark_trim, 0.62)
 	# Body kits are applied per vehicle and saved per player-owned car.
@@ -1881,22 +1958,22 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	return car
 
 func _create_body_shell(width: float, length: float) -> ArrayMesh:
-	# A subdivided shell gives impact dents enough vertices to visibly deform.
+	# Chunky cartoon body with a few broad flat sections; extra lengthwise rings
+	# remain so the existing collision-damage system can still deform the shell.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var longitudinal := 40
+	var longitudinal := 8
 	var perimeter := 8
 	var rings: Array[PackedVector3Array] = []
 	for slice in range(longitudinal + 1):
 		var t := float(slice) / float(longitudinal)
 		var z := lerpf(-length * 0.5, length * 0.5, t)
-		var half := width * 0.5 * (0.87 + 0.13 * sin(PI * t))
-		var top := 0.86 - absf(t - 0.5) * 0.16
+		var half := width * 0.5 * (0.94 + 0.06 * sin(PI * t))
 		rings.append(PackedVector3Array([
-			Vector3(-half * 0.92, 0.46, z), Vector3(half * 0.92, 0.46, z),
-			Vector3(half, 0.60, z), Vector3(half * 0.96, 0.77, z),
-			Vector3(half * 0.76, top, z), Vector3(-half * 0.76, top, z),
-			Vector3(-half * 0.96, 0.77, z), Vector3(-half, 0.60, z)
+			Vector3(-half * 0.88, 0.43, z), Vector3(half * 0.88, 0.43, z),
+			Vector3(half, 0.55, z), Vector3(half, 0.77, z),
+			Vector3(half * 0.88, 0.86, z), Vector3(-half * 0.88, 0.86, z),
+			Vector3(-half, 0.77, z), Vector3(-half, 0.55, z)
 		]))
 	for slice in range(longitudinal):
 		for edge in range(perimeter):
@@ -1933,6 +2010,61 @@ func _add_ellipsoid_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, co
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	part.set_meta("deformable", deformable)
 	car.add_child(part)
+
+func _toggle_player_headlights() -> void:
+	if not is_instance_valid(player):
+		return
+	headlights_enabled = not headlights_enabled
+	var lamps: Variant = player.get_meta("headlight_nodes", [])
+	if lamps is Array:
+		for lamp in lamps:
+			if is_instance_valid(lamp):
+				lamp.visible = headlights_enabled
+	if is_instance_valid(headlight_button):
+		headlight_button.text = "LIGHTS  ·  ON" if headlights_enabled else "LIGHTS  ·  OFF"
+
+func _animate_car_visuals(delta: float) -> void:
+	var cars: Array[RigidBody3D] = []
+	if is_instance_valid(player):
+		cars.append(player)
+	for rival in opponents:
+		if is_instance_valid(rival):
+			cars.append(rival)
+	for car in cars:
+		var forward := -car.global_transform.basis.z
+		var speed := car.linear_velocity.dot(forward)
+		var spin := float(car.get_meta("wheel_spin", 0.0)) + speed / 0.39 * delta
+		car.set_meta("wheel_spin", spin)
+		var wheel_pivots: Variant = car.get_meta("wheel_pivots", [])
+		var wheel_spinners: Variant = car.get_meta("wheel_spinners", [])
+		var steer_amount := 0.0
+		if car == player:
+			steer_amount = steer_axis
+			if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+				steer_amount -= 1.0
+			if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+				steer_amount += 1.0
+		else:
+			steer_amount = clampf(-car.angular_velocity.y * 0.18, -0.42, 0.42)
+		steer_amount = clampf(steer_amount, -1.0, 1.0)
+		for wheel_index in range(mini(wheel_pivots.size(), wheel_spinners.size())):
+			var pivot := wheel_pivots[wheel_index] as Node3D
+			var spinner := wheel_spinners[wheel_index] as Node3D
+			if is_instance_valid(pivot) and is_instance_valid(spinner):
+				pivot.rotation.y = steer_amount * 0.34 if wheel_index < 2 else 0.0
+				spinner.rotation.x = spin
+		var steering_visual := car.get_meta("steering_wheel_visual") as Node3D
+		if is_instance_valid(steering_visual):
+			steering_visual.rotation.z = -steer_amount * 0.58
+		var pedals: Variant = car.get_meta("pedal_visuals", [])
+		if pedals is Array and pedals.size() == 3:
+			var throttle_active := touch_accel or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
+			var brake_active := touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
+			for pedal_index in range(3):
+				var pedal := pedals[pedal_index] as Node3D
+				if is_instance_valid(pedal):
+					var pressed := throttle_active if pedal_index == 2 else (brake_active if pedal_index == 0 else false)
+					pedal.rotation.x = move_toward(pedal.rotation.x, -0.48 if pressed else -0.22, delta * 4.0)
 
 func _build_player() -> void:
 	var profile: Dictionary = CAR_CATALOG[selected_car_index]
@@ -2167,6 +2299,12 @@ func _build_ui() -> void:
 	_add_touch_hint(layer, "▶", Vector2(165, 565), Vector2(125, 110))
 	_add_pedal(layer, "REVERSE", "▼", Vector2(880, 555), Vector2(150, 135))
 	_add_pedal(layer, "ACCELERATE", "▲", Vector2(1055, 535), Vector2(170, 155))
+	headlight_button = Button.new()
+	headlight_button.text = "LIGHTS  ·  ON" if headlights_enabled else "LIGHTS  ·  OFF"
+	headlight_button.position = Vector2(325, 22)
+	headlight_button.size = Vector2(150, 44)
+	headlight_button.pressed.connect(_toggle_player_headlights)
+	layer.add_child(headlight_button)
 	var exit_button := Button.new()
 	exit_button.text = "EXIT TO MENU"
 	exit_button.position = Vector2(1050, 20)
@@ -2233,6 +2371,13 @@ func _update_hud() -> void:
 		count_label.text = "ELIMINATED   %d / %d" % [derby_total_opponents - _count_live_opponents(), derby_total_opponents]
 		_update_opponent_counter()
 	hud.text = current_mode
+
+func _make_simple_material(color: Color, metallic: float = 0.0) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = metallic
+	material.roughness = 0.48
+	return material
 
 func _add_car_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, color: Color, metallic: float, emissive: bool = false) -> void:
 	var part := MeshInstance3D.new()
