@@ -17,9 +17,16 @@ Vehicle models currently use procedural Godot meshes so development can continue
 - Blue-tinted transparent window panes
 - Simple cabin interior with seats, dashboard, animated steering wheel, and three pedals
 - Four separate wheel assemblies; front wheels steer and all wheels spin based on vehicle speed
-- Switchable player headlights using the in-game LIGHTS button or the L key
+- Switchable high-intensity player headlights using the in-game LIGHTS button or the L key
+- Toggleable chase and cockpit camera views
+- Synthesized engine loops that rise in pitch with speed, crash effects, and an original looping piano soundtrack
+- Updated dark graphite and green-accent interface theme
 
 These are temporary procedural models intended to be replaced or refined when custom Blender assets are available.
+
+## City environment
+
+The free-drive city uses a road-grid layout with lane markings in both directions, sidewalks, varied building blocks and street lighting. Procedural tree placement rejects road corridors and nearby sidewalk zones so trees do not spawn on the drivable streets.
 
 ## Developer lab
 
