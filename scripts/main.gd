@@ -303,7 +303,7 @@ func _build_intro() -> void:
 	root.add_child(center)
 
 	var logo := Label.new()
-	logo.text = "DEMOLITION DERBY"
+	logo.text = "DRIVEMASTER"
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	logo.add_theme_font_size_override("font_size", 42)
 	logo.add_theme_color_override("font_color", Color(0.94, 0.94, 0.94))
@@ -351,7 +351,7 @@ func _build_main_menu() -> void:
 	root.add_child(background)
 
 	var title := Label.new()
-	title.text = "DEMOLITION DERBY"
+	title.text = "DRIVEMASTER"
 	title.position = Vector2(70, 55)
 	title.add_theme_font_size_override("font_size", 44)
 	title.add_theme_color_override("font_color", Color(0.95, 0.95, 0.95))
@@ -1693,8 +1693,11 @@ func _build_free_drive_map() -> void:
 	var lamp_metal := StandardMaterial3D.new()
 	lamp_metal.albedo_color = Color(0.10, 0.12, 0.14)
 	lamp_metal.metallic = 0.82
-	for i in range(32):
-		_add_street_lamp(Vector3(randf_range(-400, 400), 0, randf_range(-400, 400)), lamp_pole_mesh, lamp_metal)
+	for i in range(40):
+		var street_x := float(randi_range(-4, 4)) * 100.0
+		var street_z := float(randi_range(-4, 4)) * 100.0
+		var side_x := -1.0 if i % 2 == 0 else 1.0
+		_add_street_lamp(Vector3(street_x + side_x * 15.0, 0, street_z + 18.0), lamp_pole_mesh, lamp_metal)
 		if i % 4 == 3:
 			await get_tree().process_frame
 	await get_tree().process_frame
@@ -1722,6 +1725,37 @@ func _add_city_building(center: Vector3, width: float, height: float, depth: flo
 			var x := -width * 0.5 + 2.5 + col * 5.0
 			window_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z - depth * 0.501)))
 			window_transforms.append(Transform3D(Basis(), Vector3(center.x + x, y, center.z + depth * 0.501)))
+		for side_col in range(maxi(1, int(depth / 5.0))):
+			var z := -depth * 0.5 + 2.5 + side_col * 5.0
+			window_transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(center.x - width * 0.501, y, center.z + z)))
+			window_transforms.append(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(center.x + width * 0.501, y, center.z + z)))
+	# Add a lit ground-floor storefront, an illuminated sign and a rooftop service block.
+	var storefront := MeshInstance3D.new()
+	var storefront_mesh := BoxMesh.new()
+	storefront_mesh.size = Vector3(width * 0.76, 2.25, 0.20)
+	storefront.mesh = storefront_mesh
+	storefront.position = Vector3(0, -height * 0.5 + 1.55, -depth * 0.5 - 0.15)
+	storefront.material_override = glass
+	building.add_child(storefront)
+	var sign_mesh := BoxMesh.new()
+	sign_mesh.size = Vector3(width * 0.58, 0.48, 0.16)
+	var sign := MeshInstance3D.new()
+	sign.mesh = sign_mesh
+	sign.position = Vector3(0, -height * 0.5 + 3.05, -depth * 0.5 - 0.18)
+	var sign_material := StandardMaterial3D.new()
+	sign_material.albedo_color = [Color(0.12, 0.66, 0.48), Color(0.78, 0.48, 0.16), Color(0.22, 0.48, 0.78), Color(0.68, 0.25, 0.28)][style]
+	sign_material.emission_enabled = true
+	sign_material.emission = sign_material.albedo_color
+	sign_material.emission_energy_multiplier = 0.45
+	sign.material_override = sign_material
+	building.add_child(sign)
+	var roof_unit := MeshInstance3D.new()
+	var roof_mesh := BoxMesh.new()
+	roof_mesh.size = Vector3(width * 0.28, 1.8, depth * 0.28)
+	roof_unit.mesh = roof_mesh
+	roof_unit.position = Vector3(width * 0.20, height * 0.5 + 0.9, depth * 0.14)
+	roof_unit.material_override = building_materials[(style + 1) % building_materials.size()]
+	building.add_child(roof_unit)
 
 func _add_city_tree(at: Vector3) -> void:
 	var trunk := MeshInstance3D.new()
