@@ -10,6 +10,15 @@ A mobile-first 3D demolition derby prototype built in Godot 4.3. The project is 
 - Follow camera and mobile HUD
 - Android APK build workflow through GitHub Actions
 
+## Developer lab
+
+The main menu includes a persistent **Developer Mode** switch. When enabled, it opens a Developer Lab with:
+- Quest 2, Quest 3, and Quest 3S visual preview presets
+- A two-eye 3D cockpit mock-up rendered locally on the current screen
+- Optional touch-based head-look simulation, floating HUD, comfort vignette, controller markers, pointer reticle, and local FPS overlay
+
+The Quest preview is a visual development aid only. It does not connect OpenXR, reproduce exact headset optics, or validate real headset performance/tracking. Those checks require a compatible headset and a future OpenXR build. Developer preferences are stored in the local progress configuration.
+
 ## Build
 Open the project with Godot 4.3 and use the **Android** export preset. The GitHub Actions workflow installs the required SDK components, checks for the prebuilt Android export templates, exports a debug APK, and uploads it as an artifact when the build succeeds.
 
