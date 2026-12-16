@@ -62,6 +62,25 @@ var derby_total_opponents := 0
 var reward_paid_this_event := false
 var _dynamic_lights: Array[OmniLight3D] = []
 var _mobile_light_update_timer := 0.0
+var developer_mode_enabled := false
+var developer_lab_root: Control
+var vr_preview_root: Control
+var vr_preview_active := false
+var vr_preview_profile := "QUEST 3S"
+var vr_preview_profile_label: Label
+var vr_preview_cameras: Array[Camera3D] = []
+var vr_preview_stats_label: Label
+var vr_preview_stats_timer := 0.0
+var vr_preview_yaw := 0.0
+var vr_preview_pitch := 0.0
+var vr_preview_settings := {
+	"head_look": true,
+	"floating_hud": true,
+	"comfort_vignette": false,
+	"controller_markers": true,
+	"controller_pointer": false,
+	"debug_stats": true
+}
 
 const PAINT_NAMES := ["ARCTIC", "RACING RED", "ELECTRIC BLUE", "LIME", "SUNSET ORANGE", "VIOLET", "GRAPHITE", "GOLD", "PEARL"]
 const PAINT_COLORS := [Color(0.88,0.91,0.94), Color(0.78,0.055,0.035), Color(0.035,0.27,0.88), Color(0.22,0.78,0.16), Color(0.96,0.27,0.035), Color(0.40,0.12,0.72), Color(0.10,0.12,0.15), Color(0.82,0.60,0.08), Color(0.60,0.74,0.76)]
@@ -87,6 +106,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not game_started and is_instance_valid(preview_car):
 		preview_car.rotation.y += delta * 0.32
+	if vr_preview_active and bool(vr_preview_settings.get("debug_stats", true)) and is_instance_valid(vr_preview_stats_label):
+		vr_preview_stats_timer -= delta
+		if vr_preview_stats_timer <= 0.0:
+			vr_preview_stats_timer = 0.35
+			vr_preview_stats_label.text = "LOCAL PREVIEW  ·  %d FPS" % Engine.get_frames_per_second()
 	if OS.has_feature("mobile") and game_started and is_instance_valid(player):
 		_mobile_light_update_timer -= delta
 		if _mobile_light_update_timer <= 0.0:
@@ -118,6 +142,12 @@ func _update_nearby_lights() -> void:
 				lamp.visible = true
 
 func _input(event: InputEvent) -> void:
+	if vr_preview_active:
+		if event is InputEventScreenDrag and bool(vr_preview_settings.get("head_look", true)):
+			vr_preview_yaw = clampf(vr_preview_yaw - event.relative.x * 0.12, -65.0, 65.0)
+			vr_preview_pitch = clampf(vr_preview_pitch - event.relative.y * 0.10, -28.0, 28.0)
+			_apply_vr_preview_camera_rotation()
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			touch_points[event.index] = event.position
@@ -251,6 +281,23 @@ func _build_main_menu() -> void:
 	cash_label.add_theme_font_size_override("font_size", 25)
 	cash_label.add_theme_color_override("font_color", Color(0.70, 0.88, 0.58))
 	root.add_child(cash_label)
+
+	var developer_toggle := Button.new()
+	developer_toggle.text = "DEVELOPER MODE  ·  %s" % ("ON" if developer_mode_enabled else "OFF")
+	developer_toggle.position = Vector2(920, 570)
+	developer_toggle.size = Vector2(290, 50)
+	developer_toggle.add_theme_font_size_override("font_size", 17)
+	developer_toggle.pressed.connect(_toggle_developer_mode)
+	root.add_child(developer_toggle)
+	if developer_mode_enabled:
+		var developer_lab_button := Button.new()
+		developer_lab_button.text = "OPEN DEVELOPER LAB"
+		developer_lab_button.position = Vector2(920, 630)
+		developer_lab_button.size = Vector2(290, 48)
+		developer_lab_button.add_theme_font_size_override("font_size", 17)
+		developer_lab_button.pressed.connect(_build_developer_lab)
+		root.add_child(developer_lab_button)
+
 	var footer := Label.new()
 	footer.text = "ANDROID BUILD  •  EARLY PROTOTYPE"
 	footer.position = Vector2(75, 650)
@@ -265,6 +312,466 @@ func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) 
 	button.add_theme_font_size_override("font_size", 19)
 	button.pressed.connect(action)
 	parent.add_child(button)
+
+
+func _toggle_developer_mode() -> void:
+	developer_mode_enabled = not developer_mode_enabled
+	_save_progress()
+	vr_preview_active = false
+	vr_preview_cameras.clear()
+	vr_preview_stats_label = null
+	developer_lab_root = null
+	vr_preview_root = null
+	for child in screen_layer.get_children():
+		child.queue_free()
+	_build_main_menu()
+
+func _build_developer_lab() -> void:
+	if not developer_mode_enabled:
+		return
+	var root := Control.new()
+	root.name = "DeveloperLab"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	screen_layer.add_child(root)
+	developer_lab_root = root
+
+	var background := ColorRect.new()
+	background.color = Color(0.012, 0.016, 0.022, 0.985)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(background)
+
+	var panel := Panel.new()
+	panel.position = Vector2(40, 34)
+	panel.size = Vector2(1200, 652)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.035, 0.044, 0.055, 0.98)
+	panel_style.border_color = Color(0.18, 0.25, 0.32, 1.0)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(18)
+	panel.add_theme_stylebox_override("panel", panel_style)
+	root.add_child(panel)
+
+	var title := Label.new()
+	title.text = "DEVELOPER LAB"
+	title.position = Vector2(32, 22)
+	title.size = Vector2(560, 46)
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color(0.94, 0.96, 0.99))
+	panel.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "EXPERIMENTAL TOOLS  ·  LOCAL PREVIEW ONLY"
+	subtitle.position = Vector2(35, 67)
+	subtitle.size = Vector2(620, 28)
+	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_color_override("font_color", Color(0.52, 0.64, 0.73))
+	panel.add_child(subtitle)
+
+	var disable_button := Button.new()
+	disable_button.text = "DEVELOPER MODE: ON"
+	disable_button.position = Vector2(820, 28)
+	disable_button.size = Vector2(205, 46)
+	disable_button.pressed.connect(_toggle_developer_mode)
+	panel.add_child(disable_button)
+
+	var back_button := Button.new()
+	back_button.text = "BACK"
+	back_button.position = Vector2(1040, 28)
+	back_button.size = Vector2(125, 46)
+	back_button.pressed.connect(_close_developer_lab)
+	panel.add_child(back_button)
+
+	var profile_heading := Label.new()
+	profile_heading.text = "HEADSET VISUAL PREVIEW"
+	profile_heading.position = Vector2(34, 120)
+	profile_heading.size = Vector2(500, 32)
+	profile_heading.add_theme_font_size_override("font_size", 21)
+	profile_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
+	panel.add_child(profile_heading)
+
+	var profile_hint := Label.new()
+	profile_hint.text = "Choose the headset layout to simulate on this screen."
+	profile_hint.position = Vector2(36, 154)
+	profile_hint.size = Vector2(500, 26)
+	profile_hint.add_theme_font_size_override("font_size", 14)
+	profile_hint.add_theme_color_override("font_color", Color(0.60, 0.65, 0.71))
+	panel.add_child(profile_hint)
+
+	var profile_names := ["QUEST 2", "QUEST 3", "QUEST 3S"]
+	for i in range(profile_names.size()):
+		var profile_name: String = profile_names[i]
+		var profile_button := Button.new()
+		profile_button.text = profile_name
+		profile_button.position = Vector2(36 + i * 165, 198)
+		profile_button.size = Vector2(153, 66)
+		profile_button.add_theme_font_size_override("font_size", 17)
+		profile_button.pressed.connect(func(): _select_vr_preview_profile(profile_name))
+		panel.add_child(profile_button)
+
+	vr_preview_profile_label = Label.new()
+	vr_preview_profile_label.text = "SELECTED PRESET  ·  %s" % vr_preview_profile
+	vr_preview_profile_label.position = Vector2(38, 277)
+	vr_preview_profile_label.size = Vector2(485, 34)
+	vr_preview_profile_label.add_theme_font_size_override("font_size", 17)
+	vr_preview_profile_label.add_theme_color_override("font_color", Color(0.57, 0.84, 0.67))
+	panel.add_child(vr_preview_profile_label)
+
+	var preview_button := Button.new()
+	preview_button.text = "OPEN %s VISUAL PREVIEW" % vr_preview_profile
+	preview_button.position = Vector2(36, 330)
+	preview_button.size = Vector2(483, 72)
+	preview_button.add_theme_font_size_override("font_size", 19)
+	preview_button.pressed.connect(_open_vr_preview)
+	panel.add_child(preview_button)
+
+	var preview_note := Label.new()
+	preview_note.text = "Two-eye 3D mock-up. Not an OpenXR session and not an exact lens or performance replica."
+	preview_note.position = Vector2(38, 414)
+	preview_note.size = Vector2(480, 60)
+	preview_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preview_note.add_theme_font_size_override("font_size", 14)
+	preview_note.add_theme_color_override("font_color", Color(0.62, 0.66, 0.72))
+	panel.add_child(preview_note)
+
+	var experiments_heading := Label.new()
+	experiments_heading.text = "EXPERIMENTAL FEATURES"
+	experiments_heading.position = Vector2(585, 120)
+	experiments_heading.size = Vector2(510, 32)
+	experiments_heading.add_theme_font_size_override("font_size", 21)
+	experiments_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
+	panel.add_child(experiments_heading)
+
+	var experiments_hint := Label.new()
+	experiments_hint.text = "These options affect the visual preview only."
+	experiments_hint.position = Vector2(587, 154)
+	experiments_hint.size = Vector2(500, 26)
+	experiments_hint.add_theme_font_size_override("font_size", 14)
+	experiments_hint.add_theme_color_override("font_color", Color(0.60, 0.65, 0.71))
+	panel.add_child(experiments_hint)
+
+	_add_developer_toggle(panel, "Touch head-look simulation", "head_look", Vector2(590, 202))
+	_add_developer_toggle(panel, "Floating VR dashboard HUD", "floating_hud", Vector2(590, 254))
+	_add_developer_toggle(panel, "Comfort vignette", "comfort_vignette", Vector2(590, 306))
+	_add_developer_toggle(panel, "Controller model markers", "controller_markers", Vector2(590, 358))
+	_add_developer_toggle(panel, "Controller pointer reticle", "controller_pointer", Vector2(590, 410))
+	_add_developer_toggle(panel, "Local preview FPS overlay", "debug_stats", Vector2(590, 462))
+
+	var footer := Label.new()
+	footer.text = "Developer settings are saved on this device. VR hardware features remain disabled until a real OpenXR build is added."
+	footer.position = Vector2(36, 555)
+	footer.size = Vector2(1080, 38)
+	footer.add_theme_font_size_override("font_size", 14)
+	footer.add_theme_color_override("font_color", Color(0.48, 0.55, 0.63))
+	panel.add_child(footer)
+
+func _add_developer_toggle(parent: Control, caption: String, setting_key: String, at: Vector2) -> void:
+	var toggle := CheckButton.new()
+	toggle.text = caption
+	toggle.position = at
+	toggle.size = Vector2(510, 42)
+	toggle.button_pressed = bool(vr_preview_settings.get(setting_key, false))
+	toggle.add_theme_font_size_override("font_size", 17)
+	toggle.toggled.connect(func(enabled: bool): _set_vr_preview_setting(setting_key, enabled))
+	parent.add_child(toggle)
+
+func _set_vr_preview_setting(setting_key: String, enabled: bool) -> void:
+	vr_preview_settings[setting_key] = enabled
+	_save_progress()
+
+func _select_vr_preview_profile(profile: String) -> void:
+	vr_preview_profile = profile
+	_save_progress()
+	if is_instance_valid(vr_preview_profile_label):
+		vr_preview_profile_label.text = "SELECTED PRESET  ·  %s" % vr_preview_profile
+
+func _close_developer_lab() -> void:
+	if is_instance_valid(developer_lab_root):
+		developer_lab_root.queue_free()
+	developer_lab_root = null
+
+func _open_vr_preview() -> void:
+	_build_vr_preview(vr_preview_profile)
+
+func _build_vr_preview(profile: String) -> void:
+	if not developer_mode_enabled:
+		return
+	vr_preview_profile = profile
+	vr_preview_active = true
+	vr_preview_yaw = 0.0
+	vr_preview_pitch = 0.0
+	vr_preview_cameras.clear()
+	vr_preview_stats_label = null
+	vr_preview_stats_timer = 0.0
+	if is_instance_valid(developer_lab_root):
+		developer_lab_root.visible = false
+
+	var root := Control.new()
+	root.name = "VRVisualPreview"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	screen_layer.add_child(root)
+	vr_preview_root = root
+
+	var background := ColorRect.new()
+	background.color = Color(0.008, 0.011, 0.016, 1.0)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(background)
+
+	var heading := Label.new()
+	heading.text = "VR DISPLAY PREVIEW  ·  %s" % profile
+	heading.position = Vector2(42, 18)
+	heading.size = Vector2(780, 40)
+	heading.add_theme_font_size_override("font_size", 27)
+	heading.add_theme_color_override("font_color", Color(0.93, 0.96, 0.99))
+	root.add_child(heading)
+
+	var hint := Label.new()
+	hint.text = "SIMULATED STEREO VIEW  ·  %s" % ("DRAG TO LOOK AROUND" if bool(vr_preview_settings.get("head_look", true)) else "HEAD-LOOK SIMULATION OFF")
+	hint.position = Vector2(45, 59)
+	hint.size = Vector2(820, 26)
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", Color(0.54, 0.65, 0.74))
+	root.add_child(hint)
+
+	var back_button := Button.new()
+	back_button.text = "BACK TO LAB"
+	back_button.position = Vector2(1060, 18)
+	back_button.size = Vector2(175, 45)
+	back_button.pressed.connect(_close_vr_preview)
+	root.add_child(back_button)
+
+	_build_vr_preview_eye(root, Vector2(72, 105), "LEFT EYE", -0.035, profile)
+	_build_vr_preview_eye(root, Vector2(658, 105), "RIGHT EYE", 0.035, profile)
+
+	if bool(vr_preview_settings.get("debug_stats", true)):
+		vr_preview_stats_label = Label.new()
+		vr_preview_stats_label.text = "LOCAL PREVIEW  ·  %d FPS" % Engine.get_frames_per_second()
+		vr_preview_stats_label.position = Vector2(865, 666)
+		vr_preview_stats_label.size = Vector2(355, 24)
+		vr_preview_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		vr_preview_stats_label.add_theme_font_size_override("font_size", 13)
+		vr_preview_stats_label.add_theme_color_override("font_color", Color(0.51, 0.69, 0.58))
+		root.add_child(vr_preview_stats_label)
+
+	var bottom_hint := Label.new()
+	bottom_hint.text = "VISUAL MOCK-UP ONLY  ·  NO HEADSET TRACKING, OPENXR OR REAL DEVICE OPTICS"
+	bottom_hint.position = Vector2(45, 666)
+	bottom_hint.size = Vector2(780, 24)
+	bottom_hint.add_theme_font_size_override("font_size", 12)
+	bottom_hint.add_theme_color_override("font_color", Color(0.43, 0.49, 0.56))
+	root.add_child(bottom_hint)
+
+func _build_vr_preview_eye(parent: Control, at: Vector2, eye_name: String, eye_offset: float, profile: String) -> void:
+	var frame := Panel.new()
+	frame.position = at
+	frame.size = Vector2(550, 525)
+	frame.clip_contents = true
+	var frame_style := StyleBoxFlat.new()
+	frame_style.bg_color = Color(0.015, 0.020, 0.027, 1.0)
+	frame_style.border_color = Color(0.21, 0.28, 0.36, 1.0)
+	frame_style.set_border_width_all(3)
+	frame_style.set_corner_radius_all(42 if profile != "QUEST 3" else 32)
+	frame.add_theme_stylebox_override("panel", frame_style)
+	parent.add_child(frame)
+
+	var viewport_container := SubViewportContainer.new()
+	viewport_container.position = Vector2(12, 12)
+	viewport_container.size = Vector2(526, 501)
+	viewport_container.stretch = true
+	frame.add_child(viewport_container)
+
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(800, 760)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport_container.add_child(viewport)
+	_build_vr_preview_world(viewport, eye_offset, profile)
+
+	var eye_label := Label.new()
+	eye_label.text = eye_name
+	eye_label.position = Vector2(20, 17)
+	eye_label.size = Vector2(120, 22)
+	eye_label.add_theme_font_size_override("font_size", 12)
+	eye_label.add_theme_color_override("font_color", Color(0.78, 0.83, 0.88))
+	frame.add_child(eye_label)
+
+	if bool(vr_preview_settings.get("floating_hud", true)):
+		var hud := Label.new()
+		hud.text = "DRIVEMASTER  ·  READY\nSPEED  000 KM/H"
+		hud.position = Vector2(27, 55)
+		hud.size = Vector2(255, 54)
+		hud.add_theme_font_size_override("font_size", 15)
+		hud.add_theme_color_override("font_color", Color(0.75, 0.94, 0.79))
+		frame.add_child(hud)
+
+	if bool(vr_preview_settings.get("controller_pointer", false)):
+		var pointer := Label.new()
+		pointer.text = "+"
+		pointer.position = Vector2(255, 245)
+		pointer.size = Vector2(40, 40)
+		pointer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pointer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pointer.add_theme_font_size_override("font_size", 29)
+		pointer.add_theme_color_override("font_color", Color(0.80, 0.98, 0.84))
+		frame.add_child(pointer)
+
+	if bool(vr_preview_settings.get("controller_markers", true)):
+		var left_controller := Label.new()
+		left_controller.text = "L  CONTROLLER"
+		left_controller.position = Vector2(22, 474)
+		left_controller.size = Vector2(150, 25)
+		left_controller.add_theme_font_size_override("font_size", 11)
+		left_controller.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
+		frame.add_child(left_controller)
+
+		var right_controller := Label.new()
+		right_controller.text = "CONTROLLER  R"
+		right_controller.position = Vector2(370, 474)
+		right_controller.size = Vector2(150, 25)
+		right_controller.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		right_controller.add_theme_font_size_override("font_size", 11)
+		right_controller.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
+		frame.add_child(right_controller)
+
+	if bool(vr_preview_settings.get("comfort_vignette", false)):
+		var vignette_color := Color(0.0, 0.0, 0.0, 0.42)
+		var top_vignette := ColorRect.new()
+		top_vignette.color = vignette_color
+		top_vignette.position = Vector2(12, 12)
+		top_vignette.size = Vector2(526, 34)
+		frame.add_child(top_vignette)
+		var bottom_vignette := ColorRect.new()
+		bottom_vignette.color = vignette_color
+		bottom_vignette.position = Vector2(12, 479)
+		bottom_vignette.size = Vector2(526, 34)
+		frame.add_child(bottom_vignette)
+		var left_vignette := ColorRect.new()
+		left_vignette.color = vignette_color
+		left_vignette.position = Vector2(12, 12)
+		left_vignette.size = Vector2(32, 501)
+		frame.add_child(left_vignette)
+		var right_vignette := ColorRect.new()
+		right_vignette.color = vignette_color
+		right_vignette.position = Vector2(506, 12)
+		right_vignette.size = Vector2(32, 501)
+		frame.add_child(right_vignette)
+
+func _build_vr_preview_world(viewport: SubViewport, eye_offset: float, profile: String) -> void:
+	var world := Node3D.new()
+	viewport.add_child(world)
+
+	var world_environment := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.12, 0.24, 0.40)
+	sky_material.sky_horizon_color = Color(0.65, 0.72, 0.79)
+	sky_material.ground_bottom_color = Color(0.10, 0.12, 0.13)
+	sky_material.ground_horizon_color = Color(0.42, 0.46, 0.48)
+	sky.sky_material = sky_material
+	environment.sky = sky
+	world_environment.environment = environment
+	world.add_child(world_environment)
+
+	var sunlight := DirectionalLight3D.new()
+	sunlight.rotation_degrees = Vector3(-42, -28, 0)
+	sunlight.light_energy = 1.15
+	world.add_child(sunlight)
+
+	var camera := Camera3D.new()
+	camera.position = Vector3(eye_offset, 1.55, 3.0)
+	camera.fov = 92.0 if profile == "QUEST 3" else 88.0
+	camera.current = true
+	world.add_child(camera)
+	vr_preview_cameras.append(camera)
+
+	var ground := MeshInstance3D.new()
+	var ground_mesh := PlaneMesh.new()
+	ground_mesh.size = Vector2(180, 190)
+	ground.mesh = ground_mesh
+	ground.position = Vector3(0, -1.08, -78)
+	var ground_material := StandardMaterial3D.new()
+	ground_material.albedo_color = Color(0.18, 0.23, 0.18)
+	ground_material.roughness = 1.0
+	ground.material_override = ground_material
+	world.add_child(ground)
+
+	var road := MeshInstance3D.new()
+	var road_mesh := PlaneMesh.new()
+	road_mesh.size = Vector2(12, 190)
+	road.mesh = road_mesh
+	road.position = Vector3(0, -1.045, -78)
+	var road_material := StandardMaterial3D.new()
+	road_material.albedo_color = Color(0.105, 0.12, 0.135)
+	road_material.roughness = 0.96
+	road.material_override = road_material
+	world.add_child(road)
+
+	for dash_index in range(13):
+		_add_vr_preview_box(world, Vector3(0.18, 0.025, 3.2), Vector3(0, -1.02, -dash_index * 13.0 - 5.0), Color(0.84, 0.82, 0.68))
+
+	for side in [-1.0, 1.0]:
+		_add_vr_preview_box(world, Vector3(0.34, 0.85, 180), Vector3(side * 6.5, -0.58, -78), Color(0.34, 0.37, 0.39))
+		for building_index in range(8):
+			var building_height := 3.5 + float((building_index * 3) % 5)
+			var building_depth := -18.0 - float(building_index) * 19.0
+			var building_width := 4.5 + float(building_index % 3)
+			var building_color := Color(0.25, 0.30, 0.35) if building_index % 2 == 0 else Color(0.38, 0.36, 0.32)
+			_add_vr_preview_box(world, Vector3(building_width, building_height, 7.0), Vector3(side * 15.0, building_height * 0.5 - 1.05, building_depth), building_color)
+
+	# Simple cockpit pieces establish a driver's eye-level viewpoint.
+	_add_vr_preview_box(world, Vector3(5.2, 0.48, 1.05), Vector3(0, -0.25, 2.28), Color(0.025, 0.033, 0.042))
+	_add_vr_preview_box(world, Vector3(2.8, 0.24, 1.15), Vector3(0, -0.53, 1.22), Color(0.035, 0.043, 0.050))
+	var steering_wheel := MeshInstance3D.new()
+	var steering_mesh := TorusMesh.new()
+	steering_mesh.inner_radius = 0.39
+	steering_mesh.outer_radius = 0.47
+	steering_wheel.mesh = steering_mesh
+	steering_wheel.position = Vector3(0, 0.20, 2.0)
+	steering_wheel.rotation_degrees = Vector3(90, 0, 0)
+	var wheel_material := StandardMaterial3D.new()
+	wheel_material.albedo_color = Color(0.045, 0.052, 0.061)
+	wheel_material.metallic = 0.18
+	wheel_material.roughness = 0.36
+	steering_wheel.material_override = wheel_material
+	world.add_child(steering_wheel)
+
+	if bool(vr_preview_settings.get("floating_hud", true)):
+		var floating_hud := Label3D.new()
+		floating_hud.text = "DRIVEMASTER VR  ·  PREVIEW\n0 KM/H  ·  READY"
+		floating_hud.position = Vector3(-2.5, 2.35, -7.0)
+		floating_hud.font_size = 34
+		floating_hud.modulate = Color(0.70, 0.96, 0.77)
+		floating_hud.outline_size = 8
+		world.add_child(floating_hud)
+
+func _add_vr_preview_box(parent: Node3D, dimensions: Vector3, at: Vector3, tint: Color) -> void:
+	var part := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = dimensions
+	part.mesh = box
+	part.position = at
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.roughness = 0.9
+	part.material_override = material
+	parent.add_child(part)
+
+func _apply_vr_preview_camera_rotation() -> void:
+	for camera in vr_preview_cameras:
+		if is_instance_valid(camera):
+			camera.rotation_degrees = Vector3(vr_preview_pitch, vr_preview_yaw, 0)
+
+func _close_vr_preview() -> void:
+	vr_preview_active = false
+	vr_preview_cameras.clear()
+	vr_preview_stats_label = null
+	if is_instance_valid(vr_preview_root):
+		vr_preview_root.queue_free()
+	vr_preview_root = null
+	if is_instance_valid(developer_lab_root):
+		developer_lab_root.visible = true
 
 func _build_garage() -> void:
 	preview_car = null
@@ -506,6 +1013,15 @@ func _load_progress() -> void:
 		car_rims = loaded_rims
 	if loaded_kits is Dictionary:
 		car_kits = loaded_kits
+	developer_mode_enabled = bool(save.get_value("developer", "enabled", false))
+	var loaded_profile := str(save.get_value("developer", "preview_profile", "QUEST 3S"))
+	if loaded_profile in ["QUEST 2", "QUEST 3", "QUEST 3S"]:
+		vr_preview_profile = loaded_profile
+	var loaded_preview_settings: Variant = save.get_value("developer", "preview_settings", {})
+	if loaded_preview_settings is Dictionary:
+		for setting_key in vr_preview_settings.keys():
+			if loaded_preview_settings.has(setting_key):
+				vr_preview_settings[setting_key] = bool(loaded_preview_settings[setting_key])
 
 func _save_progress() -> void:
 	var save := ConfigFile.new()
@@ -516,6 +1032,9 @@ func _save_progress() -> void:
 	save.set_value("garage", "paints", car_paints)
 	save.set_value("garage", "rims", car_rims)
 	save.set_value("garage", "kits", car_kits)
+	save.set_value("developer", "enabled", developer_mode_enabled)
+	save.set_value("developer", "preview_profile", vr_preview_profile)
+	save.set_value("developer", "preview_settings", vr_preview_settings)
 	var error := save.save("user://drivemaster_progress.cfg")
 	if error != OK:
 		push_warning("DriveMaster progress could not be saved: %s" % error_string(error))
