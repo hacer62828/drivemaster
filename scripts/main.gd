@@ -37,6 +37,14 @@ var health_label: Label
 var headlight_button: Button
 var count_label: Label
 var camera_rig: Node3D
+var game_camera: Camera3D
+var cockpit_view := false
+var view_button: Button
+var music_player: AudioStreamPlayer
+var crash_player: AudioStreamPlayer3D
+var engine_stream: AudioStreamWAV
+var piano_stream: AudioStreamWAV
+var crash_stream: AudioStreamWAV
 var screen_layer: CanvasLayer
 var game_started := false
 var current_mode := "DERBY"
@@ -104,6 +112,7 @@ func _ready() -> void:
 		get_viewport().scaling_3d_scale = 0.8
 	_load_progress()
 	_build_intro()
+	_setup_audio()
 
 func _process(delta: float) -> void:
 	if not game_started and is_instance_valid(preview_car):
@@ -184,6 +193,92 @@ func _update_touch_controls() -> void:
 			elif x_ratio >= 0.68:
 				touch_reverse = true
 	steer_axis = float(right_pressed) - float(left_pressed)
+
+
+func _setup_audio() -> void:
+	if not is_instance_valid(music_player):
+		piano_stream = _make_piano_loop()
+		music_player = AudioStreamPlayer.new()
+		music_player.name = "BackgroundPiano"
+		music_player.stream = piano_stream
+		music_player.volume_db = -16.0
+		add_child(music_player)
+		music_player.play()
+	if not is_instance_valid(crash_player):
+		crash_stream = _make_crash_sound()
+		crash_player = AudioStreamPlayer3D.new()
+		crash_player.name = "CrashAudio"
+		crash_player.stream = crash_stream
+		crash_player.volume_db = -5.0
+		crash_player.max_distance = 90.0
+		add_child(crash_player)
+	engine_stream = _make_engine_loop()
+
+func _make_wav(samples: PackedByteArray, frames: int, looped: bool) -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 22050
+	stream.stereo = false
+	stream.data = samples
+	if looped:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = frames
+	return stream
+
+func _make_piano_loop() -> AudioStreamWAV:
+	var rate := 22050
+	var frames := rate * 6
+	var samples := PackedByteArray()
+	samples.resize(frames * 2)
+	var notes := [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 349.23]
+	for i in range(frames):
+		var time := float(i) / float(rate)
+		var note_index := int(time / 0.75) % notes.size()
+		var local_time := fmod(time, 0.75)
+		var frequency: float = notes[note_index]
+		var envelope := exp(-local_time * 2.4)
+		var fundamental := sin(TAU * frequency * local_time)
+		var second := sin(TAU * frequency * 2.0 * local_time) * 0.32
+		var third := sin(TAU * frequency * 3.0 * local_time) * 0.12
+		var lower := sin(TAU * (frequency * 0.5) * time) * 0.10
+		var value := (fundamental + second + third) * envelope * 0.19 + lower * 0.12
+		samples.encode_s16(i * 2, int(clampf(value, -0.98, 0.98) * 32767.0))
+	return _make_wav(samples, frames, true)
+
+func _make_engine_loop() -> AudioStreamWAV:
+	var rate := 22050
+	var frames := rate
+	var samples := PackedByteArray()
+	samples.resize(frames * 2)
+	for i in range(frames):
+		var time := float(i) / float(rate)
+		var value := sin(TAU * 58.0 * time) * 0.42 + sin(TAU * 116.0 * time) * 0.22 + sin(TAU * 174.0 * time) * 0.10
+		value += sin(TAU * 29.0 * time) * 0.18
+		samples.encode_s16(i * 2, int(clampf(value * 0.42, -0.9, 0.9) * 32767.0))
+	return _make_wav(samples, frames, true)
+
+func _make_crash_sound() -> AudioStreamWAV:
+	var rate := 22050
+	var frames := int(rate * 0.52)
+	var samples := PackedByteArray()
+	samples.resize(frames * 2)
+	for i in range(frames):
+		var time := float(i) / float(rate)
+		var envelope := exp(-time * 8.0)
+		var noise := sin(float(i) * 12.9898) * sin(float(i) * 78.233)
+		var metal := sin(TAU * (92.0 + time * 120.0) * time) * 0.35
+		var value := (noise * 0.72 + metal) * envelope * 0.62
+		samples.encode_s16(i * 2, int(clampf(value, -0.98, 0.98) * 32767.0))
+	return _make_wav(samples, frames, false)
+
+func _play_crash_sound(car: RigidBody3D, impact_speed: float) -> void:
+	if not is_instance_valid(crash_player) or impact_speed < 6.0:
+		return
+	crash_player.global_position = car.global_position
+	crash_player.pitch_scale = randf_range(0.88, 1.12)
+	crash_player.volume_db = clampf(-8.0 + impact_speed * 0.12, -8.0, 0.0)
+	crash_player.play()
 
 func _build_intro() -> void:
 	screen_layer = CanvasLayer.new()
@@ -310,6 +405,60 @@ func _build_main_menu() -> void:
 	footer.add_theme_font_size_override("font_size", 14)
 	footer.add_theme_color_override("font_color", Color(0.42, 0.45, 0.49))
 	root.add_child(footer)
+	var hero_panel := Panel.new()
+	hero_panel.position = Vector2(540, 185)
+	hero_panel.size = Vector2(650, 420)
+	var hero_style := StyleBoxFlat.new()
+	hero_style.bg_color = Color(0.035, 0.052, 0.060, 0.96)
+	hero_style.border_color = Color(0.12, 0.28, 0.24, 1.0)
+	hero_style.set_border_width_all(2)
+	hero_style.set_corner_radius_all(18)
+	hero_panel.add_theme_stylebox_override("panel", hero_style)
+	root.add_child(hero_panel)
+	var hero_title := Label.new()
+	hero_title.text = "BUILT TO DRIVE.\nMADE TO BREAK."
+	hero_title.position = Vector2(42, 48)
+	hero_title.size = Vector2(560, 150)
+	hero_title.add_theme_font_size_override("font_size", 42)
+	hero_title.add_theme_color_override("font_color", Color(0.93, 0.97, 0.95))
+	hero_panel.add_child(hero_title)
+	var hero_copy := Label.new()
+	hero_copy.text = "OPEN CITY  /  STREET RACING  /  DESTRUCTION"
+	hero_copy.position = Vector2(44, 220)
+	hero_copy.size = Vector2(550, 40)
+	hero_copy.add_theme_font_size_override("font_size", 17)
+	hero_copy.add_theme_color_override("font_color", Color(0.42, 0.82, 0.65))
+	hero_panel.add_child(hero_copy)
+	var hero_note := Label.new()
+	hero_note.text = "Choose a mode to enter the world.\nYour garage and progress are saved locally."
+	hero_note.position = Vector2(44, 280)
+	hero_note.size = Vector2(540, 75)
+	hero_note.add_theme_font_size_override("font_size", 18)
+	hero_note.add_theme_color_override("font_color", Color(0.68, 0.74, 0.76))
+	hero_panel.add_child(hero_note)
+	_apply_ui_theme(root)
+
+func _apply_ui_theme(root: Node) -> void:
+	for node in root.find_children("*", "Button", true, false):
+		var button := node as Button
+		var normal := StyleBoxFlat.new()
+		normal.bg_color = Color(0.055, 0.075, 0.082, 1.0)
+		normal.border_color = Color(0.17, 0.27, 0.26, 1.0)
+		normal.set_border_width_all(1)
+		normal.set_corner_radius_all(10)
+		normal.content_margin_left = 14.0
+		normal.content_margin_right = 14.0
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = Color(0.10, 0.16, 0.15, 1.0)
+		hover.border_color = Color(0.28, 0.82, 0.57, 1.0)
+		var pressed := normal.duplicate() as StyleBoxFlat
+		pressed.bg_color = Color(0.12, 0.24, 0.20, 1.0)
+		button.add_theme_stylebox_override("normal", normal)
+		button.add_theme_stylebox_override("hover", hover)
+		button.add_theme_stylebox_override("pressed", pressed)
+		button.add_theme_color_override("font_color", Color(0.91, 0.96, 0.94))
+		button.add_theme_color_override("font_hover_color", Color(0.40, 0.94, 0.68))
+		button.add_theme_font_size_override("font_size", 17)
 
 func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
 	var button := Button.new()
@@ -1152,11 +1301,13 @@ func _return_to_main_menu() -> void:
 	game_started = false
 	game_result_shown = false
 	for child in get_children():
-		if child != screen_layer:
+		if child != screen_layer and child != music_player and child != crash_player:
 			child.queue_free()
 	for child in screen_layer.get_children():
 		child.queue_free()
 	player = null
+	cockpit_view = false
+	game_camera = null
 	opponents.clear()
 	camera_rig = null
 	game_ui_layer = null
@@ -1178,10 +1329,12 @@ func _set_loading_status(message: String) -> void:
 
 func _start_game(mode: String) -> void:
 	for child in get_children():
-		if child != screen_layer:
+		if child != screen_layer and child != music_player and child != crash_player:
 			child.queue_free()
 	for child in screen_layer.get_children():
 		child.queue_free()
+	cockpit_view = false
+	game_camera = null
 	current_mode = mode
 	game_started = true
 	game_result_shown = false
@@ -1443,6 +1596,7 @@ func _build_free_drive_map() -> void:
 			add_child(walk_z)
 		for dash in range(-18, 19):
 			lane_transforms.append(Transform3D(Basis(), Vector3(grid * 100.0, 0.04, dash * 24.0)))
+			lane_transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(dash * 24.0, 0.04, grid * 100.0)))
 		await get_tree().process_frame
 
 	# All 333 lane dashes remain present, but render as one instanced draw.
@@ -1505,7 +1659,19 @@ func _build_free_drive_map() -> void:
 	crown_batch.mesh = crown_mesh
 	crown_batch.instance_count = 55
 	for i in range(55):
-		var at := Vector3(randf_range(-420, 420), 0, randf_range(-420, 420))
+		var at := Vector3.ZERO
+		var valid_spot := false
+		for attempt in range(120):
+			at = Vector3(randf_range(-420, 420), 0, randf_range(-420, 420))
+			var nearest_x_road := roundf(at.x / 100.0) * 100.0
+			var nearest_z_road := roundf(at.z / 100.0) * 100.0
+			# Keep trees clear of the 22 m road and adjacent sidewalk corridors.
+			if absf(at.x - nearest_x_road) < 20.0 or absf(at.z - nearest_z_road) < 20.0:
+				continue
+			valid_spot = true
+			break
+		if not valid_spot:
+			at = Vector3(34.0 + float(i % 5) * 3.0, 0, 34.0 + float(i / 5) * 3.0)
 		trunk_batch.set_instance_transform(i, Transform3D(Basis(), at + Vector3(0, 1.5, 0)))
 		crown_batch.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(2.0, 2.6, 2.0)), at + Vector3(0, 3.6, 0)))
 		if i % 8 == 7:
@@ -1877,9 +2043,10 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		lamp.position = Vector3(side * car_width * 0.33, 0.80, -car_length * 0.525)
 		lamp.rotation_degrees = Vector3(0, 0, 0)
 		lamp.light_color = Color(0.82, 0.91, 1.0)
-		lamp.light_energy = 2.2
-		lamp.spot_range = 28.0
-		lamp.spot_angle = 34.0
+		lamp.light_energy = 8.5
+		lamp.spot_range = 58.0
+		lamp.spot_angle = 46.0
+		lamp.spot_attenuation = 0.82
 		lamp.visible = is_player and headlights_enabled
 		car.add_child(lamp)
 		headlight_nodes.append(lamp)
@@ -1954,6 +2121,15 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.set_meta("crumple_zones", crumple_zones)
 	_add_car_panel(car, Vector3(0, 0.44, -car_length * 0.51), Vector3(car_width + 0.18, 0.16, 0.20), Color(0.16, 0.18, 0.20), 0.82)
 	_add_car_panel(car, Vector3(0, 0.44, car_length * 0.51), Vector3(car_width + 0.18, 0.16, 0.20), Color(0.16, 0.18, 0.20), 0.82)
+	var engine_audio := AudioStreamPlayer3D.new()
+	engine_audio.name = "EngineAudio"
+	engine_audio.stream = engine_stream
+	engine_audio.unit_size = 8.0
+	engine_audio.max_distance = 75.0
+	engine_audio.volume_db = -24.0
+	car.add_child(engine_audio)
+	engine_audio.play()
+	car.set_meta("engine_audio", engine_audio)
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
@@ -2033,6 +2209,10 @@ func _animate_car_visuals(delta: float) -> void:
 	for car in cars:
 		var forward := -car.global_transform.basis.z
 		var speed := car.linear_velocity.dot(forward)
+		var engine_audio := car.get_meta("engine_audio") as AudioStreamPlayer3D
+		if is_instance_valid(engine_audio):
+			engine_audio.pitch_scale = clampf(0.72 + absf(speed) / 42.0, 0.72, 1.85)
+			engine_audio.volume_db = -27.0 + clampf(absf(speed) / 34.0, 0.0, 1.0) * 13.0
 		var spin := float(car.get_meta("wheel_spin", 0.0)) + speed / 0.39 * delta
 		car.set_meta("wheel_spin", spin)
 		var wheel_pivots: Variant = car.get_meta("wheel_pivots", [])
@@ -2226,17 +2406,31 @@ func _ai_raycast_avoidance(car: RigidBody3D) -> Vector3:
 func _build_camera() -> void:
 	camera_rig = Node3D.new()
 	add_child(camera_rig)
-	var camera := Camera3D.new()
-	camera.position = Vector3(0, 7, 12)
-	camera.rotation_degrees = Vector3(-18, 0, 0)
-	camera.current = true
-	camera.fov = 72
-	camera_rig.add_child(camera)
+	game_camera = Camera3D.new()
+	game_camera.position = Vector3(0, 7, 12)
+	game_camera.rotation_degrees = Vector3(-18, 0, 0)
+	game_camera.current = true
+	game_camera.fov = 72
+	camera_rig.add_child(game_camera)
+
+func _toggle_camera_view() -> void:
+	cockpit_view = not cockpit_view
+	if is_instance_valid(view_button):
+		view_button.text = "VIEW  ·  COCKPIT" if cockpit_view else "VIEW  ·  CHASE"
 
 func _update_camera(delta: float) -> void:
-	var desired := player.global_position + Vector3(0, 7, 11)
-	camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-4.0 * delta))
-	camera_rig.look_at(player.global_position + Vector3(0, 0.8, 0), Vector3.UP)
+	if cockpit_view:
+		camera_rig.global_position = player.global_position
+		camera_rig.global_rotation = player.global_rotation
+		game_camera.position = Vector3(-0.31, 1.31, -0.22)
+		game_camera.rotation = Vector3.ZERO
+		game_camera.fov = 82
+	else:
+		var desired := player.global_position + Vector3(0, 7, 11)
+		camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-4.0 * delta))
+		camera_rig.look_at(player.global_position + Vector3(0, 0.8, 0), Vector3.UP)
+		game_camera.position = Vector3.ZERO
+		game_camera.fov = 72
 
 func _count_live_opponents() -> int:
 	var active := 0
@@ -2257,10 +2451,15 @@ func _build_ui() -> void:
 	game_ui_layer = layer
 	add_child(layer)
 	var panel := ColorRect.new()
-	panel.color = Color(0.025, 0.03, 0.035, 0.72)
+	panel.color = Color(0.012, 0.022, 0.028, 0.88)
 	panel.position = Vector2(18, 18)
-	panel.size = Vector2(285, 142)
+	panel.size = Vector2(310, 154)
 	layer.add_child(panel)
+	var accent := ColorRect.new()
+	accent.color = Color(0.25, 0.82, 0.56)
+	accent.position = Vector2(18, 18)
+	accent.size = Vector2(5, 154)
+	layer.add_child(accent)
 
 	hud = Label.new()
 	hud.position = Vector2(32, 22)
@@ -2305,6 +2504,13 @@ func _build_ui() -> void:
 	headlight_button.size = Vector2(150, 44)
 	headlight_button.pressed.connect(_toggle_player_headlights)
 	layer.add_child(headlight_button)
+	view_button = Button.new()
+	view_button.text = "VIEW  ·  CHASE"
+	view_button.position = Vector2(490, 22)
+	view_button.size = Vector2(160, 44)
+	view_button.pressed.connect(_toggle_camera_view)
+	layer.add_child(view_button)
+	_apply_ui_theme(layer)
 	var exit_button := Button.new()
 	exit_button.text = "EXIT TO MENU"
 	exit_button.position = Vector2(1050, 20)
@@ -2516,6 +2722,7 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 		var relative_speed: float = (car.linear_velocity - rival.linear_velocity).length()
 		if relative_speed < 6.0:
 			return
+		_play_crash_sound(car, relative_speed)
 		if now - float(car.get_meta("last_hit_time", -10.0)) > 0.38:
 			car.set_meta("last_hit_time", now)
 			_apply_car_damage(car, _impact_damage(relative_speed, 5.5), rival.global_position)
@@ -2528,6 +2735,7 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 			return
 		car.set_meta("last_hit_time", now)
 		var impact_point := car.global_position + car.linear_velocity.normalized() * 1.4
+		_play_crash_sound(car, impact_speed)
 		_apply_car_damage(car, _impact_damage(impact_speed, 7.5), impact_point)
 
 func _impact_damage(speed: float, threshold: float) -> float:
