@@ -2051,7 +2051,7 @@ func _animate_car_visuals(delta: float) -> void:
 			var pivot := wheel_pivots[wheel_index] as Node3D
 			var spinner := wheel_spinners[wheel_index] as Node3D
 			if is_instance_valid(pivot) and is_instance_valid(spinner):
-				pivot.rotation.y = steer_amount * 0.34 if wheel_index < 2 else 0.0
+				pivot.rotation.y = steer_amount * 0.34 if pivot.position.z < 0.0 else 0.0
 				spinner.rotation.x = spin
 		var steering_visual := car.get_meta("steering_wheel_visual") as Node3D
 		if is_instance_valid(steering_visual):
