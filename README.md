@@ -1,6 +1,6 @@
-# Demolition Derby
+# DriveMaster
 
-A mobile-first 3D demolition derby prototype built in Godot 4.3. The project is intentionally unbranded for now.
+A mobile-first 3D driving, racing and demolition prototype built in Godot 4.3. The project is intentionally unbranded for now.
 
 ## Current prototype
 - 3D dirt arena with perimeter barriers and concrete obstacles
@@ -25,6 +25,8 @@ Vehicle models currently use procedural Godot meshes so development can continue
 These are temporary procedural models intended to be replaced or refined when custom Blender assets are available.
 
 ## City environment
+
+The updated procedural city adds lit storefronts, roof structures, windows on all building faces, two-direction road markings and street lamps placed along sidewalks.
 
 The free-drive city uses a road-grid layout with lane markings in both directions, sidewalks, varied building blocks and street lighting. Procedural tree placement rejects road corridors and nearby sidewalk zones so trees do not spawn on the drivable streets.
 
