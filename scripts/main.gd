@@ -1996,13 +1996,32 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.max_contacts_reported = 12
 	car.collision_layer = 1
 	car.collision_mask = 1
+	# Give every car a guaranteed chassis collider before adding visual or soft-body parts.
+	# The deformation zones are supplementary; they must never be the only collision.
+	var chassis_collision := CollisionShape3D.new()
+	var chassis_shape := BoxShape3D.new()
+	chassis_shape.size = Vector3(car_width + 0.10, 0.82, car_length + 0.10)
+	chassis_collision.shape = chassis_shape
+	chassis_collision.position = Vector3(0, 0.66, 0)
+	car.add_child(chassis_collision)
+	car.set_meta("chassis_collision", chassis_collision)
+
 	if parent == null:
 		add_child(car)
 	else:
 		parent.add_child(car)
 
 	var body_mesh := MeshInstance3D.new()
-	body_mesh.mesh = _create_body_shell(car_width, car_length)
+	var generated_shell := _create_body_shell(car_width, car_length)
+	if generated_shell == null or generated_shell.get_surface_count() == 0:
+		# Visible fallback keeps cars renderable even if procedural shell generation fails.
+		var fallback_shell := BoxMesh.new()
+		fallback_shell.size = Vector3(car_width, 0.72, car_length)
+		generated_shell = ArrayMesh.new()
+		var fallback_tool := SurfaceTool.new()
+		fallback_tool.create_from(fallback_shell, 0)
+		generated_shell = fallback_tool.commit()
+	body_mesh.mesh = generated_shell
 	var paint_material := StandardMaterial3D.new()
 	paint_material.albedo_color = paint
 	paint_material.metallic = 0.74
@@ -2014,8 +2033,10 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	body_mesh.material_override = paint_material
 	body_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	car.add_child(body_mesh)
-	var shell_arrays: Array = body_mesh.mesh.surface_get_arrays(0)
-	var shell_vertices: PackedVector3Array = shell_arrays[Mesh.ARRAY_VERTEX]
+	var shell_vertices := PackedVector3Array()
+	if body_mesh.mesh != null and body_mesh.mesh.get_surface_count() > 0:
+		var shell_arrays: Array = body_mesh.mesh.surface_get_arrays(0)
+		shell_vertices = shell_arrays[Mesh.ARRAY_VERTEX]
 	car.set_meta("body_mesh", body_mesh)
 	var upgrade_levels := _get_upgrade_levels(profile_index) if is_player else {"engine": 0, "handling": 0, "armor": 0}
 	var engine_level := int(upgrade_levels.get("engine", 0))
