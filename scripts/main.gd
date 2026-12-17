@@ -60,6 +60,9 @@ var race_ai_finished := false
 var selected_car_index := 0
 var preview_car: RigidBody3D
 var game_result_shown := false
+var derby_round_active := false
+var developer_invulnerable := false
+var developer_ai_enabled := true
 var game_ui_layer: CanvasLayer
 var wallet := 0
 var owned_cars: Array = [0]
@@ -1346,6 +1349,7 @@ func _start_game(mode: String) -> void:
 	current_mode = mode
 	game_started = true
 	game_result_shown = false
+	derby_round_active = false
 	reward_paid_this_event = false
 	opponent_corner_label = null
 	derby_total_opponents = 0
@@ -1368,6 +1372,8 @@ func _start_game(mode: String) -> void:
 	if current_mode == "DERBY" or current_mode == "RACE":
 		_set_loading_status("BUILDING OPPONENT CARS")
 		await _build_opponents()
+		if current_mode == "DERBY":
+			derby_round_active = opponents.size() > 0
 	_set_loading_status("STARTING CAMERA AND CONTROLS")
 	_build_camera()
 	_build_ui()
@@ -1386,14 +1392,15 @@ func _physics_process(delta: float) -> void:
 	_drive_player(delta)
 	_update_camera(delta)
 	_update_hud()
-	for rival in opponents.duplicate():
-		if is_instance_valid(rival) and not rival.get_meta("wrecked", false):
-			_drive_ai(rival, delta)
+	if developer_ai_enabled:
+		for rival in opponents.duplicate():
+			if is_instance_valid(rival) and not rival.get_meta("wrecked", false):
+				_drive_ai(rival, delta)
 	if not game_started:
 		return
 	if current_mode == "RACE" and not race_finished:
 		_update_race_progress()
-	elif current_mode == "DERBY" and _count_live_opponents() == 0:
+	elif current_mode == "DERBY" and derby_round_active and opponents.size() > 0 and _count_live_opponents() == 0:
 		_show_game_result("YOU WIN!", "Every opponent has been eliminated.")
 
 func _build_scenery() -> void:
@@ -2136,32 +2143,37 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(side * car_width * 0.52, 1.02, -0.30), Vector3(0.20, 0.10, 0.16), paint, 0.65)
 		_add_car_panel(car, Vector3(side * car_width * 0.53, 0.96, -0.30), Vector3(0.11, 0.08, 0.10), dark_trim, 0.82)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.78, 0.02), Vector3(0.035, 0.025, 0.42), dark_trim, 0.75)
-	# Transparent blue-tinted windows, kept as separate simple panes.
+	# Glazing is fitted inside the cabin frame, not floating outside it.
 	var glass_material := StandardMaterial3D.new()
-	glass_material.albedo_color = Color(0.12, 0.27, 0.34, 0.42)
-	glass_material.metallic = 0.12
-	glass_material.roughness = 0.12
+	glass_material.albedo_color = Color(0.075, 0.16, 0.21, 0.78)
+	glass_material.metallic = 0.18
+	glass_material.roughness = 0.16
 	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var glass_center_y := 1.12 + cabin_height * 0.12
+	var glass_height := cabin_height * 1.36
 	var windshield := MeshInstance3D.new()
 	var windshield_mesh := BoxMesh.new()
-	windshield_mesh.size = Vector3(cabin_width * 0.78, cabin_height * 1.05, 0.035)
+	windshield_mesh.size = Vector3(cabin_width * 0.88, glass_height, 0.045)
 	windshield.mesh = windshield_mesh
-	windshield.position = Vector3(0, 1.17, -cabin_length * 0.49)
+	windshield.position = Vector3(0, glass_center_y, -cabin_length * 0.455)
+	windshield.rotation.x = deg_to_rad(-12)
 	windshield.material_override = glass_material
 	car.add_child(windshield)
 	var rear_glass := MeshInstance3D.new()
 	var rear_mesh := BoxMesh.new()
-	rear_mesh.size = Vector3(cabin_width * 0.76, cabin_height * 0.92, 0.035)
+	rear_mesh.size = Vector3(cabin_width * 0.84, glass_height * 0.92, 0.045)
 	rear_glass.mesh = rear_mesh
-	rear_glass.position = Vector3(0, 1.17, cabin_length * 0.48)
+	rear_glass.position = Vector3(0, glass_center_y, cabin_length * 0.455)
+	rear_glass.rotation.x = deg_to_rad(12)
 	rear_glass.material_override = glass_material
 	car.add_child(rear_glass)
 	for side in [-1.0, 1.0]:
 		var side_window := MeshInstance3D.new()
 		var window_mesh := BoxMesh.new()
-		window_mesh.size = Vector3(0.035, cabin_height * 0.95, cabin_length * 0.64)
+		window_mesh.size = Vector3(0.035, glass_height * 0.96, cabin_length * 0.78)
 		side_window.mesh = window_mesh
-		side_window.position = Vector3(side * (cabin_width * 0.50 + 0.012), 1.12, -0.06)
+		side_window.position = Vector3(side * cabin_width * 0.455, glass_center_y, 0.0)
 		side_window.material_override = glass_material
 		car.add_child(side_window)
 		_add_car_panel(car, Vector3(side * car_width * 0.505, 0.72, 0.0), Vector3(0.028, 0.028, 0.62), Color(0.76, 0.79, 0.82), 0.82)
@@ -2713,6 +2725,9 @@ func _add_car_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, color: C
 		material.emission_energy_multiplier = 0.7
 	part.material_override = material
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	part.set_meta("deformable", true)
+	part.set_meta("rest_position", at)
+	part.set_meta("rest_scale", part.scale)
 	car.add_child(part)
 
 func _build_race_route() -> void:
@@ -2855,6 +2870,8 @@ func _impact_damage(speed: float, threshold: float) -> float:
 	return clampf(pow(maxf(0.0, speed - threshold), 1.32) * 0.58, 0.0, 34.0)
 
 func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) -> void:
+	if car == player and developer_invulnerable:
+		return
 	var durability := maxf(0.0, float(car.get_meta("durability", 100.0)) - amount)
 	car.set_meta("durability", durability)
 	var body_mesh := car.get_meta("body_mesh") as MeshInstance3D
@@ -2874,7 +2891,7 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 		var rest: Vector3 = structure_rest[node_index]
 		var distance := rest.distance_to(hit_center)
 		var influence := exp(-distance * distance / 1.8)
-		var deformed_node: Vector3 = rest - impact_direction * dent_depth * influence
+		var deformed_node: Vector3 = structure_nodes[node_index] - impact_direction * dent_depth * influence
 		deformed_node.y -= dent_depth * influence * 0.28
 		structure_nodes[node_index] = deformed_node
 	car.set_meta("structure_nodes", structure_nodes)
@@ -2906,14 +2923,16 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	for child in car.get_children():
 		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
 			var panel: MeshInstance3D = child
-			var offset: Vector3 = panel.position - hit_center
+			var rest_position: Vector3 = panel.get_meta("rest_position", panel.position)
+			var offset: Vector3 = rest_position - hit_center
 			var distance: float = Vector2(offset.x, offset.z).length()
 			var influence: float = exp(-distance * distance / 2.2)
 			if influence > 0.06:
-				panel.position -= impact_direction * dent_depth * influence * 0.72
-				panel.position.y = maxf(0.36, panel.position.y - dent_depth * influence * 0.16)
+				panel.position = rest_position - impact_direction * dent_depth * influence * 0.72
+				panel.position.y = maxf(0.36, rest_position.y - dent_depth * influence * 0.16)
 				panel.rotation.z += signf(-impact_direction.x) * dent_depth * influence * 0.20
-				panel.scale *= Vector3(1.0 - dent_depth * influence * 0.12, 1.0 - dent_depth * influence * 0.08, 1.0 - dent_depth * influence * 0.10)
+				var rest_scale: Vector3 = panel.get_meta("rest_scale", panel.scale)
+				panel.scale = rest_scale * Vector3(1.0 - dent_depth * influence * 0.12, 1.0 - dent_depth * influence * 0.08, 1.0 - dent_depth * influence * 0.10)
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.62 and not car.get_meta("smoke_created", false):
 		_create_engine_smoke(car)
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false):
