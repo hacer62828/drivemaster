@@ -2216,15 +2216,15 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 func _generate_car_structure(car: RigidBody3D, width: float, length: float) -> void:
 	var nodes: Array[Vector3] = []
 	var beams: Array[Vector2i] = []
-	var longitudinal_steps := 5
-	var lateral_steps := 3
-	var vertical_steps := 2
+	var longitudinal_steps := 10
+	var lateral_steps := 5
+	var vertical_steps := 4
 	for z_index in range(longitudinal_steps):
 		var z := lerpf(-length * 0.48, length * 0.48, float(z_index) / float(longitudinal_steps - 1))
 		for x_index in range(lateral_steps):
 			var x := lerpf(-width * 0.46, width * 0.46, float(x_index) / float(lateral_steps - 1))
 			for y_index in range(vertical_steps):
-				var y := 0.48 + float(y_index) * 0.48
+				var y := 0.46 + float(y_index) * 0.32
 				nodes.append(Vector3(x, y, z))
 	for z_index in range(longitudinal_steps):
 		for x_index in range(lateral_steps):
