@@ -180,6 +180,8 @@ func _input(event: InputEvent) -> void:
 			else: _end_node_grab()
 		elif event is InputEventMouseMotion and grabbed_node_index >= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			_drag_grabbed_node(event.position)
+		if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton or event is InputEventMouseMotion:
+			return
 	if vr_preview_active:
 		if event is InputEventScreenDrag and bool(vr_preview_settings.get("head_look", true)):
 			vr_preview_yaw = clampf(vr_preview_yaw - event.relative.x * 0.12, -65.0, 65.0)
@@ -1372,6 +1374,11 @@ func _start_game(mode: String) -> void:
 	for child in screen_layer.get_children():
 		child.queue_free()
 	cockpit_view = false
+	node_tools_enabled = false
+	grabbed_node_index = -1
+	node_debug_mesh = null
+	node_beam_mesh = null
+	free_drive_restart_button = null
 	game_camera = null
 	current_mode = mode
 	game_started = true
@@ -2395,6 +2402,7 @@ func _drag_grabbed_node(screen_position: Vector2) -> void:
 	var displacement := local_target - original
 	nodes[grabbed_node_index] = original + Vector3(clampf(displacement.x, -3.2, 3.2), clampf(displacement.y, -2.6, 2.6), clampf(displacement.z, -3.2, 3.2))
 	grabbed_node_car.set_meta("structure_nodes", nodes)
+	_refresh_shell_from_nodes(grabbed_node_car)
 	grabbed_node_car.apply_torque(Vector3(displacement.z, displacement.x, -displacement.y) * 900.0)
 
 func _end_node_grab() -> void:
@@ -3100,6 +3108,20 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.62 and not car.get_meta("smoke_created", false): _create_engine_smoke(car)
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false): _create_engine_fire(car)
 	if durability <= 0.0: _destroy_car(car)
+
+func _refresh_shell_from_nodes(car: RigidBody3D) -> void:
+	var body_mesh := car.get_meta("body_mesh") as MeshInstance3D
+	if not is_instance_valid(body_mesh): return
+	var base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
+	var nodes: Array = car.get_meta("structure_nodes", [])
+	var rest_nodes: Array = car.get_meta("structure_rest_nodes", [])
+	if base.is_empty(): return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for vertex in base:
+		st.add_vertex(vertex + _sample_node_deformation(nodes, rest_nodes, vertex))
+	st.generate_normals()
+	body_mesh.mesh = st.commit()
 
 func _sample_node_deformation(nodes: Array, rest_nodes: Array, vertex: Vector3) -> Vector3:
 	var weighted := Vector3.ZERO
