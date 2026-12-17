@@ -2556,6 +2556,8 @@ func _add_ellipsoid_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, co
 	part.mesh = sphere
 	part.position = at
 	part.scale = dimensions
+	part.set_meta("rest_position", at)
+	part.set_meta("rest_scale", dimensions)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.metallic = metallic
