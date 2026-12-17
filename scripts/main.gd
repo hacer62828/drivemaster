@@ -39,6 +39,8 @@ var count_label: Label
 var camera_rig: Node3D
 var game_camera: Camera3D
 var cockpit_view := false
+var camera_orbit_yaw := 0.0
+var camera_orbit_pitch := 24.0
 var view_button: Button
 var music_player: AudioStreamPlayer
 var crash_player: AudioStreamPlayer3D
@@ -170,6 +172,9 @@ func _input(event: InputEvent) -> void:
 			touch_points.erase(event.index)
 		_update_touch_controls()
 	elif event is InputEventScreenDrag:
+		if game_started and event.position.y < get_viewport().get_visible_rect().size.y * 0.68:
+			camera_orbit_yaw = wrapf(camera_orbit_yaw - event.relative.x * 0.22, -180.0, 180.0)
+			camera_orbit_pitch = clampf(camera_orbit_pitch - event.relative.y * 0.16, 8.0, 58.0)
 		touch_points[event.index] = event.position
 		_update_touch_controls()
 
@@ -1976,9 +1981,16 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.set_meta("smoke_created", false)
 	car.set_meta("fire_created", false)
 
-	# Cartoon-like low-poly body: flat bonnet, raised block cabin and square rear deck.
-	_add_car_panel(car, Vector3(0, 0.76, -car_length * 0.29), Vector3(car_width * 0.94, 0.30, car_length * 0.39), paint, 0.48)
-	_add_car_panel(car, Vector3(0, 0.75, car_length * 0.32), Vector3(car_width * 0.92, 0.28, car_length * 0.30), paint, 0.48)
+	# Sculpted upper body panels give each procedural car a more finished silhouette.
+	var class_name := str(profile.get("class", "")).to_upper()
+	var hood_height := 0.76 if class_name.contains("SUPERCAR") or class_name.contains("HYPER") else 0.79
+	_add_car_panel(car, Vector3(0, hood_height, -car_length * 0.29), Vector3(car_width * 0.94, 0.24, car_length * 0.39), paint, 0.58)
+	_add_car_panel(car, Vector3(0, 0.75, car_length * 0.32), Vector3(car_width * 0.92, 0.25, car_length * 0.30), paint, 0.58)
+	# Raised wheel-arch shoulders and lower sill pieces add volume without Blender meshes.
+	for side in [-1.0, 1.0]:
+		for wheel_z in [-car_length * 0.32, car_length * 0.32]:
+			_add_ellipsoid_panel(car, Vector3(side * car_width * 0.43, 0.76, wheel_z), Vector3(0.17, 0.22, 0.58), paint.lightened(0.035), 0.48, true)
+		_add_car_panel(car, Vector3(side * car_width * 0.49, 0.51, 0.02), Vector3(0.12, 0.13, car_length * 0.56), paint.darkened(0.18), 0.45)
 	# Open cabin frame: transparent panes stay visible instead of being hidden by a solid cabin block.
 	for side in [-1.0, 1.0]:
 		_add_car_panel(car, Vector3(side * cabin_width * 0.49, 1.14, -cabin_length * 0.45), Vector3(0.12, cabin_height * 1.78, 0.13), paint.darkened(0.08), 0.35)
@@ -1991,6 +2003,28 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(side * car_width * 0.33, 0.77, -car_length * 0.48), Vector3(0.25, 0.12, 0.07), Color(0.88, 0.94, 1.0), 0.10, true)
 		_add_car_panel(car, Vector3(side * car_width * 0.33, 0.77, car_length * 0.48), Vector3(0.25, 0.11, 0.07), Color(0.90, 0.035, 0.018), 0.10, true)
 
+	# Distinct body details by vehicle class, using only primitive meshes.
+	if class_name.contains("PICKUP"):
+		for side in [-1.0, 1.0]:
+			_add_car_panel(car, Vector3(side * car_width * 0.43, 0.91, car_length * 0.31), Vector3(0.09, 0.42, car_length * 0.29), paint.darkened(0.08), 0.42)
+		_add_car_panel(car, Vector3(0, 0.86, car_length * 0.46), Vector3(car_width * 0.86, 0.38, 0.10), paint, 0.48)
+		_add_car_panel(car, Vector3(0, 0.67, car_length * 0.28), Vector3(car_width * 0.72, 0.035, car_length * 0.27), Color(0.12, 0.14, 0.15), 0.72)
+	elif class_name.contains("ROADSTER"):
+		_add_car_panel(car, Vector3(0, 1.10 + cabin_height * 0.84, 0.02), Vector3(cabin_width * 0.82, 0.045, cabin_length * 0.54), Color(0.055, 0.065, 0.075), 0.48)
+	elif class_name.contains("SUPERCAR") or class_name.contains("HYPER") or class_name.contains("EXOTIC"):
+		_add_car_panel(car, Vector3(0, 0.48, -car_length * 0.48), Vector3(car_width * 0.76, 0.13, 0.20), Color(0.035, 0.045, 0.055), 0.82)
+		_add_car_panel(car, Vector3(0, 0.98, car_length * 0.45), Vector3(car_width * 0.72, 0.055, 0.12), paint, 0.7)
+	else:
+		# Sedan and hatchback door handles and central door seams.
+		for side in [-1.0, 1.0]:
+			for door_z in [-cabin_length * 0.22, cabin_length * 0.30]:
+				_add_car_panel(car, Vector3(side * (cabin_width * 0.51 + 0.012), 0.91, door_z), Vector3(0.035, 0.035, 0.20), Color(0.12, 0.14, 0.16), 0.78)
+	# Front fascia: paired glassy lamps, grille slats and rear light bars.
+	for side in [-1.0, 1.0]:
+		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.34, 0.76, -car_length * 0.515), Vector3(0.23, 0.14, 0.075), Color(0.78, 0.88, 1.0), 0.28, false, true)
+		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.34, 0.76, car_length * 0.515), Vector3(0.22, 0.105, 0.07), Color(0.95, 0.035, 0.018), 0.18, true, true)
+	for grille_line in range(4):
+		_add_car_panel(car, Vector3(0, 0.56 + grille_line * 0.045, -car_length * 0.532), Vector3(car_width * 0.43, 0.018, 0.035), Color(0.30, 0.34, 0.38), 0.82)
 	# Four separate wheel assemblies allow visible steering and rotation.
 	var wheel_pivots: Array[Node3D] = []
 	var wheel_spinners: Array[Node3D] = []
@@ -2150,6 +2184,10 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(0, 1.16, car_length * 0.37), Vector3(car_width * 0.62, 0.06, 0.08), dark_trim, 0.86)
 
 
+	# A lightweight procedural chassis lattice is generated for every catalog car.
+	# Nodes are structural sample points; beams define the connections used by later
+	# soft-body simulation and are also deformed alongside the visible shell.
+	_generate_car_structure(car, car_width, car_length)
 	# Three overlapping crumple zones let the physical collision volume shorten on impact.
 	var crumple_zones: Array[CollisionShape3D] = []
 	for zone_index in range(3):
@@ -2174,6 +2212,33 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.set_meta("engine_audio", engine_audio)
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
+
+func _generate_car_structure(car: RigidBody3D, width: float, length: float) -> void:
+	var nodes: Array[Vector3] = []
+	var beams: Array[Vector2i] = []
+	var longitudinal_steps := 5
+	var lateral_steps := 3
+	var vertical_steps := 2
+	for z_index in range(longitudinal_steps):
+		var z := lerpf(-length * 0.48, length * 0.48, float(z_index) / float(longitudinal_steps - 1))
+		for x_index in range(lateral_steps):
+			var x := lerpf(-width * 0.46, width * 0.46, float(x_index) / float(lateral_steps - 1))
+			for y_index in range(vertical_steps):
+				var y := 0.48 + float(y_index) * 0.48
+				nodes.append(Vector3(x, y, z))
+	for z_index in range(longitudinal_steps):
+		for x_index in range(lateral_steps):
+			for y_index in range(vertical_steps):
+				var index := z_index * lateral_steps * vertical_steps + x_index * vertical_steps + y_index
+				if z_index + 1 < longitudinal_steps:
+					beams.append(Vector2i(index, index + lateral_steps * vertical_steps))
+				if x_index + 1 < lateral_steps:
+					beams.append(Vector2i(index, index + vertical_steps))
+				if y_index + 1 < vertical_steps:
+					beams.append(Vector2i(index, index + 1))
+	car.set_meta("structure_rest_nodes", nodes.duplicate())
+	car.set_meta("structure_nodes", nodes)
+	car.set_meta("structure_beams", beams)
 
 func _create_body_shell(width: float, length: float) -> ArrayMesh:
 	# Chunky cartoon body with a few broad flat sections; extra lengthwise rings
@@ -2465,12 +2530,17 @@ func _update_camera(delta: float) -> void:
 		camera_rig.global_position = player.global_position
 		camera_rig.global_rotation = player.global_rotation
 		game_camera.position = Vector3(-0.31, 1.31, -0.22)
-		game_camera.rotation = Vector3.ZERO
+		game_camera.rotation_degrees = Vector3(-camera_orbit_pitch * 0.35, camera_orbit_yaw, 0)
 		game_camera.fov = 82
 	else:
-		var desired := player.global_position + Vector3(0, 7, 11)
-		camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-4.0 * delta))
-		camera_rig.look_at(player.global_position + Vector3(0, 0.8, 0), Vector3.UP)
+		var yaw_radians := deg_to_rad(camera_orbit_yaw)
+		var pitch_radians := deg_to_rad(camera_orbit_pitch)
+		var distance := 11.5
+		var horizontal := cos(pitch_radians) * distance
+		var offset := Vector3(sin(yaw_radians) * horizontal, sin(pitch_radians) * distance + 1.8, cos(yaw_radians) * horizontal)
+		var desired := player.global_position + offset
+		camera_rig.global_position = camera_rig.global_position.lerp(desired, 1.0 - exp(-5.0 * delta))
+		camera_rig.look_at(player.global_position + Vector3(0, 0.85, 0), Vector3.UP)
 		game_camera.position = Vector3.ZERO
 		game_camera.fov = 72
 
@@ -2798,6 +2868,16 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	impact_direction = impact_direction.normalized()
 	var hit_center := Vector3(clampf(local_hit.x, -half_width, half_width), 0.70, clampf(local_hit.z, -half_length, half_length))
 	var dent_depth := clampf(amount * 0.014, 0.035, 0.46)
+	var structure_nodes: Array = car.get_meta("structure_nodes", [])
+	var structure_rest: Array = car.get_meta("structure_rest_nodes", [])
+	for node_index in range(mini(structure_nodes.size(), structure_rest.size())):
+		var rest: Vector3 = structure_rest[node_index]
+		var distance := rest.distance_to(hit_center)
+		var influence := exp(-distance * distance / 1.8)
+		var deformed_node: Vector3 = rest - impact_direction * dent_depth * influence
+		deformed_node.y -= dent_depth * influence * 0.28
+		structure_nodes[node_index] = deformed_node
+	car.set_meta("structure_nodes", structure_nodes)
 	# Collapse the nearest front, cabin or rear collision zone as the shell buckles.
 	var zones: Array = car.get_meta("crumple_zones", [])
 	if zones.size() == 3:
