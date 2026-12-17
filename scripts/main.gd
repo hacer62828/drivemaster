@@ -499,137 +499,146 @@ func _build_developer_lab() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	screen_layer.add_child(root)
 	developer_lab_root = root
-
 	var background := ColorRect.new()
 	background.color = Color(0.012, 0.016, 0.022, 0.985)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(background)
-
 	var panel := Panel.new()
 	panel.position = Vector2(40, 34)
 	panel.size = Vector2(1200, 652)
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.035, 0.044, 0.055, 0.98)
-	panel_style.border_color = Color(0.18, 0.25, 0.32, 1.0)
-	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(18)
-	panel.add_theme_stylebox_override("panel", panel_style)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.044, 0.055, 0.98)
+	style.border_color = Color(0.18, 0.25, 0.32, 1.0)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(18)
+	panel.add_theme_stylebox_override("panel", style)
 	root.add_child(panel)
-
 	var title := Label.new()
-	title.text = "DEVELOPER LAB"
+	title.text = "DRIVEMASTER  /  DEVELOPER TOOLS"
 	title.position = Vector2(32, 22)
-	title.size = Vector2(560, 46)
-	title.add_theme_font_size_override("font_size", 34)
+	title.size = Vector2(760, 46)
+	title.add_theme_font_size_override("font_size", 31)
 	title.add_theme_color_override("font_color", Color(0.94, 0.96, 0.99))
 	panel.add_child(title)
-
 	var subtitle := Label.new()
-	subtitle.text = "EXPERIMENTAL TOOLS  ·  LOCAL PREVIEW ONLY"
+	subtitle.text = "TEST CONTROLS  ·  SANDBOX UTILITIES  ·  LIVE SESSION DEBUG"
 	subtitle.position = Vector2(35, 67)
-	subtitle.size = Vector2(620, 28)
+	subtitle.size = Vector2(820, 28)
 	subtitle.add_theme_font_size_override("font_size", 15)
 	subtitle.add_theme_color_override("font_color", Color(0.52, 0.64, 0.73))
 	panel.add_child(subtitle)
-
 	var disable_button := Button.new()
 	disable_button.text = "DEVELOPER MODE: ON"
 	disable_button.position = Vector2(820, 28)
 	disable_button.size = Vector2(205, 46)
 	disable_button.pressed.connect(_toggle_developer_mode)
 	panel.add_child(disable_button)
-
 	var back_button := Button.new()
 	back_button.text = "BACK"
 	back_button.position = Vector2(1040, 28)
 	back_button.size = Vector2(125, 46)
 	back_button.pressed.connect(_close_developer_lab)
 	panel.add_child(back_button)
-
-	var profile_heading := Label.new()
-	profile_heading.text = "HEADSET VISUAL PREVIEW"
-	profile_heading.position = Vector2(34, 120)
-	profile_heading.size = Vector2(500, 32)
-	profile_heading.add_theme_font_size_override("font_size", 21)
-	profile_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
-	panel.add_child(profile_heading)
-
-	var profile_hint := Label.new()
-	profile_hint.text = "Choose the headset layout to simulate on this screen."
-	profile_hint.position = Vector2(36, 154)
-	profile_hint.size = Vector2(500, 26)
-	profile_hint.add_theme_font_size_override("font_size", 14)
-	profile_hint.add_theme_color_override("font_color", Color(0.60, 0.65, 0.71))
-	panel.add_child(profile_hint)
-
-	var profile_names := ["QUEST 2", "QUEST 3", "QUEST 3S"]
-	for i in range(profile_names.size()):
-		var profile_name: String = profile_names[i]
-		var profile_button := Button.new()
-		profile_button.text = profile_name
-		profile_button.position = Vector2(36 + i * 165, 198)
-		profile_button.size = Vector2(153, 66)
-		profile_button.add_theme_font_size_override("font_size", 17)
-		profile_button.pressed.connect(func(): _select_vr_preview_profile(profile_name))
-		panel.add_child(profile_button)
-
-	vr_preview_profile_label = Label.new()
-	vr_preview_profile_label.text = "SELECTED PRESET  ·  %s" % vr_preview_profile
-	vr_preview_profile_label.position = Vector2(38, 277)
-	vr_preview_profile_label.size = Vector2(485, 34)
-	vr_preview_profile_label.add_theme_font_size_override("font_size", 17)
-	vr_preview_profile_label.add_theme_color_override("font_color", Color(0.57, 0.84, 0.67))
-	panel.add_child(vr_preview_profile_label)
-
-	var preview_button := Button.new()
-	preview_button.text = "OPEN %s VISUAL PREVIEW" % vr_preview_profile
-	preview_button.position = Vector2(36, 330)
-	preview_button.size = Vector2(483, 72)
-	preview_button.add_theme_font_size_override("font_size", 19)
-	preview_button.pressed.connect(_open_vr_preview)
-	panel.add_child(preview_button)
-
-	var preview_note := Label.new()
-	preview_note.text = "Two-eye 3D mock-up. Not an OpenXR session and not an exact lens or performance replica."
-	preview_note.position = Vector2(38, 414)
-	preview_note.size = Vector2(480, 60)
-	preview_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	preview_note.add_theme_font_size_override("font_size", 14)
-	preview_note.add_theme_color_override("font_color", Color(0.62, 0.66, 0.72))
-	panel.add_child(preview_note)
-
-	var experiments_heading := Label.new()
-	experiments_heading.text = "EXPERIMENTAL FEATURES"
-	experiments_heading.position = Vector2(585, 120)
-	experiments_heading.size = Vector2(510, 32)
-	experiments_heading.add_theme_font_size_override("font_size", 21)
-	experiments_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
-	panel.add_child(experiments_heading)
-
-	var experiments_hint := Label.new()
-	experiments_hint.text = "These options affect the visual preview only."
-	experiments_hint.position = Vector2(587, 154)
-	experiments_hint.size = Vector2(500, 26)
-	experiments_hint.add_theme_font_size_override("font_size", 14)
-	experiments_hint.add_theme_color_override("font_color", Color(0.60, 0.65, 0.71))
-	panel.add_child(experiments_hint)
-
-	_add_developer_toggle(panel, "Touch head-look simulation", "head_look", Vector2(590, 202))
-	_add_developer_toggle(panel, "Floating VR dashboard HUD", "floating_hud", Vector2(590, 254))
-	_add_developer_toggle(panel, "Comfort vignette", "comfort_vignette", Vector2(590, 306))
-	_add_developer_toggle(panel, "Controller model markers", "controller_markers", Vector2(590, 358))
-	_add_developer_toggle(panel, "Controller pointer reticle", "controller_pointer", Vector2(590, 410))
-	_add_developer_toggle(panel, "Local preview FPS overlay", "debug_stats", Vector2(590, 462))
-
-	var footer := Label.new()
-	footer.text = "Developer settings are saved on this device. VR hardware features remain disabled until a real OpenXR build is added."
-	footer.position = Vector2(36, 555)
-	footer.size = Vector2(1080, 38)
-	footer.add_theme_font_size_override("font_size", 14)
-	footer.add_theme_color_override("font_color", Color(0.48, 0.55, 0.63))
-	panel.add_child(footer)
+	var gameplay_heading := Label.new()
+	gameplay_heading.text = "GAMEPLAY TESTING"
+	gameplay_heading.position = Vector2(36, 124)
+	gameplay_heading.size = Vector2(500, 32)
+	gameplay_heading.add_theme_font_size_override("font_size", 21)
+	gameplay_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
+	panel.add_child(gameplay_heading)
+	_dev_add_button(panel, "SPAWN TEST OPPONENT", Vector2(38, 174), _dev_spawn_opponent)
+	_dev_add_button(panel, "REPAIR PLAYER CAR", Vector2(38, 238), _dev_repair_player)
+	_dev_add_button(panel, "RESET PLAYER POSITION", Vector2(38, 302), _dev_reset_player)
+	_dev_add_button(panel, "ADD $10,000", Vector2(38, 366), _dev_add_cash)
+	var ai_button := Button.new()
+	ai_button.text = "AI DRIVING  ·  %s" % ("ON" if developer_ai_enabled else "OFF")
+	ai_button.position = Vector2(38, 430)
+	ai_button.size = Vector2(490, 52)
+	ai_button.pressed.connect(func():
+		developer_ai_enabled = not developer_ai_enabled
+		ai_button.text = "AI DRIVING  ·  %s" % ("ON" if developer_ai_enabled else "OFF")
+	)
+	panel.add_child(ai_button)
+	var damage_button := Button.new()
+	damage_button.text = "PLAYER DAMAGE  ·  %s" % ("OFF" if developer_invulnerable else "ON")
+	damage_button.position = Vector2(38, 494)
+	damage_button.size = Vector2(490, 52)
+	damage_button.pressed.connect(func():
+		developer_invulnerable = not developer_invulnerable
+		damage_button.text = "PLAYER DAMAGE  ·  %s" % ("OFF" if developer_invulnerable else "ON")
+	)
+	panel.add_child(damage_button)
+	var debug_heading := Label.new()
+	debug_heading.text = "LIVE DIAGNOSTICS"
+	debug_heading.position = Vector2(590, 124)
+	debug_heading.size = Vector2(500, 32)
+	debug_heading.add_theme_font_size_override("font_size", 21)
+	debug_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
+	panel.add_child(debug_heading)
+	var diagnostics := Label.new()
+	diagnostics.position = Vector2(592, 174)
+	diagnostics.size = Vector2(520, 250)
+	diagnostics.add_theme_font_size_override("font_size", 18)
+	diagnostics.add_theme_color_override("font_color", Color(0.68, 0.78, 0.84))
+	diagnostics.text = "ENGINE  ·  GODOT %s\nRENDERER  ·  %s\nDISPLAY  ·  %s\nFPS  ·  %d\nCARS IN SESSION  ·  %d\nMODE  ·  %s" % [Engine.get_version_info().string, RenderingServer.get_video_adapter_name(), str(DisplayServer.window_get_size()), Engine.get_frames_per_second(), opponents.size() + (1 if is_instance_valid(player) else 0), current_mode]
+	panel.add_child(diagnostics)
+	var note := Label.new()
+	note.text = "Tools are local testing utilities. Spawn and repair controls require an active gameplay session."
+	note.position = Vector2(592, 448)
+	note.size = Vector2(520, 72)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_font_size_override("font_size", 15)
+	note.add_theme_color_override("font_color", Color(0.56, 0.64, 0.72))
+	panel.add_child(note)
 	_apply_ui_theme(root)
 
+func _dev_add_button(parent: Control, caption: String, at: Vector2, action: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.position = at
+	button.size = Vector2(490, 52)
+	button.add_theme_font_size_override("font_size", 17)
+	button.pressed.connect(action)
+	parent.add_child(button)
+
+func _dev_spawn_opponent() -> void:
+	if not is_instance_valid(player):
+		return
+	var index := (selected_car_index + opponents.size() + 1) % CAR_CATALOG.size()
+	var profile: Dictionary = CAR_CATALOG[index]
+	var spawn := player.global_position + player.global_transform.basis.x * 7.0 + player.global_transform.basis.z * 9.0
+	spawn.y = 1.5
+	var rival := _make_car("Dev_Rival_%d" % opponents.size(), profile["paint"], spawn, false, index)
+	rival.set_meta("race_checkpoint", 0)
+	rival.set_meta("race_lap", 1)
+	rival.set_meta("race_finished", false)
+	opponents.append(rival)
+	derby_total_opponents = maxi(derby_total_opponents, opponents.size())
+	if current_mode == "DERBY":
+		derby_round_active = true
+	_update_opponent_counter()
+
+func _dev_repair_player() -> void:
+	if not is_instance_valid(player):
+		return
+	player.set_meta("durability", player.get_meta("max_durability", 100.0))
+	player.set_meta("wrecked", false)
+	for child in player.get_children():
+		if child.name in ["EngineSmoke", "EngineFlames", "WreckSmoke", "WreckFireBurst", "WreckSparks"]:
+			child.queue_free()
+
+func _dev_reset_player() -> void:
+	if not is_instance_valid(player):
+		return
+	player.global_position = Vector3(0, 1.5, 20)
+	player.rotation = Vector3.ZERO
+	player.linear_velocity = Vector3.ZERO
+	player.angular_velocity = Vector3.ZERO
+	_dev_repair_player()
+
+func _dev_add_cash() -> void:
+	wallet += 10000
+	_save_progress()
 func _add_developer_toggle(parent: Control, caption: String, setting_key: String, at: Vector2) -> void:
 	var toggle := CheckButton.new()
 	toggle.text = caption
