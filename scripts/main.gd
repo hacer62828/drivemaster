@@ -1982,8 +1982,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.set_meta("fire_created", false)
 
 	# Sculpted upper body panels give each procedural car a more finished silhouette.
-	var class_name := str(profile.get("class", "")).to_upper()
-	var hood_height := 0.76 if class_name.contains("SUPERCAR") or class_name.contains("HYPER") else 0.79
+	var vehicle_class := str(profile.get("class", "")).to_upper()
+	var hood_height := 0.76 if vehicle_class.contains("SUPERCAR") or vehicle_class.contains("HYPER") else 0.79
 	_add_car_panel(car, Vector3(0, hood_height, -car_length * 0.29), Vector3(car_width * 0.94, 0.24, car_length * 0.39), paint, 0.58)
 	_add_car_panel(car, Vector3(0, 0.75, car_length * 0.32), Vector3(car_width * 0.92, 0.25, car_length * 0.30), paint, 0.58)
 	# Raised wheel-arch shoulders and lower sill pieces add volume without Blender meshes.
@@ -2004,14 +2004,14 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(side * car_width * 0.33, 0.77, car_length * 0.48), Vector3(0.25, 0.11, 0.07), Color(0.90, 0.035, 0.018), 0.10, true)
 
 	# Distinct body details by vehicle class, using only primitive meshes.
-	if class_name.contains("PICKUP"):
+	if vehicle_class.contains("PICKUP"):
 		for side in [-1.0, 1.0]:
 			_add_car_panel(car, Vector3(side * car_width * 0.43, 0.91, car_length * 0.31), Vector3(0.09, 0.42, car_length * 0.29), paint.darkened(0.08), 0.42)
 		_add_car_panel(car, Vector3(0, 0.86, car_length * 0.46), Vector3(car_width * 0.86, 0.38, 0.10), paint, 0.48)
 		_add_car_panel(car, Vector3(0, 0.67, car_length * 0.28), Vector3(car_width * 0.72, 0.035, car_length * 0.27), Color(0.12, 0.14, 0.15), 0.72)
-	elif class_name.contains("ROADSTER"):
+	elif vehicle_class.contains("ROADSTER"):
 		_add_car_panel(car, Vector3(0, 1.10 + cabin_height * 0.84, 0.02), Vector3(cabin_width * 0.82, 0.045, cabin_length * 0.54), Color(0.055, 0.065, 0.075), 0.48)
-	elif class_name.contains("SUPERCAR") or class_name.contains("HYPER") or class_name.contains("EXOTIC"):
+	elif vehicle_class.contains("SUPERCAR") or vehicle_class.contains("HYPER") or vehicle_class.contains("EXOTIC"):
 		_add_car_panel(car, Vector3(0, 0.48, -car_length * 0.48), Vector3(car_width * 0.76, 0.13, 0.20), Color(0.035, 0.045, 0.055), 0.82)
 		_add_car_panel(car, Vector3(0, 0.98, car_length * 0.45), Vector3(car_width * 0.72, 0.055, 0.12), paint, 0.7)
 	else:
