@@ -67,6 +67,8 @@ var node_tools_enabled := false
 var grabbed_node_index := -1
 var grabbed_node_car: RigidBody3D
 var grab_plane := Plane()
+var grabbed_node_velocity := Vector3.ZERO
+var grabbed_node_last_tick_ms := 0
 var node_debug_mesh: MultiMeshInstance3D
 var node_beam_mesh: MeshInstance3D
 var free_drive_restart_button: Button
@@ -2267,7 +2269,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	# A lightweight procedural chassis lattice is generated for every catalog car.
 	# Nodes are structural sample points; beams define the connections used by later
 	# soft-body simulation and are also deformed alongside the visible shell.
-	_generate_car_structure(car, car_width, car_length)
+	_generate_car_structure(car, car_width, car_length, cabin_width, cabin_length, cabin_height)
 	# Three overlapping crumple zones let the physical collision volume shorten on impact.
 	var crumple_zones: Array[CollisionShape3D] = []
 	for zone_index in range(3):
@@ -2293,29 +2295,62 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
-func _generate_car_structure(car: RigidBody3D, width: float, length: float) -> void:
+func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabin_width: float, cabin_length: float, cabin_height: float) -> void:
 	var nodes: Array[Vector3] = []
 	var beams: Array[Vector2i] = []
 	var longitudinal_steps := 16
 	var lateral_steps := 7
 	var vertical_steps := 5
+	var plane_size := lateral_steps * vertical_steps
+	var roof_y := 1.12 + cabin_height * 0.88
 	for z_index in range(longitudinal_steps):
-		var z := lerpf(-length * 0.48, length * 0.48, float(z_index) / float(longitudinal_steps - 1))
+		var t := float(z_index) / float(longitudinal_steps - 1)
+		var z := lerpf(-length * 0.48, length * 0.48, t)
+		var end_taper := 0.91 + 0.09 * sin(PI * t)
+		var body_half := width * 0.5 * end_taper
+		var inside_cabin := absf(z) <= cabin_length * 0.53
 		for x_index in range(lateral_steps):
-			var x := lerpf(-width * 0.46, width * 0.46, float(x_index) / float(lateral_steps - 1))
+			var side := lerpf(-1.0, 1.0, float(x_index) / float(lateral_steps - 1))
 			for y_index in range(vertical_steps):
-				var y := 0.46 + float(y_index) * 0.32
-				nodes.append(Vector3(x, y, z))
+				var half_span := body_half
+				var y := 0.0
+				match y_index:
+					0:
+						half_span = body_half * 0.82
+						y = 0.43
+					1:
+						half_span = body_half * 0.96
+						y = 0.59
+					2:
+						half_span = body_half
+						y = 0.80
+					3:
+						half_span = cabin_width * 0.50 if inside_cabin else body_half * 0.70
+						y = 1.12 if inside_cabin else 0.85
+					4:
+						half_span = cabin_width * 0.46 if inside_cabin else body_half * 0.52
+						y = roof_y if inside_cabin else 0.88
+				nodes.append(Vector3(side * half_span, y, z))
+	# Connect the lattice in all three axes and brace each cell diagonally.
+	# This keeps the roof, cabin sides, sills and front/rear crumple sections linked.
 	for z_index in range(longitudinal_steps):
 		for x_index in range(lateral_steps):
 			for y_index in range(vertical_steps):
-				var index := z_index * lateral_steps * vertical_steps + x_index * vertical_steps + y_index
+				var index := z_index * plane_size + x_index * vertical_steps + y_index
 				if z_index + 1 < longitudinal_steps:
-					beams.append(Vector2i(index, index + lateral_steps * vertical_steps))
+					beams.append(Vector2i(index, index + plane_size))
 				if x_index + 1 < lateral_steps:
 					beams.append(Vector2i(index, index + vertical_steps))
 				if y_index + 1 < vertical_steps:
 					beams.append(Vector2i(index, index + 1))
+				if x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
+					beams.append(Vector2i(index, index + vertical_steps + 1))
+				if z_index + 1 < longitudinal_steps and y_index + 1 < vertical_steps:
+					beams.append(Vector2i(index, index + plane_size + 1))
+				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps:
+					beams.append(Vector2i(index, index + plane_size + vertical_steps))
+				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
+					beams.append(Vector2i(index, index + plane_size + vertical_steps + 1))
 	car.set_meta("structure_rest_nodes", nodes.duplicate())
 	car.set_meta("structure_nodes", nodes)
 	car.set_meta("structure_beams", beams)
@@ -2354,8 +2389,8 @@ func _toggle_node_tools() -> void:
 
 func _create_node_debug_visuals() -> void:
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.075
-	sphere.height = 0.15
+	sphere.radius = 0.105
+	sphere.height = 0.21
 	sphere.radial_segments = 6
 	sphere.rings = 4
 	var mat := StandardMaterial3D.new()
@@ -2402,7 +2437,7 @@ func _begin_node_grab(screen_position: Vector2) -> void:
 	var direction := game_camera.project_ray_normal(screen_position)
 	var nodes: Array = player.get_meta("structure_nodes", [])
 	var chosen := -1
-	var best := 0.8
+	var best := 1.15
 	for i in nodes.size():
 		var point: Vector3 = player.to_global(nodes[i])
 		var along := (point - origin).dot(direction)
@@ -2415,6 +2450,8 @@ func _begin_node_grab(screen_position: Vector2) -> void:
 		grabbed_node_index = chosen
 		grabbed_node_car = player
 		grab_plane = Plane(direction, player.to_global(nodes[chosen]))
+		grabbed_node_velocity = Vector3.ZERO
+		grabbed_node_last_tick_ms = Time.get_ticks_msec()
 
 func _drag_grabbed_node(screen_position: Vector2) -> void:
 	if grabbed_node_index < 0 or not is_instance_valid(grabbed_node_car) or not is_instance_valid(game_camera): return
@@ -2422,20 +2459,50 @@ func _drag_grabbed_node(screen_position: Vector2) -> void:
 	if hit == null: return
 	var nodes: Array = grabbed_node_car.get_meta("structure_nodes", [])
 	var rest: Array = grabbed_node_car.get_meta("structure_rest_nodes", [])
-	if grabbed_node_index >= nodes.size():
+	if grabbed_node_index >= nodes.size() or grabbed_node_index >= rest.size():
 		_end_node_grab()
 		return
-	var local_target := grabbed_node_car.to_local(hit)
 	var original: Vector3 = rest[grabbed_node_index]
+	var current: Vector3 = nodes[grabbed_node_index]
+	var local_target := grabbed_node_car.to_local(hit)
 	var displacement := local_target - original
-	nodes[grabbed_node_index] = original + Vector3(clampf(displacement.x, -3.2, 3.2), clampf(displacement.y, -2.6, 2.6), clampf(displacement.z, -3.2, 3.2))
+	var target := original + Vector3(clampf(displacement.x, -3.2, 3.2), clampf(displacement.y, -2.6, 2.6), clampf(displacement.z, -3.2, 3.2))
+	var local_delta: Vector3 = target - current
+	if local_delta.length_squared() < 0.000001: return
+	var now_ms := Time.get_ticks_msec()
+	var drag_seconds := clampf(float(now_ms - grabbed_node_last_tick_ms) / 1000.0, 0.012, 0.12)
+	var world_delta: Vector3 = grabbed_node_car.global_basis * local_delta
+	grabbed_node_velocity = (world_delta / drag_seconds).limit_length(28.0)
+	grabbed_node_last_tick_ms = now_ms
+	var anchor: Vector3 = rest[grabbed_node_index]
+	# Pull nearby structural nodes with the selected node so the body bends as a connected lattice.
+	for i in range(mini(nodes.size(), rest.size())):
+		var distance_squared: float = (rest[i] as Vector3).distance_squared_to(anchor)
+		var influence := exp(-distance_squared * 1.15)
+		if i == grabbed_node_index:
+			nodes[i] = target
+		else:
+			nodes[i] = (nodes[i] as Vector3) + local_delta * influence * 0.72
 	grabbed_node_car.set_meta("structure_nodes", nodes)
 	_refresh_shell_from_nodes(grabbed_node_car)
-	grabbed_node_car.apply_torque(Vector3(displacement.z, displacement.x, -displacement.y) * 900.0)
+	# Apply the hand movement to the rigid body at the selected node's offset.
+	# Off-center impulses naturally add rotation, allowing the car to be pulled or flung.
+	var impulse := world_delta * grabbed_node_car.mass * 1.25
+	var offset := grabbed_node_car.global_basis * current
+	grabbed_node_car.apply_impulse(impulse, offset)
 
 func _end_node_grab() -> void:
+	if grabbed_node_index >= 0 and is_instance_valid(grabbed_node_car):
+		var nodes: Array = grabbed_node_car.get_meta("structure_nodes", [])
+		if grabbed_node_index < nodes.size():
+			var local_node: Vector3 = nodes[grabbed_node_index]
+			var offset := grabbed_node_car.global_basis * local_node
+			var fling_impulse := grabbed_node_velocity * grabbed_node_car.mass * 0.42
+			grabbed_node_car.apply_impulse(fling_impulse, offset)
 	grabbed_node_index = -1
 	grabbed_node_car = null
+	grabbed_node_velocity = Vector3.ZERO
+	grabbed_node_last_tick_ms = 0
 
 func _restart_free_drive() -> void:
 	if current_mode != "FREE DRIVE" or not is_instance_valid(player): return
@@ -3151,6 +3218,20 @@ func _refresh_shell_from_nodes(car: RigidBody3D) -> void:
 		st.add_vertex(vertex + _sample_node_deformation(nodes, rest_nodes, vertex))
 	st.generate_normals()
 	body_mesh.mesh = st.commit()
+	# All body panels are driven by the same node field, including cabin pieces,
+	# bumpers, wheel arches and trim, rather than only deforming the central shell.
+	for child in car.get_children():
+		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
+			var panel := child as MeshInstance3D
+			var rest_position: Vector3 = panel.get_meta("rest_position", panel.position)
+			var rest_scale: Vector3 = panel.get_meta("rest_scale", panel.scale)
+			var panel_delta := _sample_node_deformation(nodes, rest_nodes, rest_position)
+			panel.position = rest_position + panel_delta
+			panel.scale = rest_scale * Vector3(
+				clampf(1.0 - absf(panel_delta.x) * 0.045, 0.72, 1.0),
+				clampf(1.0 - absf(panel_delta.y) * 0.045, 0.72, 1.0),
+				clampf(1.0 - absf(panel_delta.z) * 0.045, 0.72, 1.0)
+			)
 
 func _sample_node_deformation(nodes: Array, rest_nodes: Array, vertex: Vector3) -> Vector3:
 	var weighted := Vector3.ZERO
