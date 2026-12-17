@@ -2432,7 +2432,8 @@ func _create_body_shell(width: float, length: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var longitudinal := 18
-	var perimeter := 12
+	# Each generated ring contains exactly eight vertices.
+	var perimeter := 8
 	var rings: Array[PackedVector3Array] = []
 	for slice in range(longitudinal + 1):
 		var t := float(slice) / float(longitudinal)
