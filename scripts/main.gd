@@ -170,17 +170,24 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and game_started:
 		_toggle_player_headlights()
 	if node_tools_enabled and current_mode == "FREE DRIVE":
-		if event is InputEventScreenTouch:
-			if event.pressed: _begin_node_grab(event.position)
-			else: _end_node_grab()
+		var upper_limit := get_viewport().get_visible_rect().size.y * 0.68
+		if event is InputEventScreenTouch and event.pressed and event.position.y < upper_limit:
+			_begin_node_grab(event.position)
+			return
+		elif event is InputEventScreenTouch and not event.pressed and grabbed_node_index >= 0:
+			_end_node_grab()
+			return
 		elif event is InputEventScreenDrag and grabbed_node_index >= 0:
 			_drag_grabbed_node(event.position)
-		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed: _begin_node_grab(event.position)
-			else: _end_node_grab()
+			return
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.position.y < upper_limit:
+			_begin_node_grab(event.position)
+			return
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and grabbed_node_index >= 0:
+			_end_node_grab()
+			return
 		elif event is InputEventMouseMotion and grabbed_node_index >= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			_drag_grabbed_node(event.position)
-		if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton or event is InputEventMouseMotion:
 			return
 	if vr_preview_active:
 		if event is InputEventScreenDrag and bool(vr_preview_settings.get("head_look", true)):
@@ -2309,7 +2316,7 @@ func _solve_structure_beams(car: RigidBody3D, iterations: int) -> void:
 			var delta: Vector3 = nodes[beam.y] - nodes[beam.x]
 			var distance := delta.length()
 			if distance < 0.0001: continue
-			var correction := delta * ((distance - lengths[i]) / distance) * 0.18
+			var correction: Vector3 = delta * ((distance - lengths[i]) / distance) * 0.18
 			nodes[beam.x] += correction * 0.5
 			nodes[beam.y] -= correction * 0.5
 	car.set_meta("structure_nodes", nodes)
