@@ -63,13 +63,6 @@ var game_result_shown := false
 var derby_round_active := false
 var developer_invulnerable := false
 var developer_ai_enabled := true
-var node_tools_enabled := false
-var grabbed_node_index := -1
-var grabbed_node_car: RigidBody3D
-var grab_plane := Plane()
-var node_debug_mesh: MultiMeshInstance3D
-var node_beam_mesh: MeshInstance3D
-var free_drive_restart_button: Button
 var game_ui_layer: CanvasLayer
 var wallet := 0
 var owned_cars: Array = [0]
@@ -169,26 +162,6 @@ func _update_nearby_lights() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and game_started:
 		_toggle_player_headlights()
-	if node_tools_enabled and current_mode == "FREE DRIVE":
-		var upper_limit := get_viewport().get_visible_rect().size.y * 0.68
-		if event is InputEventScreenTouch and event.pressed and event.position.y < upper_limit:
-			_begin_node_grab(event.position)
-			return
-		elif event is InputEventScreenTouch and not event.pressed and grabbed_node_index >= 0:
-			_end_node_grab()
-			return
-		elif event is InputEventScreenDrag and grabbed_node_index >= 0:
-			_drag_grabbed_node(event.position)
-			return
-		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.position.y < upper_limit:
-			_begin_node_grab(event.position)
-			return
-		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and grabbed_node_index >= 0:
-			_end_node_grab()
-			return
-		elif event is InputEventMouseMotion and grabbed_node_index >= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			_drag_grabbed_node(event.position)
-			return
 	if vr_preview_active:
 		if event is InputEventScreenDrag and bool(vr_preview_settings.get("head_look", true)):
 			vr_preview_yaw = clampf(vr_preview_yaw - event.relative.x * 0.12, -65.0, 65.0)
@@ -1381,11 +1354,6 @@ func _start_game(mode: String) -> void:
 	for child in screen_layer.get_children():
 		child.queue_free()
 	cockpit_view = false
-	node_tools_enabled = false
-	grabbed_node_index = -1
-	node_debug_mesh = null
-	node_beam_mesh = null
-	free_drive_restart_button = null
 	game_camera = null
 	current_mode = mode
 	game_started = true
@@ -1418,7 +1386,6 @@ func _start_game(mode: String) -> void:
 	_set_loading_status("STARTING CAMERA AND CONTROLS")
 	_build_camera()
 	_build_ui()
-	if current_mode == "FREE DRIVE": _create_node_debug_visuals()
 	await get_tree().process_frame
 	var loading_screen := screen_layer.get_node_or_null("LoadingScreen")
 	if is_instance_valid(loading_screen):
@@ -1429,15 +1396,11 @@ func _physics_process(delta: float) -> void:
 		return
 	elapsed += delta
 	if player.get_meta("wrecked", false):
-		if current_mode == "FREE DRIVE":
-			if is_instance_valid(free_drive_restart_button): free_drive_restart_button.visible = true
-			return
 		_show_game_result("YOU LOST!", "Your car has been wrecked.")
 		return
 	_drive_player(delta)
 	_update_camera(delta)
 	_update_hud()
-	_update_node_debug_visuals()
 	if developer_ai_enabled:
 		for rival in opponents.duplicate():
 			if is_instance_valid(rival) and not rival.get_meta("wrecked", false):
@@ -2031,7 +1994,6 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.set_meta("handling", float(profile["handling"]) + float(handling_level) * 0.20)
 	car.set_meta("car_index", profile_index)
 	car.set_meta("shell_vertices", shell_vertices.duplicate())
-	car.set_meta("shell_base_vertices", shell_vertices.duplicate())
 	car.set_meta("smoke_created", false)
 	car.set_meta("fire_created", false)
 
@@ -2275,9 +2237,9 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 func _generate_car_structure(car: RigidBody3D, width: float, length: float) -> void:
 	var nodes: Array[Vector3] = []
 	var beams: Array[Vector2i] = []
-	var longitudinal_steps := 16
-	var lateral_steps := 7
-	var vertical_steps := 5
+	var longitudinal_steps := 10
+	var lateral_steps := 5
+	var vertical_steps := 4
 	for z_index in range(longitudinal_steps):
 		var z := lerpf(-length * 0.48, length * 0.48, float(z_index) / float(longitudinal_steps - 1))
 		for x_index in range(lateral_steps):
@@ -2298,141 +2260,13 @@ func _generate_car_structure(car: RigidBody3D, width: float, length: float) -> v
 	car.set_meta("structure_rest_nodes", nodes.duplicate())
 	car.set_meta("structure_nodes", nodes)
 	car.set_meta("structure_beams", beams)
-	car.set_meta("structure_beam_lengths", _measure_structure_beams(nodes, beams))
-
-
-func _measure_structure_beams(nodes: Array[Vector3], beams: Array[Vector2i]) -> Array[float]:
-	var lengths: Array[float] = []
-	for beam in beams: lengths.append(nodes[beam.x].distance_to(nodes[beam.y]))
-	return lengths
-
-func _solve_structure_beams(car: RigidBody3D, iterations: int) -> void:
-	var nodes: Array = car.get_meta("structure_nodes", [])
-	var beams: Array = car.get_meta("structure_beams", [])
-	var lengths: Array = car.get_meta("structure_beam_lengths", [])
-	for pass_index in iterations:
-		for i in range(mini(beams.size(), lengths.size())):
-			var beam: Vector2i = beams[i]
-			var delta: Vector3 = nodes[beam.y] - nodes[beam.x]
-			var distance := delta.length()
-			if distance < 0.0001: continue
-			var correction: Vector3 = delta * ((distance - lengths[i]) / distance) * 0.18
-			nodes[beam.x] += correction * 0.5
-			nodes[beam.y] -= correction * 0.5
-	car.set_meta("structure_nodes", nodes)
-
-func _toggle_node_tools() -> void:
-	if current_mode != "FREE DRIVE": return
-	node_tools_enabled = not node_tools_enabled
-	_end_node_grab()
-	if is_instance_valid(node_debug_mesh): node_debug_mesh.visible = node_tools_enabled
-	if is_instance_valid(node_beam_mesh): node_beam_mesh.visible = node_tools_enabled
-	for child in game_ui_layer.get_children():
-		if child is Button and child.text.begins_with("NODES"):
-			child.text = "NODES  ·  ON" if node_tools_enabled else "NODES  ·  OFF"
-
-func _create_node_debug_visuals() -> void:
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.075
-	sphere.height = 0.15
-	sphere.radial_segments = 6
-	sphere.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.20, 0.95, 0.60)
-	mat.emission_enabled = true
-	mat.emission = Color(0.08, 0.62, 0.30)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = sphere
-	multi.instance_count = 560
-	node_debug_mesh = MultiMeshInstance3D.new()
-	node_debug_mesh.multimesh = multi
-	node_debug_mesh.visible = false
-	add_child(node_debug_mesh)
-	var immediate := ImmediateMesh.new()
-	node_beam_mesh = MeshInstance3D.new()
-	node_beam_mesh.mesh = immediate
-	var line_mat := StandardMaterial3D.new()
-	line_mat.albedo_color = Color(0.12, 0.62, 0.92)
-	line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	node_beam_mesh.material_override = line_mat
-	node_beam_mesh.visible = false
-	add_child(node_beam_mesh)
-
-func _update_node_debug_visuals() -> void:
-	if not node_tools_enabled or current_mode != "FREE DRIVE" or not is_instance_valid(player) or not is_instance_valid(node_debug_mesh): return
-	var nodes: Array = player.get_meta("structure_nodes", [])
-	var beams: Array = player.get_meta("structure_beams", [])
-	var multi := node_debug_mesh.multimesh
-	if multi.instance_count != nodes.size(): multi.instance_count = nodes.size()
-	for i in nodes.size(): multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, player.to_global(nodes[i])))
-	var immediate := node_beam_mesh.mesh as ImmediateMesh
-	immediate.clear_surfaces()
-	immediate.surface_begin(Mesh.PRIMITIVE_LINES)
-	for beam in beams:
-		immediate.surface_add_vertex(player.to_global(nodes[beam.x]))
-		immediate.surface_add_vertex(player.to_global(nodes[beam.y]))
-	immediate.surface_end()
-
-func _begin_node_grab(screen_position: Vector2) -> void:
-	if not is_instance_valid(player) or not is_instance_valid(game_camera): return
-	var origin := game_camera.project_ray_origin(screen_position)
-	var direction := game_camera.project_ray_normal(screen_position)
-	var nodes: Array = player.get_meta("structure_nodes", [])
-	var chosen := -1
-	var best := 0.8
-	for i in nodes.size():
-		var point: Vector3 = player.to_global(nodes[i])
-		var along := (point - origin).dot(direction)
-		if along < 0.0: continue
-		var distance := (origin + direction * along).distance_to(point)
-		if distance < best:
-			best = distance
-			chosen = i
-	if chosen >= 0:
-		grabbed_node_index = chosen
-		grabbed_node_car = player
-		grab_plane = Plane(direction, player.to_global(nodes[chosen]))
-
-func _drag_grabbed_node(screen_position: Vector2) -> void:
-	if grabbed_node_index < 0 or not is_instance_valid(grabbed_node_car) or not is_instance_valid(game_camera): return
-	var hit: Variant = grab_plane.intersects_ray(game_camera.project_ray_origin(screen_position), game_camera.project_ray_normal(screen_position))
-	if hit == null: return
-	var nodes: Array = grabbed_node_car.get_meta("structure_nodes", [])
-	var rest: Array = grabbed_node_car.get_meta("structure_rest_nodes", [])
-	if grabbed_node_index >= nodes.size():
-		_end_node_grab()
-		return
-	var local_target := grabbed_node_car.to_local(hit)
-	var original: Vector3 = rest[grabbed_node_index]
-	var displacement := local_target - original
-	nodes[grabbed_node_index] = original + Vector3(clampf(displacement.x, -3.2, 3.2), clampf(displacement.y, -2.6, 2.6), clampf(displacement.z, -3.2, 3.2))
-	grabbed_node_car.set_meta("structure_nodes", nodes)
-	_refresh_shell_from_nodes(grabbed_node_car)
-	grabbed_node_car.apply_torque(Vector3(displacement.z, displacement.x, -displacement.y) * 900.0)
-
-func _end_node_grab() -> void:
-	grabbed_node_index = -1
-	grabbed_node_car = null
-
-func _restart_free_drive() -> void:
-	if current_mode != "FREE DRIVE" or not is_instance_valid(player): return
-	var index := int(player.get_meta("car_index", selected_car_index))
-	var profile: Dictionary = CAR_CATALOG[clampi(index, 0, CAR_CATALOG.size() - 1)]
-	var old_car := player
-	player = _make_car("PlayerCar", profile["paint"], Vector3(0, 1.5, 20), true, index)
-	old_car.queue_free()
-	if is_instance_valid(free_drive_restart_button): free_drive_restart_button.visible = false
-	_end_node_grab()
 
 func _create_body_shell(width: float, length: float) -> ArrayMesh:
 	# Chunky cartoon body with a few broad flat sections; extra lengthwise rings
 	# remain so the existing collision-damage system can still deform the shell.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var longitudinal := 18
-	# Each generated ring contains exactly eight vertices.
+	var longitudinal := 8
 	var perimeter := 8
 	var rings: Array[PackedVector3Array] = []
 	for slice in range(longitudinal + 1):
@@ -2777,22 +2611,6 @@ func _build_ui() -> void:
 	count_label.position = Vector2(32, 108)
 	count_label.add_theme_font_size_override("font_size", 16)
 	layer.add_child(count_label)
-	if current_mode == "FREE DRIVE":
-		var nodes_button := Button.new()
-		nodes_button.text = "NODES  ·  OFF"
-		nodes_button.position = Vector2(665, 22)
-		nodes_button.size = Vector2(150, 44)
-		nodes_button.pressed.connect(_toggle_node_tools)
-		layer.add_child(nodes_button)
-		var restart := Button.new()
-		restart.text = "RESTART DRIVE"
-		restart.position = Vector2(475, 280)
-		restart.size = Vector2(330, 76)
-		restart.visible = false
-		restart.add_theme_font_size_override("font_size", 26)
-		restart.pressed.connect(_restart_free_drive)
-		layer.add_child(restart)
-		free_drive_restart_button = restart
 	if current_mode == "DERBY":
 		var counter_panel := ColorRect.new()
 		counter_panel.color = Color(0.025, 0.03, 0.035, 0.76)
@@ -3061,7 +2879,8 @@ func _impact_damage(speed: float, threshold: float) -> float:
 	return clampf(pow(maxf(0.0, speed - threshold), 1.32) * 0.58, 0.0, 34.0)
 
 func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) -> void:
-	if car == player and developer_invulnerable: return
+	if car == player and developer_invulnerable:
+		return
 	var durability := maxf(0.0, float(car.get_meta("durability", 100.0)) - amount)
 	car.set_meta("durability", durability)
 	var body_mesh := car.get_meta("body_mesh") as MeshInstance3D
@@ -3070,78 +2889,65 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	var half_length := float(profile["length"]) * 0.5
 	var local_hit := car.to_local(impact_from)
 	var impact_direction := Vector3(local_hit.x, 0.0, local_hit.z)
-	if impact_direction.length() < 0.35: impact_direction = Vector3(0, 0, -1)
+	if impact_direction.length() < 0.35:
+		impact_direction = Vector3(0, 0, -1)
 	impact_direction = impact_direction.normalized()
 	var hit_center := Vector3(clampf(local_hit.x, -half_width, half_width), 0.70, clampf(local_hit.z, -half_length, half_length))
-	var dent_depth := clampf(amount * 0.022, 0.055, 0.72)
-	var nodes: Array = car.get_meta("structure_nodes", [])
-	var rest_nodes: Array = car.get_meta("structure_rest_nodes", [])
-	for i in range(mini(nodes.size(), rest_nodes.size())):
-		var rest: Vector3 = rest_nodes[i]
-		var influence := exp(-rest.distance_squared_to(hit_center) / 1.45)
-		var displacement := -impact_direction * dent_depth * influence
-		displacement.y -= dent_depth * influence * 0.30
-		nodes[i] = (nodes[i] as Vector3) + displacement
-	car.set_meta("structure_nodes", nodes)
-	_solve_structure_beams(car, 4)
-	# Rebuild the high-resolution shell from its original vertices plus the accumulated node displacement.
-	if is_instance_valid(body_mesh):
-		var base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
-		if not base.is_empty():
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for vertex in base:
-				var delta := vertex - hit_center
-				var influence := exp(-delta.length_squared() / 1.10)
-				var dent := -impact_direction * dent_depth * influence
-				dent.y -= dent_depth * influence * 0.32
-				st.add_vertex(vertex + dent + _sample_node_deformation(nodes, rest_nodes, vertex))
-			st.generate_normals()
-			body_mesh.mesh = st.commit()
-	for child in car.get_children():
-		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
-			var panel: MeshInstance3D = child
-			var rest_position: Vector3 = panel.get_meta("rest_position", panel.position)
-			var influence := exp(-rest_position.distance_squared_to(hit_center) / 2.0)
-			if influence > 0.05:
-				panel.position -= impact_direction * dent_depth * influence * 0.70
-				panel.position.y -= dent_depth * influence * 0.16
-				panel.scale *= Vector3(1.0 - dent_depth * influence * 0.10, 1.0 - dent_depth * influence * 0.07, 1.0 - dent_depth * influence * 0.10)
+	var dent_depth := clampf(amount * 0.014, 0.035, 0.46)
+	var structure_nodes: Array = car.get_meta("structure_nodes", [])
+	var structure_rest: Array = car.get_meta("structure_rest_nodes", [])
+	for node_index in range(mini(structure_nodes.size(), structure_rest.size())):
+		var rest: Vector3 = structure_rest[node_index]
+		var distance := rest.distance_to(hit_center)
+		var influence := exp(-distance * distance / 1.8)
+		var deformed_node: Vector3 = structure_nodes[node_index] - impact_direction * dent_depth * influence
+		deformed_node.y -= dent_depth * influence * 0.28
+		structure_nodes[node_index] = deformed_node
+	car.set_meta("structure_nodes", structure_nodes)
+	# Collapse the nearest front, cabin or rear collision zone as the shell buckles.
 	var zones: Array = car.get_meta("crumple_zones", [])
 	if zones.size() == 3:
 		var zone_index := 0 if local_hit.z < -half_length * 0.18 else (2 if local_hit.z > half_length * 0.18 else 1)
 		var zone := zones[zone_index] as CollisionShape3D
 		var zone_box := zone.shape as BoxShape3D
-		zone_box.size.z = maxf(0.65, zone_box.size.z - minf(amount * 0.0028, zone_box.size.z * 0.28))
-	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.62 and not car.get_meta("smoke_created", false): _create_engine_smoke(car)
-	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false): _create_engine_fire(car)
-	if durability <= 0.0: _destroy_car(car)
-
-func _refresh_shell_from_nodes(car: RigidBody3D) -> void:
-	var body_mesh := car.get_meta("body_mesh") as MeshInstance3D
-	if not is_instance_valid(body_mesh): return
-	var base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
-	var nodes: Array = car.get_meta("structure_nodes", [])
-	var rest_nodes: Array = car.get_meta("structure_rest_nodes", [])
-	if base.is_empty(): return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for vertex in base:
-		st.add_vertex(vertex + _sample_node_deformation(nodes, rest_nodes, vertex))
-	st.generate_normals()
-	body_mesh.mesh = st.commit()
-
-func _sample_node_deformation(nodes: Array, rest_nodes: Array, vertex: Vector3) -> Vector3:
-	var weighted := Vector3.ZERO
-	var total := 0.0
-	for i in range(mini(nodes.size(), rest_nodes.size())):
-		var rest: Vector3 = rest_nodes[i]
-		var d2 := rest.distance_squared_to(vertex)
-		if d2 > 1.2: continue
-		var weight := exp(-d2 * 3.2)
-		weighted += ((nodes[i] as Vector3) - rest) * weight
-		total += weight
-	return weighted / total if total > 0.0 else Vector3.ZERO
+		var collapse := minf(amount * 0.0028, zone_box.size.z * 0.28)
+		zone_box.size.z = maxf(0.65, zone_box.size.z - collapse)
+		zone.position.z -= signf(local_hit.z) * collapse * 0.18
+	# Rebuild the shell mesh with a localized inward dent around the impact point.
+	if is_instance_valid(body_mesh) and body_mesh.mesh != null and body_mesh.mesh.get_surface_count() > 0:
+		var arrays: Array = body_mesh.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var rebuilt := SurfaceTool.new()
+		rebuilt.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for vertex in vertices:
+			var radius := Vector2(vertex.x - hit_center.x, vertex.z - hit_center.z).length()
+			var falloff := exp(-radius * radius / 1.35)
+			var push := dent_depth * falloff
+			var deformed := vertex - impact_direction * push
+			deformed.y -= push * 0.32
+			rebuilt.add_vertex(deformed)
+		rebuilt.generate_normals()
+		body_mesh.mesh = rebuilt.commit()
+	# Hood, rear deck and side panels buckle independently around the impact.
+	for child in car.get_children():
+		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
+			var panel: MeshInstance3D = child
+			var rest_position: Vector3 = panel.get_meta("rest_position", panel.position)
+			var offset: Vector3 = rest_position - hit_center
+			var distance: float = Vector2(offset.x, offset.z).length()
+			var influence: float = exp(-distance * distance / 2.2)
+			if influence > 0.06:
+				panel.position = rest_position - impact_direction * dent_depth * influence * 0.72
+				panel.position.y = maxf(0.36, rest_position.y - dent_depth * influence * 0.16)
+				panel.rotation.z += signf(-impact_direction.x) * dent_depth * influence * 0.20
+				var rest_scale: Vector3 = panel.get_meta("rest_scale", panel.scale)
+				panel.scale = rest_scale * Vector3(1.0 - dent_depth * influence * 0.12, 1.0 - dent_depth * influence * 0.08, 1.0 - dent_depth * influence * 0.10)
+	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.62 and not car.get_meta("smoke_created", false):
+		_create_engine_smoke(car)
+	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false):
+		_create_engine_fire(car)
+	if durability <= 0.0:
+		_destroy_car(car)
 
 func _create_engine_smoke(car: RigidBody3D) -> void:
 	car.set_meta("smoke_created", true)
@@ -3308,9 +3114,6 @@ func _destroy_car(car: RigidBody3D) -> void:
 	var tween := create_tween()
 	tween.tween_property(flash, "light_energy", 0.0, 0.72)
 	tween.tween_callback(flash.queue_free)
-	if car == player and current_mode == "FREE DRIVE":
-		if is_instance_valid(free_drive_restart_button): free_drive_restart_button.visible = true
-		return
 	if car in opponents:
 		opponents.erase(car)
 		_update_opponent_counter()
