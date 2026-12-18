@@ -69,6 +69,7 @@ var grabbed_node_car: RigidBody3D
 var grab_plane := Plane()
 var grabbed_node_velocity := Vector3.ZERO
 var grabbed_node_last_tick_ms := 0
+var node_debug_update_timer := 0.0
 var node_debug_mesh: MultiMeshInstance3D
 var node_beam_mesh: MeshInstance3D
 var free_drive_restart_button: Button
@@ -2355,7 +2356,38 @@ func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabi
 	car.set_meta("structure_nodes", nodes)
 	car.set_meta("structure_beams", beams)
 	car.set_meta("structure_beam_lengths", _measure_structure_beams(nodes, beams))
+	var shell_base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
+	car.set_meta("shell_node_weights", _build_shell_node_weights(nodes, shell_base))
 
+
+func _build_shell_node_weights(rest_nodes: Array, vertices: PackedVector3Array) -> Array:
+	# Precompute each shell vertex's influence once. Runtime deformation then touches
+	# only its nearest 6 lattice nodes instead of scanning all 560 nodes per vertex.
+	var result: Array = []
+	for vertex in vertices:
+		var nearest_indices := PackedInt32Array([-1, -1, -1, -1, -1, -1])
+		var nearest_distances := PackedFloat32Array([INF, INF, INF, INF, INF, INF])
+		for i in rest_nodes.size():
+			var d2: float = (rest_nodes[i] as Vector3).distance_squared_to(vertex)
+			if d2 > 2.8: continue
+			for slot in 6:
+				if d2 < nearest_distances[slot]:
+					for shift in range(5, slot, -1):
+						nearest_distances[shift] = nearest_distances[shift - 1]
+						nearest_indices[shift] = nearest_indices[shift - 1]
+					nearest_distances[slot] = d2
+					nearest_indices[slot] = i
+					break
+		var weight_sum := 0.0
+		var weights := PackedFloat32Array()
+		for d2 in nearest_distances:
+			var weight := exp(-d2 * 3.2) if d2 < INF else 0.0
+			weights.append(weight)
+			weight_sum += weight
+		if weight_sum > 0.0:
+			for k in weights.size(): weights[k] /= weight_sum
+		result.append([nearest_indices, weights])
+	return result
 
 func _measure_structure_beams(nodes: Array[Vector3], beams: Array[Vector2i]) -> Array[float]:
 	var lengths: Array[float] = []
@@ -2418,6 +2450,9 @@ func _create_node_debug_visuals() -> void:
 
 func _update_node_debug_visuals() -> void:
 	if not node_tools_enabled or current_mode != "FREE DRIVE" or not is_instance_valid(player) or not is_instance_valid(node_debug_mesh): return
+	node_debug_update_timer -= get_physics_process_delta_time()
+	if node_debug_update_timer > 0.0: return
+	node_debug_update_timer = 0.075
 	var nodes: Array = player.get_meta("structure_nodes", [])
 	var beams: Array = player.get_meta("structure_beams", [])
 	var multi := node_debug_mesh.multimesh
@@ -2661,7 +2696,7 @@ func _drive_player(delta: float) -> void:
 		throttle += 1.0
 	if touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 		throttle -= 1.0
-	var acceleration := float(player.get_meta("acceleration", ACCELERATION))
+	var acceleration := float(player.get_meta("acceleration", ACCELERATION)) * 0.58
 	player.apply_central_force(forward * throttle * acceleration * player.mass)
 	var steer := steer_axis
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
@@ -2746,7 +2781,7 @@ func _drive_ai(car: RigidBody3D, delta: float) -> void:
 	if stuck_time > 3.25:
 		car.set_meta("stuck_time", 0.0)
 		car.angular_velocity.y += -signf(angle) * 0.85
-	car.apply_central_force(-car.global_transform.basis.z * car.mass * float(car.get_meta("acceleration", 22.0)) * 0.9 * throttle)
+	car.apply_central_force(-car.global_transform.basis.z * car.mass * float(car.get_meta("acceleration", 22.0)) * 0.58 * throttle)
 	if speed > top_speed:
 		car.linear_velocity = car.linear_velocity.normalized() * top_speed
 	if car.global_position.y < -8:
@@ -3129,26 +3164,26 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 	if other is RigidBody3D and other != car and other.has_meta("durability"):
 		var rival := other as RigidBody3D
 		var relative_speed: float = (car.linear_velocity - rival.linear_velocity).length()
-		if relative_speed < 6.0:
+		if relative_speed < 4.0:
 			return
 		_play_crash_sound(car, relative_speed)
 		if now - float(car.get_meta("last_hit_time", -10.0)) > 0.38:
 			car.set_meta("last_hit_time", now)
-			_apply_car_damage(car, _impact_damage(relative_speed, 5.5), rival.global_position)
+			_apply_car_damage(car, _impact_damage(relative_speed, 4.2), rival.global_position)
 		if not rival.get_meta("wrecked", false) and now - float(rival.get_meta("last_hit_time", -10.0)) > 0.38:
 			rival.set_meta("last_hit_time", now)
-			_apply_car_damage(rival, _impact_damage(relative_speed, 5.5), car.global_position)
+			_apply_car_damage(rival, _impact_damage(relative_speed, 4.2), car.global_position)
 	else:
 		var impact_speed := car.linear_velocity.length()
-		if impact_speed < 8.0 or now - float(car.get_meta("last_hit_time", -10.0)) < 0.38:
+		if impact_speed < 5.0 or now - float(car.get_meta("last_hit_time", -10.0)) < 0.30:
 			return
 		car.set_meta("last_hit_time", now)
 		var impact_point := car.global_position + car.linear_velocity.normalized() * 1.4
 		_play_crash_sound(car, impact_speed)
-		_apply_car_damage(car, _impact_damage(impact_speed, 7.5), impact_point)
+		_apply_car_damage(car, _impact_damage(impact_speed, 4.0), impact_point)
 
 func _impact_damage(speed: float, threshold: float) -> float:
-	return clampf(pow(maxf(0.0, speed - threshold), 1.32) * 0.58, 0.0, 34.0)
+	return clampf(pow(maxf(0.0, speed - threshold), 1.28) * 0.82, 0.0, 42.0)
 
 func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) -> void:
 	if car == player and developer_invulnerable: return
@@ -3173,21 +3208,10 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 		displacement.y -= dent_depth * influence * 0.30
 		nodes[i] = (nodes[i] as Vector3) + displacement
 	car.set_meta("structure_nodes", nodes)
-	_solve_structure_beams(car, 4)
+	_solve_structure_beams(car, 2)
 	# Rebuild the high-resolution shell from its original vertices plus the accumulated node displacement.
 	if is_instance_valid(body_mesh):
-		var base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
-		if not base.is_empty():
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for vertex in base:
-				var delta := vertex - hit_center
-				var influence := exp(-delta.length_squared() / 1.10)
-				var dent := -impact_direction * dent_depth * influence
-				dent.y -= dent_depth * influence * 0.32
-				st.add_vertex(vertex + dent + _sample_node_deformation(nodes, rest_nodes, vertex))
-			st.generate_normals()
-			body_mesh.mesh = st.commit()
+		_refresh_shell_from_nodes(car)
 	for child in car.get_children():
 		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
 			var panel: MeshInstance3D = child
@@ -3212,14 +3236,34 @@ func _refresh_shell_from_nodes(car: RigidBody3D) -> void:
 	if not is_instance_valid(body_mesh): return
 	var base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
 	var nodes: Array = car.get_meta("structure_nodes", [])
-	var rest_nodes: Array = car.get_meta("structure_rest_nodes", [])
-	if base.is_empty(): return
+	var weights: Array = car.get_meta("shell_node_weights", [])
+	if base.is_empty() or weights.size() != base.size(): return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for vertex in base:
-		st.add_vertex(vertex + _sample_node_deformation(nodes, rest_nodes, vertex))
+	for vertex_index in base.size():
+		var mapping: Array = weights[vertex_index]
+		var indices: PackedInt32Array = mapping[0]
+		var factors: PackedFloat32Array = mapping[1]
+		var offset := Vector3.ZERO
+		for k in indices.size():
+			var node_index := indices[k]
+			if node_index >= 0 and node_index < nodes.size():
+				offset += ((nodes[node_index] as Vector3) - (car.get_meta("structure_rest_nodes")[node_index] as Vector3)) * factors[k]
+		st.add_vertex(base[vertex_index] + offset)
 	st.generate_normals()
 	body_mesh.mesh = st.commit()
+	for child in car.get_children():
+		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
+			var panel := child as MeshInstance3D
+			var rest_position: Vector3 = panel.get_meta("rest_position", panel.position)
+			var rest_scale: Vector3 = panel.get_meta("rest_scale", panel.scale)
+			var panel_delta := _sample_node_deformation(nodes, car.get_meta("structure_rest_nodes", []), rest_position)
+			panel.position = rest_position + panel_delta
+			panel.scale = rest_scale * Vector3(
+				clampf(1.0 - absf(panel_delta.x) * 0.045, 0.72, 1.0),
+				clampf(1.0 - absf(panel_delta.y) * 0.045, 0.72, 1.0),
+				clampf(1.0 - absf(panel_delta.z) * 0.045, 0.72, 1.0)
+			)
 	# All body panels are driven by the same node field, including cabin pieces,
 	# bumpers, wheel arches and trim, rather than only deforming the central shell.
 	for child in car.get_children():
