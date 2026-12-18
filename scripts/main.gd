@@ -2501,13 +2501,13 @@ func _drag_grabbed_node(screen_position: Vector2) -> void:
 	var current: Vector3 = nodes[grabbed_node_index]
 	var local_target := grabbed_node_car.to_local(hit)
 	var displacement := local_target - original
-	var target := original + Vector3(clampf(displacement.x, -3.2, 3.2), clampf(displacement.y, -2.6, 2.6), clampf(displacement.z, -3.2, 3.2))
+	var target := original + Vector3(clampf(displacement.x, -2.0, 2.0), clampf(displacement.y, -1.6, 1.6), clampf(displacement.z, -2.0, 2.0))
 	var local_delta: Vector3 = target - current
 	if local_delta.length_squared() < 0.000001: return
 	var now_ms := Time.get_ticks_msec()
 	var drag_seconds := clampf(float(now_ms - grabbed_node_last_tick_ms) / 1000.0, 0.012, 0.12)
 	var world_delta: Vector3 = grabbed_node_car.global_basis * local_delta
-	grabbed_node_velocity = (world_delta / drag_seconds).limit_length(28.0)
+	grabbed_node_velocity = (world_delta / drag_seconds).limit_length(12.0)
 	grabbed_node_last_tick_ms = now_ms
 	var anchor: Vector3 = rest[grabbed_node_index]
 	# Pull nearby structural nodes with the selected node so the body bends as a connected lattice.
@@ -2517,12 +2517,12 @@ func _drag_grabbed_node(screen_position: Vector2) -> void:
 		if i == grabbed_node_index:
 			nodes[i] = target
 		else:
-			nodes[i] = (nodes[i] as Vector3) + local_delta * influence * 0.72
+			nodes[i] = (nodes[i] as Vector3) + local_delta * influence * 0.48
 	grabbed_node_car.set_meta("structure_nodes", nodes)
 	_refresh_shell_from_nodes(grabbed_node_car)
 	# Apply the hand movement to the rigid body at the selected node's offset.
 	# Off-center impulses naturally add rotation, allowing the car to be pulled or flung.
-	var impulse := world_delta * grabbed_node_car.mass * 1.25
+	var impulse := world_delta * grabbed_node_car.mass * 0.22
 	var offset := grabbed_node_car.global_basis * current
 	grabbed_node_car.apply_impulse(impulse, offset)
 
@@ -2532,7 +2532,7 @@ func _end_node_grab() -> void:
 		if grabbed_node_index < nodes.size():
 			var local_node: Vector3 = nodes[grabbed_node_index]
 			var offset := grabbed_node_car.global_basis * local_node
-			var fling_impulse := grabbed_node_velocity * grabbed_node_car.mass * 0.42
+			var fling_impulse := grabbed_node_velocity * grabbed_node_car.mass * 0.10
 			grabbed_node_car.apply_impulse(fling_impulse, offset)
 	grabbed_node_index = -1
 	grabbed_node_car = null
@@ -2696,7 +2696,7 @@ func _drive_player(delta: float) -> void:
 		throttle += 1.0
 	if touch_reverse or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 		throttle -= 1.0
-	var acceleration := float(player.get_meta("acceleration", ACCELERATION)) * 0.58
+	var acceleration := float(player.get_meta("acceleration", ACCELERATION))
 	player.apply_central_force(forward * throttle * acceleration * player.mass)
 	var steer := steer_axis
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
@@ -2781,7 +2781,7 @@ func _drive_ai(car: RigidBody3D, delta: float) -> void:
 	if stuck_time > 3.25:
 		car.set_meta("stuck_time", 0.0)
 		car.angular_velocity.y += -signf(angle) * 0.85
-	car.apply_central_force(-car.global_transform.basis.z * car.mass * float(car.get_meta("acceleration", 22.0)) * 0.58 * throttle)
+	car.apply_central_force(-car.global_transform.basis.z * car.mass * float(car.get_meta("acceleration", 22.0)) * throttle)
 	if speed > top_speed:
 		car.linear_velocity = car.linear_velocity.normalized() * top_speed
 	if car.global_position.y < -8:
