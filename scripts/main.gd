@@ -3264,20 +3264,6 @@ func _refresh_shell_from_nodes(car: RigidBody3D) -> void:
 				clampf(1.0 - absf(panel_delta.y) * 0.045, 0.72, 1.0),
 				clampf(1.0 - absf(panel_delta.z) * 0.045, 0.72, 1.0)
 			)
-	# All body panels are driven by the same node field, including cabin pieces,
-	# bumpers, wheel arches and trim, rather than only deforming the central shell.
-	for child in car.get_children():
-		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
-			var panel := child as MeshInstance3D
-			var rest_position: Vector3 = panel.get_meta("rest_position", panel.position)
-			var rest_scale: Vector3 = panel.get_meta("rest_scale", panel.scale)
-			var panel_delta := _sample_node_deformation(nodes, rest_nodes, rest_position)
-			panel.position = rest_position + panel_delta
-			panel.scale = rest_scale * Vector3(
-				clampf(1.0 - absf(panel_delta.x) * 0.045, 0.72, 1.0),
-				clampf(1.0 - absf(panel_delta.y) * 0.045, 0.72, 1.0),
-				clampf(1.0 - absf(panel_delta.z) * 0.045, 0.72, 1.0)
-			)
 
 func _sample_node_deformation(nodes: Array, rest_nodes: Array, vertex: Vector3) -> Vector3:
 	var weighted := Vector3.ZERO
