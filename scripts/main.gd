@@ -2056,6 +2056,9 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.set_meta("car_index", profile_index)
 	car.set_meta("shell_vertices", shell_vertices.duplicate())
 	car.set_meta("shell_base_vertices", shell_vertices.duplicate())
+	var shell_damage_offsets: Array[Vector3] = []
+	for vertex_index in shell_vertices.size(): shell_damage_offsets.append(Vector3.ZERO)
+	car.set_meta("shell_damage_offsets", shell_damage_offsets)
 	car.set_meta("smoke_created", false)
 	car.set_meta("fire_created", false)
 
@@ -3297,9 +3300,8 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 		nodes[i] = (nodes[i] as Vector3) + displacement
 	car.set_meta("structure_nodes", nodes)
 	_solve_structure_beams(car, 1)
-	# Rebuild the high-resolution shell from its original vertices plus the accumulated node displacement.
-	if is_instance_valid(body_mesh):
-		_refresh_shell_from_nodes(car)
+	# Deform the painted shell vertices directly as well as the soft-body lattice.
+	_apply_shell_impact_dent(car, hit_center, impact_direction, dent_depth)
 	for child in car.get_children():
 		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
 			var panel: MeshInstance3D = child
@@ -3319,6 +3321,28 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false): _create_engine_fire(car)
 	if durability <= 0.0: _destroy_car(car)
 
+func _apply_shell_impact_dent(car: RigidBody3D, hit_center: Vector3, impact_direction: Vector3, depth: float) -> void:
+	var base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
+	if base.is_empty():
+		return
+	var offsets: Array = car.get_meta("shell_damage_offsets", [])
+	if offsets.size() != base.size():
+		offsets.clear()
+		for vertex_index in base.size():
+			offsets.append(Vector3.ZERO)
+	# Push the actual painted perimeter vertices inward around the impact point.
+	for vertex_index in base.size():
+		var distance_squared := base[vertex_index].distance_squared_to(hit_center)
+		var influence := exp(-distance_squared / 0.34)
+		if influence < 0.025:
+			continue
+		var dent := -impact_direction * depth * influence
+		dent.y -= depth * influence * 0.10
+		offsets[vertex_index] = (offsets[vertex_index] as Vector3) + dent
+	car.set_meta("shell_damage_offsets", offsets)
+	_refresh_shell_from_nodes(car)
+
+
 func _refresh_shell_from_nodes(car: RigidBody3D) -> void:
 	var body_mesh := car.get_meta("body_mesh") as MeshInstance3D
 	if not is_instance_valid(body_mesh): return
@@ -3337,6 +3361,9 @@ func _refresh_shell_from_nodes(car: RigidBody3D) -> void:
 			var node_index := indices[k]
 			if node_index >= 0 and node_index < nodes.size():
 				offset += ((nodes[node_index] as Vector3) - (car.get_meta("structure_rest_nodes")[node_index] as Vector3)) * factors[k]
+		var shell_offsets: Array = car.get_meta("shell_damage_offsets", [])
+		if shell_offsets.size() == base.size():
+			offset += shell_offsets[vertex_index] as Vector3
 		st.add_vertex(base[vertex_index] + offset)
 	st.generate_normals()
 	body_mesh.mesh = st.commit()
