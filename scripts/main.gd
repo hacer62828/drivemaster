@@ -2267,6 +2267,56 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_add_car_panel(car, Vector3(0, 1.16, car_length * 0.37), Vector3(car_width * 0.62, 0.06, 0.08), dark_trim, 0.86)
 
 
+	# Functional-looking exterior details shared by every vehicle class.
+	# Door handles are added outside the class-specific styling so sports cars get them too.
+	for side in [-1.0, 1.0]:
+		for door_z in [-cabin_length * 0.22, cabin_length * 0.30]:
+			_add_car_panel(car, Vector3(side * (cabin_width * 0.51 + 0.018), 0.91, door_z), Vector3(0.035, 0.045, 0.19), Color(0.16, 0.18, 0.20), 0.82)
+		# Mirror glass inset and small indicator strip.
+		_add_car_panel(car, Vector3(side * (car_width * 0.535 + 0.012), 1.02, -0.30), Vector3(0.018, 0.065, 0.115), Color(0.12, 0.19, 0.23), 0.72)
+		_add_car_panel(car, Vector3(side * (car_width * 0.505), 0.88, -0.30), Vector3(0.12, 0.025, 0.07), Color(0.82, 0.84, 0.86), 0.35, true)
+	# A visible blocky engine assembly sits beneath the front hood (negative Z).
+	var engine_block := MeshInstance3D.new()
+	var engine_block_mesh := BoxMesh.new()
+	engine_block_mesh.size = Vector3(car_width * 0.43, 0.31, minf(1.05, car_length * 0.25))
+	engine_block.mesh = engine_block_mesh
+	engine_block.position = Vector3(0, 0.76, -car_length * 0.285)
+	engine_block.material_override = _make_simple_material(Color(0.17, 0.19, 0.21), 0.72)
+	engine_block.name = "EngineBlock"
+	car.add_child(engine_block)
+	var engine_head := MeshInstance3D.new()
+	var engine_head_mesh := BoxMesh.new()
+	engine_head_mesh.size = Vector3(car_width * 0.30, 0.12, minf(0.72, car_length * 0.18))
+	engine_head.mesh = engine_head_mesh
+	engine_head.position = engine_block.position + Vector3(0, 0.205, 0)
+	engine_head.material_override = _make_simple_material(Color(0.34, 0.37, 0.40), 0.84)
+	engine_head.name = "EngineHead"
+	car.add_child(engine_head)
+	# Intake cover and paired cylinder-bank details make the engine recognizable.
+	var engine_cover := MeshInstance3D.new()
+	var engine_cover_mesh := BoxMesh.new()
+	engine_cover_mesh.size = Vector3(car_width * 0.22, 0.055, minf(0.48, car_length * 0.13))
+	engine_cover.mesh = engine_cover_mesh
+	engine_cover.position = engine_head.position + Vector3(0, 0.087, 0)
+	engine_cover.material_override = _make_simple_material(Color(0.055, 0.065, 0.075), 0.58)
+	engine_cover.name = "EngineCover"
+	car.add_child(engine_cover)
+	for engine_side in [-1.0, 1.0]:
+		var bank := MeshInstance3D.new()
+		var bank_mesh := BoxMesh.new()
+		bank_mesh.size = Vector3(car_width * 0.075, 0.09, minf(0.62, car_length * 0.16))
+		bank.mesh = bank_mesh
+		bank.position = engine_block.position + Vector3(engine_side * car_width * 0.15, 0.13, 0)
+		bank.material_override = _make_simple_material(Color(0.42, 0.44, 0.46), 0.88)
+		bank.name = "EngineCylinderBank"
+		car.add_child(bank)
+	# Rear trunk lid seam, latch and plate recess.
+	_add_car_panel(car, Vector3(0, 0.895, car_length * 0.385), Vector3(car_width * 0.66, 0.018, 0.025), Color(0.075, 0.082, 0.09), 0.58)
+	_add_car_panel(car, Vector3(0, 0.72, car_length * 0.505), Vector3(0.32, 0.10, 0.025), Color(0.12, 0.14, 0.16), 0.72)
+	# Reinforced front and rear bumper skins are deformable with the body.
+	_add_car_panel(car, Vector3(0, 0.47, -car_length * 0.535), Vector3(car_width * 0.90, 0.15, 0.16), paint.darkened(0.12), 0.52)
+	_add_car_panel(car, Vector3(0, 0.47, car_length * 0.535), Vector3(car_width * 0.90, 0.15, 0.16), paint.darkened(0.12), 0.52)
+
 	# A lightweight procedural chassis lattice is generated for every catalog car.
 	# Nodes are structural sample points; beams define the connections used by later
 	# soft-body simulation and are also deformed alongside the visible shell.
@@ -3169,18 +3219,45 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 		_play_crash_sound(car, relative_speed)
 		if now - float(car.get_meta("last_hit_time", -10.0)) > 0.38:
 			car.set_meta("last_hit_time", now)
-			_apply_car_damage(car, _impact_damage(relative_speed, 4.2), rival.global_position)
+			_apply_car_damage(car, _impact_damage(relative_speed, 4.2), _get_car_contact_point(car, rival.global_position))
 		if not rival.get_meta("wrecked", false) and now - float(rival.get_meta("last_hit_time", -10.0)) > 0.38:
 			rival.set_meta("last_hit_time", now)
-			_apply_car_damage(rival, _impact_damage(relative_speed, 4.2), car.global_position)
+			_apply_car_damage(rival, _impact_damage(relative_speed, 4.2), _get_car_contact_point(rival, car.global_position))
 	else:
 		var impact_speed := car.linear_velocity.length()
 		if impact_speed < 5.0 or now - float(car.get_meta("last_hit_time", -10.0)) < 0.30:
 			return
 		car.set_meta("last_hit_time", now)
-		var impact_point := car.global_position + car.linear_velocity.normalized() * 1.4
+		var impact_point := _get_car_velocity_contact_point(car)
 		_play_crash_sound(car, impact_speed)
 		_apply_car_damage(car, _impact_damage(impact_speed, 4.0), impact_point)
+
+func _get_car_contact_point(car: RigidBody3D, other_position: Vector3) -> Vector3:
+	var profile: Dictionary = CAR_CATALOG[clampi(int(car.get_meta("car_index", 0)), 0, CAR_CATALOG.size() - 1)]
+	var half_width := float(profile["width"]) * 0.5
+	var half_length := float(profile["length"]) * 0.5
+	var local_other := car.to_local(other_position)
+	var x_ratio := absf(local_other.x) / maxf(half_width, 0.01)
+	var z_ratio := absf(local_other.z) / maxf(half_length, 0.01)
+	var local_hit := Vector3.ZERO
+	if x_ratio > z_ratio:
+		local_hit = Vector3(signf(local_other.x) * half_width, 0.70, clampf(local_other.z, -half_length * 0.72, half_length * 0.72))
+	else:
+		local_hit = Vector3(clampf(local_other.x, -half_width * 0.82, half_width * 0.82), 0.70, signf(local_other.z) * half_length)
+	return car.to_global(local_hit)
+
+func _get_car_velocity_contact_point(car: RigidBody3D) -> Vector3:
+	var profile: Dictionary = CAR_CATALOG[clampi(int(car.get_meta("car_index", 0)), 0, CAR_CATALOG.size() - 1)]
+	var half_width := float(profile["width"]) * 0.5
+	var half_length := float(profile["length"]) * 0.5
+	var local_velocity := car.global_basis.inverse() * car.linear_velocity
+	var direction := local_velocity.normalized()
+	var local_hit := Vector3.ZERO
+	if absf(direction.x) > absf(direction.z):
+		local_hit = Vector3(signf(direction.x) * half_width, 0.70, direction.z * half_length * 0.55)
+	else:
+		local_hit = Vector3(direction.x * half_width * 0.55, 0.70, signf(direction.z) * half_length)
+	return car.to_global(local_hit)
 
 func _impact_damage(speed: float, threshold: float) -> float:
 	return clampf(pow(maxf(0.0, speed - threshold), 1.28) * 0.82, 0.0, 42.0)
@@ -3194,21 +3271,32 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	var half_width := float(profile["width"]) * 0.5
 	var half_length := float(profile["length"]) * 0.5
 	var local_hit := car.to_local(impact_from)
-	var impact_direction := Vector3(local_hit.x, 0.0, local_hit.z)
-	if impact_direction.length() < 0.35: impact_direction = Vector3(0, 0, -1)
-	impact_direction = impact_direction.normalized()
-	var hit_center := Vector3(clampf(local_hit.x, -half_width, half_width), 0.70, clampf(local_hit.z, -half_length, half_length))
-	var dent_depth := clampf(amount * 0.022, 0.055, 0.72)
+	# Choose the nearest body face so the dent is pushed inward from the actual impact side.
+	var x_ratio := absf(local_hit.x) / maxf(half_width, 0.01)
+	var z_ratio := absf(local_hit.z) / maxf(half_length, 0.01)
+	var impact_direction := Vector3.ZERO
+	var hit_center := Vector3.ZERO
+	if x_ratio > z_ratio:
+		impact_direction = Vector3(signf(local_hit.x), 0.0, 0.0)
+		hit_center = Vector3(signf(local_hit.x) * half_width, 0.70, clampf(local_hit.z, -half_length * 0.72, half_length * 0.72))
+	else:
+		impact_direction = Vector3(0.0, 0.0, signf(local_hit.z))
+		hit_center = Vector3(clampf(local_hit.x, -half_width * 0.82, half_width * 0.82), 0.70, signf(local_hit.z) * half_length)
+	if impact_direction.length_squared() < 0.5:
+		impact_direction = Vector3(0, 0, -1)
+	# Even moderate impacts leave a visible crease; harder hits create deeper crumpling.
+	var dent_depth := clampf(0.13 + amount * 0.045, 0.13, 0.92)
 	var nodes: Array = car.get_meta("structure_nodes", [])
 	var rest_nodes: Array = car.get_meta("structure_rest_nodes", [])
 	for i in range(mini(nodes.size(), rest_nodes.size())):
 		var rest: Vector3 = rest_nodes[i]
-		var influence := exp(-rest.distance_squared_to(hit_center) / 1.45)
+		var influence := exp(-rest.distance_squared_to(hit_center) / 1.05)
 		var displacement := -impact_direction * dent_depth * influence
-		displacement.y -= dent_depth * influence * 0.30
+		# Nearby structure points buckle slightly downward to form a shallow crumple pocket.
+		displacement.y -= dent_depth * influence * 0.18
 		nodes[i] = (nodes[i] as Vector3) + displacement
 	car.set_meta("structure_nodes", nodes)
-	_solve_structure_beams(car, 2)
+	_solve_structure_beams(car, 1)
 	# Rebuild the high-resolution shell from its original vertices plus the accumulated node displacement.
 	if is_instance_valid(body_mesh):
 		_refresh_shell_from_nodes(car)
