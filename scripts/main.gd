@@ -2362,36 +2362,56 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 
 
 func _fit_imported_car_model(model_root: Node3D, target_length: float, target_width: float) -> bool:
-	# Measure imported mesh bounds in the model root's local coordinates.
+	# Measure only vehicle-sized meshes. Some source scenes include a huge
+	# ground plane (for example 200x200 units) which must never affect car fit.
 	var bounds := AABB()
 	var has_bounds := false
 	var mesh_count := 0
+	var skipped_oversized := 0
 	var inverse_root := model_root.global_transform.affine_inverse()
+	var max_vehicle_mesh_extent := maxf(target_length * 2.5, target_width * 6.0)
 	var stack: Array[Node] = [model_root]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		for child in node.get_children():
 			stack.append(child)
 		if node is MeshInstance3D and node.mesh != null:
-			mesh_count += 1
 			var mesh_node := node as MeshInstance3D
 			var mesh_bounds := mesh_node.mesh.get_aabb()
 			var to_root := inverse_root * mesh_node.global_transform
+			var mesh_root_bounds := AABB()
+			var has_mesh_bounds := false
 			for x in [mesh_bounds.position.x, mesh_bounds.end.x]:
 				for y in [mesh_bounds.position.y, mesh_bounds.end.y]:
 					for z in [mesh_bounds.position.z, mesh_bounds.end.z]:
 						var point := to_root * Vector3(x, y, z)
+						if not has_mesh_bounds:
+							mesh_root_bounds = AABB(point, Vector3.ZERO)
+							has_mesh_bounds = true
+						else:
+							mesh_root_bounds = mesh_root_bounds.expand(point)
+			if not has_mesh_bounds:
+				continue
+			var mesh_extent := maxf(mesh_root_bounds.size.x, maxf(mesh_root_bounds.size.y, mesh_root_bounds.size.z))
+			if mesh_extent > max_vehicle_mesh_extent:
+				skipped_oversized += 1
+				print("Skipping oversized non-vehicle mesh: ", mesh_node.name, " bounds=", mesh_root_bounds.size)
+				continue
+			mesh_count += 1
+			for x in [mesh_root_bounds.position.x, mesh_root_bounds.end.x]:
+				for y in [mesh_root_bounds.position.y, mesh_root_bounds.end.y]:
+					for z in [mesh_root_bounds.position.z, mesh_root_bounds.end.z]:
+						var point := Vector3(x, y, z)
 						if not has_bounds:
 							bounds = AABB(point, Vector3.ZERO)
 							has_bounds = true
 						else:
 							bounds = bounds.expand(point)
 	if not has_bounds or bounds.size.length_squared() < 0.0001:
-		push_warning("Custom BMW GLB contains no measurable mesh geometry.")
+		push_warning("Custom BMW GLB contains no measurable vehicle-sized mesh geometry.")
 		return false
 
-	# Determine which source axis is length, width and height. The old fitter
-	# assumed Y was always up and ignored models whose long axis was Y.
+	# Determine source axes from the filtered vehicle geometry, not scene props.
 	var dimensions := [bounds.size.x, bounds.size.y, bounds.size.z]
 	var length_axis := 0
 	for axis_index in range(1, 3):
@@ -2405,8 +2425,7 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 			height_axis = axis_index
 	var width_axis := 3 - length_axis - height_axis
 
-	# Map the longest dimension to DriveMaster's length (Z), the smallest
-	# dimension to vertical (Y), and the remaining dimension to width (X).
+	# Map longest -> vehicle length (Z), smallest -> vertical (Y), remaining -> width (X).
 	var target_axes: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 	target_axes[width_axis] = Vector3.RIGHT
 	target_axes[height_axis] = Vector3.UP
@@ -2416,7 +2435,6 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 		target_axes[width_axis] = -target_axes[width_axis]
 		alignment = Basis(target_axes[0], target_axes[1], target_axes[2])
 
-	# Recompute the bounds after the axis alignment (a signed axis permutation).
 	var aligned_bounds := AABB()
 	var has_aligned_bounds := false
 	for x in [bounds.position.x, bounds.end.x]:
@@ -2429,11 +2447,9 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 				else:
 					aligned_bounds = aligned_bounds.expand(point)
 
-	# A car body must have real vertical volume. Reject a nearly flat export
-	# rather than hiding the working chassis and leaving only detached wheels.
 	var minimum_body_height := maxf(target_width * 0.20, target_length * 0.06)
 	if mesh_count == 0 or aligned_bounds.size.x < 0.10 or aligned_bounds.size.z < 0.10 or aligned_bounds.size.y < minimum_body_height:
-		push_warning("Custom BMW GLB geometry is too flat or incomplete. Bounds: %s" % str(aligned_bounds.size))
+		push_warning("Custom BMW vehicle geometry is too flat or incomplete. Bounds: %s" % str(aligned_bounds.size))
 		return false
 
 	var scale_factor := minf(target_length / maxf(aligned_bounds.size.z, 0.001), target_width / maxf(aligned_bounds.size.x, 0.001))
@@ -2446,7 +2462,7 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 		0.10 - aligned_bounds.position.y * scale_factor,
 		-aligned_bounds.get_center().z * scale_factor
 	)
-	print("Custom BMW fit: meshes=", mesh_count, " source_bounds=", bounds.size, " aligned_bounds=", aligned_bounds.size, " axes(length/height/width)=", [length_axis, height_axis, width_axis], " scale=", scale_factor)
+	print("Custom BMW fit: meshes=", mesh_count, " skipped_oversized=", skipped_oversized, " source_bounds=", bounds.size, " aligned_bounds=", aligned_bounds.size, " axes(length/height/width)=", [length_axis, height_axis, width_axis], " scale=", scale_factor)
 	return true
 
 func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabin_width: float, cabin_length: float, cabin_height: float) -> void:
