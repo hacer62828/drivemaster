@@ -32,18 +32,25 @@ jobs:
           if parsed.scheme != "https" or parsed.netloc not in ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"):
               raise SystemExit("Use the browser_download_url of an asset uploaded to a GitHub Release.")
           request = urllib.request.Request(url, headers={"User-Agent": "DriveMaster-GLB-Converter"})
-          with urllib.request.urlopen(request, timeout=180) as response, open("source_car.blend", "wb") as output:
-              while True:
-                  chunk = response.read(1024 * 1024)
-                  if not chunk:
-                      break
-                  output.write(chunk)
-          if os.path.getsize("source_car.blend") < 1024:
-              raise SystemExit("Downloaded file is unexpectedly small.")
+          with urllib.request.urlopen(request, timeout=180) as response:
+              print("Download status:", response.status)
+              print("Content-Type:", response.headers.get("Content-Type"))
+              print("Final URL:", response.geturl())
+              with open("source_car.blend", "wb") as output:
+                  while True:
+                      chunk = response.read(1024 * 1024)
+                      if not chunk:
+                          break
+                      output.write(chunk)
+          size = os.path.getsize("source_car.blend")
           with open("source_car.blend", "rb") as f:
-              if f.read(7) != b"BLENDER":
-                  raise SystemExit("The downloaded file is not a valid .blend project.")
-          print("Downloaded", os.path.getsize("source_car.blend"), "bytes")
+              prefix = f.read(64)
+          print("Downloaded bytes:", size)
+          print("File prefix:", repr(prefix))
+          if size < 1024:
+              raise SystemExit("Downloaded file is unexpectedly small.")
+          if not prefix.startswith(b"BLENDER"):
+              raise SystemExit("Release URL did not return a Blender project; inspect Content-Type, final URL and file prefix above.")
           PY
 
       - name: Install Blender 5.0
