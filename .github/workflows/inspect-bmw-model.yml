@@ -16,17 +16,20 @@ jobs:
       - name: Check out DriveMaster
         uses: actions/checkout@v4
 
-      - name: Download original Blender project
+      - name: Download and decompress original Blender project
         run: |
-          curl -L --fail --retry 3 "https://github.com/hacer62828/drivemaster/releases/download/android-build-model-new-bmw/custom_bmw_for_drivemaster.blend" -o source_car.blend
+          curl -L --fail --retry 3 "https://github.com/hacer62828/drivemaster/releases/download/android-build-model-new-bmw/custom_bmw_for_drivemaster.blend" -o source_car.blend.zst
+          sudo apt-get update
+          sudo apt-get install -y zstd
+          zstd -d source_car.blend.zst -o source_car.blend
           python - <<'PY'
           import os
           with open("source_car.blend", "rb") as f:
               prefix = f.read(16)
           print("BLEND_BYTES:", os.path.getsize("source_car.blend"))
           print("BLEND_HEADER:", repr(prefix))
-          if not (prefix.startswith(b"BLENDER") or prefix[12:19] == b"BLENDER"):
-              raise SystemExit("Downloaded source is not a recognized Blender project")
+          if not prefix.startswith(b"BLENDER"):
+              raise SystemExit("Decompressed file is not a recognized Blender project")
           PY
 
       - name: Install Blender 5.0
