@@ -1,0 +1,102 @@
+name: Convert Blender car to GLB
+
+on:
+  workflow_dispatch:
+    inputs:
+      blend_url:
+        description: "GitHub Release asset download URL for the .blend file"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out DriveMaster
+        uses: actions/checkout@v4
+
+      - name: Download Blender project
+        env:
+          BLEND_URL: ${{ inputs.blend_url }}
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          import urllib.request
+
+          url = os.environ["BLEND_URL"].strip()
+          parsed = urlparse(url)
+          if parsed.scheme != "https" or parsed.netloc not in ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"):
+              raise SystemExit("Use the browser_download_url of an asset uploaded to a GitHub Release.")
+          request = urllib.request.Request(url, headers={"User-Agent": "DriveMaster-GLB-Converter"})
+          with urllib.request.urlopen(request, timeout=180) as response, open("source_car.blend", "wb") as output:
+              while True:
+                  chunk = response.read(1024 * 1024)
+                  if not chunk:
+                      break
+                  output.write(chunk)
+          if os.path.getsize("source_car.blend") < 1024:
+              raise SystemExit("Downloaded file is unexpectedly small.")
+          with open("source_car.blend", "rb") as f:
+              if f.read(7) != b"BLENDER":
+                  raise SystemExit("The downloaded file is not a valid .blend project.")
+          print("Downloaded", os.path.getsize("source_car.blend"), "bytes")
+          PY
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+
+      - name: Export GLB
+        run: |
+          mkdir -p assets/cars
+          cat > /tmp/export_car.py <<'PY'
+          import bpy
+          import os
+
+          # Open the supplied project and export its complete visible scene.
+          bpy.ops.wm.open_mainfile(filepath=os.path.abspath("source_car.blend"))
+          bpy.ops.object.select_all(action="DESELECT")
+          for obj in bpy.context.scene.objects:
+              if obj.visible_get():
+                  obj.select_set(True)
+          bpy.ops.export_scene.gltf(
+              filepath=os.path.abspath("assets/cars/custom_bmw.glb"),
+              export_format="GLB",
+              export_apply=True,
+              export_yup=True,
+              use_selection=False,
+              export_cameras=False,
+              export_lights=False
+          )
+          print("GLB export complete")
+          PY
+          blender -b --python /tmp/export_car.py
+
+      - name: Check export size
+        id: size
+        run: |
+          SIZE=$(stat -c%s assets/cars/custom_bmw.glb)
+          echo "bytes=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "Exported GLB: $SIZE bytes"
+
+      - name: Commit GLB when it fits GitHub's regular file limit
+        if: steps.size.outputs.bytes < 95000000
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/cars/custom_bmw.glb
+          git commit -m "Add converted BMW car model"
+          git push
+
+      - name: Upload GLB as workflow artifact when too large for a normal Git file
+        if: steps.size.outputs.bytes >= 95000000
+        uses: actions/upload-artifact@v4
+        with:
+          name: drivemaster-custom-bmw-glb
+          path: assets/cars/custom_bmw.glb
+          retention-days: 30
