@@ -2338,25 +2338,31 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	# The custom BMW uses the exported GLB for its exterior while retaining this
 	# vehicle body's existing physics, collision zones, engine and controls.
 	if profile_index == 0:
-		for visual in car.get_children():
-			if visual is MeshInstance3D:
-				visual.visible = false
 		var bmw_scene := load("res://assets/cars/custom_bmw.glb") as PackedScene
+		var imported_model_usable := false
 		if bmw_scene != null:
 			var bmw_model := bmw_scene.instantiate() as Node3D
 			if bmw_model != null:
 				bmw_model.name = "CustomBMWVisual"
 				car.add_child(bmw_model)
-				_fit_imported_car_model(bmw_model, car_length, car_width)
-				car.set_meta("custom_model", bmw_model)
-		else:
-			push_error("Custom BMW GLB could not be loaded. Procedural placeholder visuals remain hidden.")
+				imported_model_usable = _fit_imported_car_model(bmw_model, car_length, car_width)
+				if imported_model_usable:
+					car.set_meta("custom_model", bmw_model)
+					# Hide the procedural exterior only after the imported model has
+					# passed the geometry check and has been fitted to the chassis.
+					for visual in car.get_children():
+						if visual is MeshInstance3D:
+							visual.visible = false
+				else:
+					bmw_model.queue_free()
+		if not imported_model_usable:
+			push_warning("Custom BMW GLB is missing usable 3D body geometry. Keeping the complete DriveMaster body visible instead.")
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
 
-func _fit_imported_car_model(model_root: Node3D, target_length: float, target_width: float) -> void:
-	# Measure all imported mesh bounds in the model root's local coordinates.
+func _fit_imported_car_model(model_root: Node3D, target_length: float, target_width: float) -> bool:
+	# Measure imported mesh bounds in the model root's local coordinates.
 	var bounds := AABB()
 	var has_bounds := false
 	var mesh_count := 0
@@ -2382,26 +2388,64 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 							bounds = bounds.expand(point)
 	if not has_bounds or bounds.size.length_squared() < 0.0001:
 		push_warning("Custom BMW GLB contains no measurable mesh geometry.")
-		return
-	# GLB exports do not all use the same forward axis. Put the longest
-	# horizontal dimension along DriveMaster's Z-forward vehicle axis.
-	var rotate_model := bounds.size.x > bounds.size.z
-	var long_axis := maxf(bounds.size.x, bounds.size.z)
-	var short_axis := minf(bounds.size.x, bounds.size.z)
-	var scale_factor := minf(target_length / maxf(long_axis, 0.001), target_width / maxf(short_axis, 0.001))
-	var center := bounds.get_center()
-	var horizontal_offset := Vector3(-center.x, 0.0, -center.z)
-	if rotate_model:
-		model_root.rotation.y -= PI * 0.5
-		horizontal_offset = horizontal_offset.rotated(Vector3.UP, -PI * 0.5)
+		return false
+
+	# Determine which source axis is length, width and height. The old fitter
+	# assumed Y was always up and ignored models whose long axis was Y.
+	var dimensions := [bounds.size.x, bounds.size.y, bounds.size.z]
+	var length_axis := 0
+	for axis_index in range(1, 3):
+		if float(dimensions[axis_index]) > float(dimensions[length_axis]):
+			length_axis = axis_index
+	var height_axis := -1
+	for axis_index in range(3):
+		if axis_index == length_axis:
+			continue
+		if height_axis < 0 or float(dimensions[axis_index]) < float(dimensions[height_axis]):
+			height_axis = axis_index
+	var width_axis := 3 - length_axis - height_axis
+
+	# Map the longest dimension to DriveMaster's length (Z), the smallest
+	# dimension to vertical (Y), and the remaining dimension to width (X).
+	var target_axes: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	target_axes[width_axis] = Vector3.RIGHT
+	target_axes[height_axis] = Vector3.UP
+	target_axes[length_axis] = Vector3(0.0, 0.0, 1.0)
+	var alignment := Basis(target_axes[0], target_axes[1], target_axes[2])
+	if alignment.determinant() < 0.0:
+		target_axes[width_axis] = -target_axes[width_axis]
+		alignment = Basis(target_axes[0], target_axes[1], target_axes[2])
+
+	# Recompute the bounds after the axis alignment (a signed axis permutation).
+	var aligned_bounds := AABB()
+	var has_aligned_bounds := false
+	for x in [bounds.position.x, bounds.end.x]:
+		for y in [bounds.position.y, bounds.end.y]:
+			for z in [bounds.position.z, bounds.end.z]:
+				var point := alignment * Vector3(x, y, z)
+				if not has_aligned_bounds:
+					aligned_bounds = AABB(point, Vector3.ZERO)
+					has_aligned_bounds = true
+				else:
+					aligned_bounds = aligned_bounds.expand(point)
+
+	# A car body must have real vertical volume. Reject a nearly flat export
+	# rather than hiding the working chassis and leaving only detached wheels.
+	var minimum_body_height := maxf(target_width * 0.20, target_length * 0.06)
+	if mesh_count == 0 or aligned_bounds.size.x < 0.10 or aligned_bounds.size.z < 0.10 or aligned_bounds.size.y < minimum_body_height:
+		push_warning("Custom BMW GLB geometry is too flat or incomplete. Bounds: %s" % str(aligned_bounds.size))
+		return false
+
+	var scale_factor := minf(target_length / maxf(aligned_bounds.size.z, 0.001), target_width / maxf(aligned_bounds.size.x, 0.001))
+	model_root.basis = alignment
 	model_root.scale = Vector3.ONE * scale_factor
 	model_root.position = Vector3(
-		horizontal_offset.x * scale_factor,
-		0.10 - bounds.position.y * scale_factor,
-		horizontal_offset.z * scale_factor
+		-aligned_bounds.get_center().x * scale_factor,
+		0.10 - aligned_bounds.position.y * scale_factor,
+		-aligned_bounds.get_center().z * scale_factor
 	)
-	print("Custom BMW fit: meshes=", mesh_count, " bounds=", bounds.size, " rotated=", rotate_model, " scale=", scale_factor)
-
+	print("Custom BMW fit: meshes=", mesh_count, " source_bounds=", bounds.size, " aligned_bounds=", aligned_bounds.size, " axes(length/height/width)=", [length_axis, height_axis, width_axis], " scale=", scale_factor)
+	return true
 
 func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabin_width: float, cabin_length: float, cabin_height: float) -> void:
 	var nodes: Array[Vector3] = []
