@@ -2437,7 +2437,9 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 		return false
 
 	var scale_factor := minf(target_length / maxf(aligned_bounds.size.z, 0.001), target_width / maxf(aligned_bounds.size.x, 0.001))
-	model_root.basis = alignment
+	var fitted_transform := model_root.transform
+	fitted_transform.basis = alignment
+	model_root.transform = fitted_transform
 	model_root.scale = Vector3.ONE * scale_factor
 	model_root.position = Vector3(
 		-aligned_bounds.get_center().x * scale_factor,
