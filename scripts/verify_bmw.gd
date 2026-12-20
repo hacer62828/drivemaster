@@ -44,6 +44,18 @@ func _verify_bmw() -> void:
 		_fail("The custom BMW visual was not attached to the car.")
 		return
 
+	var source_front_axis := model.global_transform.basis.z.normalized()
+	if source_front_axis.dot(Vector3.FORWARD) < 0.98:
+		_fail("The imported BMW nose is not aligned with DriveMaster forward (-Z).")
+		return
+	if int(car.get_meta("bmw_hidden_wipers", 0)) < 1:
+		_fail("The separate BMW wiper obstruction was not hidden.")
+		return
+	var wiper_node := model.find_child("wiper", true, false)
+	if wiper_node != null and wiper_node is Node3D and (wiper_node as Node3D).visible:
+		_fail("The BMW wiper obstruction is still visible.")
+		return
+
 	var mesh_count := 0
 	var visible_mesh_count := 0
 	var hidden_mesh_names: Array[String] = []
@@ -114,7 +126,7 @@ func _verify_bmw() -> void:
 		_fail("The BMW cockpit interior was not added.")
 		return
 	if int(car.get_meta("bmw_transparent_glass_surfaces", 0)) < 1:
-		_fail("No BMW window material was converted to transparent glass.")
+		_fail("The actual BMW window material was not converted to transparent glass.")
 		return
 
 	print(
@@ -126,8 +138,12 @@ func _verify_bmw() -> void:
 		visible_mesh_count,
 		" fitted_bounds=",
 		bounds.size,
-		" glass_surfaces=",
+		" transparent_window_surfaces=",
 		car.get_meta("bmw_transparent_glass_surfaces"),
+		" wipers_hidden=",
+		car.get_meta("bmw_hidden_wipers"),
+		" front_axis=",
+		source_front_axis,
 		" interior=true procedural_wheels=hidden"
 	)
 	quit(0)
