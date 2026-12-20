@@ -125,8 +125,15 @@ func _verify_bmw() -> void:
 	if not car.get_meta("bmw_interior_added", false) or car.get_node_or_null("BMWInterior") == null:
 		_fail("The BMW cockpit interior was not added.")
 		return
-	if int(car.get_meta("bmw_transparent_glass_surfaces", 0)) < 1:
-		_fail("The actual BMW window material was not converted to transparent glass.")
+	var steering_wheel := car.get_node_or_null("BMWInterior/SteeringWheel") as MeshInstance3D
+	if steering_wheel == null or steering_wheel.position.x >= 0.0 or steering_wheel.position.z >= 0.0:
+		_fail("The left-hand-drive steering wheel is not in the forward-left cockpit position.")
+		return
+	if absf(steering_wheel.rotation.x) > 0.05:
+		_fail("The steering wheel is lying flat instead of facing the driver.")
+		return
+	if int(car.get_meta("bmw_transparent_glass_surfaces", 0)) < 5:
+		_fail("The actual BMW window surfaces were not converted to transparent glass.")
 		return
 
 	print(
