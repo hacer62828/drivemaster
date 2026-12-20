@@ -46,10 +46,11 @@ jobs:
           print("Downloaded", os.path.getsize("source_car.blend"), "bytes")
           PY
 
-      - name: Install Blender
+      - name: Install Blender 5.0
         run: |
-          sudo apt-get update
-          sudo apt-get install -y blender
+          curl -L --fail --retry 3 https://download.blender.org/release/Blender5.0/blender-5.0.0-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp
+          echo "/tmp/blender-5.0.0-linux-x64" >> "$GITHUB_PATH"
 
       - name: Export GLB
         run: |
