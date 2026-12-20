@@ -92,12 +92,30 @@ func _verify_bmw() -> void:
 		_fail("The imported visual was not activated over the fallback shell.")
 		return
 
+	if not car.get_meta("custom_wheels_disabled", false):
+		_fail("The old procedural wheels were not disabled for the custom BMW.")
+		return
+	for wheel_pivot in car.get_meta("wheel_pivots", []):
+		if wheel_pivot is Node3D and wheel_pivot.visible:
+			_fail("A blocky procedural wheel is still visible.")
+			return
+
+	if not car.get_meta("bmw_interior_added", false) or car.get_node_or_null("BMWInterior") == null:
+		_fail("The BMW cockpit interior was not added.")
+		return
+	if int(car.get_meta("bmw_transparent_glass_surfaces", 0)) < 1:
+		_fail("No BMW window material was converted to transparent glass.")
+		return
+
 	print(
 		"BMW RUNTIME VERIFICATION PASSED: mesh_instances=",
 		mesh_count,
 		" surfaces=",
 		surface_count,
 		" fitted_bounds=",
-		bounds.size
+		bounds.size,
+		" glass_surfaces=",
+		car.get_meta("bmw_transparent_glass_surfaces"),
+		" interior=true procedural_wheels=hidden"
 	)
 	quit(0)
