@@ -20,6 +20,7 @@ const CAR_CATALOG = [
 	{"name":"Morrow X","price":14000,"tier":"TIER 1 / UTILITY","class":"OFF-ROAD PICKUP","paint":Color(0.34,0.38,0.30),"width":2.02,"length":4.92,"cabin_width":1.56,"cabin_length":1.66,"cabin_height":0.66,"max_speed":30.0,"acceleration":20.0,"handling":2.0,"durability":590.0,"mass":1850.0},
 	{"name":"Talon R","price":38000,"tier":"TIER 5 / EXOTIC","class":"TRACK SUPERCAR","paint":Color(0.92,0.31,0.045),"width":2.02,"length":4.36,"cabin_width":1.42,"cabin_length":1.44,"cabin_height":0.41,"max_speed":42.0,"acceleration":31.0,"handling":3.2,"durability":390.0,"mass":1310.0},
 	{"name":"Tempest V12","price":45000,"tier":"TIER 6 / HYPER","class":"HYPERSPORT COUPE","paint":Color(0.08,0.10,0.13),"width":2.06,"length":4.58,"cabin_width":1.45,"cabin_length":1.55,"cabin_height":0.43,"max_speed":46.0,"acceleration":34.0,"handling":3.0,"durability":420.0,"mass":1470.0}
+	{"name":"BMW M4 (CUSTOM)","price":45000,"tier":"SPECIAL / CUSTOM","class":"CUSTOM BMW COUPE","paint":Color(0.12,0.16,0.22),"width":1.98,"length":4.78,"cabin_width":1.50,"cabin_length":1.62,"cabin_height":0.52,"max_speed":42.0,"acceleration":29.0,"handling":2.85,"durability":460.0,"mass":1580.0}
 ]
 
 var player: RigidBody3D
@@ -2346,8 +2347,63 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.add_child(engine_audio)
 	engine_audio.play()
 	car.set_meta("engine_audio", engine_audio)
+	# The custom BMW uses the exported GLB for its exterior while retaining this
+	# vehicle body's existing physics, collision zones, engine and controls.
+	if profile_index == 12:
+		for visual in car.get_children():
+			if visual is MeshInstance3D:
+				visual.visible = false
+		var bmw_scene := load("res://assets/cars/custom_bmw.glb") as PackedScene
+		if bmw_scene != null:
+			var bmw_model := bmw_scene.instantiate() as Node3D
+			if bmw_model != null:
+				bmw_model.name = "CustomBMWVisual"
+				car.add_child(bmw_model)
+				_fit_imported_car_model(bmw_model, car_length, car_width)
+				car.set_meta("custom_model", bmw_model)
+		else:
+			push_warning("Custom BMW GLB could not be loaded; showing the procedural fallback.")
+			for visual in car.get_children():
+				if visual is MeshInstance3D:
+					visual.visible = true
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
+
+
+func _fit_imported_car_model(model_root: Node3D, target_length: float, target_width: float) -> void:
+	# Measure imported mesh bounds in the model root's local coordinates.
+	var bounds := AABB()
+	var has_bounds := false
+	var inverse_root := model_root.global_transform.affine_inverse()
+	var stack: Array[Node] = [model_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is MeshInstance3D and node.mesh != null:
+			var mesh_node := node as MeshInstance3D
+			var mesh_bounds := mesh_node.mesh.get_aabb()
+			var to_root := inverse_root * mesh_node.global_transform
+			for x in [mesh_bounds.position.x, mesh_bounds.end.x]:
+				for y in [mesh_bounds.position.y, mesh_bounds.end.y]:
+					for z in [mesh_bounds.position.z, mesh_bounds.end.z]:
+						var point := to_root * Vector3(x, y, z)
+						if not has_bounds:
+							bounds = AABB(point, Vector3.ZERO)
+						has_bounds = true
+						else:
+							bounds = bounds.expand(point)
+	if not has_bounds or bounds.size.length_squared() < 0.0001:
+		push_warning("Custom BMW GLB contains no measurable mesh geometry.")
+		return
+	var scale_factor := minf(target_length / maxf(bounds.size.z, 0.001), target_width / maxf(bounds.size.x, 0.001))
+	model_root.scale = Vector3.ONE * scale_factor
+	model_root.position = Vector3(
+		-bounds.get_center().x * scale_factor,
+		0.10 - bounds.position.y * scale_factor,
+		-bounds.get_center().z * scale_factor
+	)
+
 
 func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabin_width: float, cabin_length: float, cabin_height: float) -> void:
 	var nodes: Array[Vector3] = []
