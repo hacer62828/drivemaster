@@ -77,6 +77,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify the imported BMW through DriveMaster's car factory
+        run: godot --headless --path . --script res://scripts/verify_bmw.gd
+
       - name: Export Android APK
         run: |
           mkdir -p build
