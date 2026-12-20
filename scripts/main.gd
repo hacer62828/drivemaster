@@ -2356,9 +2356,10 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 
 
 func _fit_imported_car_model(model_root: Node3D, target_length: float, target_width: float) -> void:
-	# Measure imported mesh bounds in the model root's local coordinates.
+	# Measure all imported mesh bounds in the model root's local coordinates.
 	var bounds := AABB()
 	var has_bounds := false
+	var mesh_count := 0
 	var inverse_root := model_root.global_transform.affine_inverse()
 	var stack: Array[Node] = [model_root]
 	while not stack.is_empty():
@@ -2366,6 +2367,7 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 		for child in node.get_children():
 			stack.append(child)
 		if node is MeshInstance3D and node.mesh != null:
+			mesh_count += 1
 			var mesh_node := node as MeshInstance3D
 			var mesh_bounds := mesh_node.mesh.get_aabb()
 			var to_root := inverse_root * mesh_node.global_transform
@@ -2381,13 +2383,24 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 	if not has_bounds or bounds.size.length_squared() < 0.0001:
 		push_warning("Custom BMW GLB contains no measurable mesh geometry.")
 		return
-	var scale_factor := minf(target_length / maxf(bounds.size.z, 0.001), target_width / maxf(bounds.size.x, 0.001))
+	# GLB exports do not all use the same forward axis. Put the longest
+	# horizontal dimension along DriveMaster's Z-forward vehicle axis.
+	var rotate_model := bounds.size.x > bounds.size.z
+	var long_axis := maxf(bounds.size.x, bounds.size.z)
+	var short_axis := minf(bounds.size.x, bounds.size.z)
+	var scale_factor := minf(target_length / maxf(long_axis, 0.001), target_width / maxf(short_axis, 0.001))
+	var center := bounds.get_center()
+	var horizontal_offset := Vector3(-center.x, 0.0, -center.z)
+	if rotate_model:
+		model_root.rotation.y -= PI * 0.5
+		horizontal_offset = horizontal_offset.rotated(Vector3.UP, -PI * 0.5)
 	model_root.scale = Vector3.ONE * scale_factor
 	model_root.position = Vector3(
-		-bounds.get_center().x * scale_factor,
+		horizontal_offset.x * scale_factor,
 		0.10 - bounds.position.y * scale_factor,
-		-bounds.get_center().z * scale_factor
+		horizontal_offset.z * scale_factor
 	)
+	print("Custom BMW fit: meshes=", mesh_count, " bounds=", bounds.size, " rotated=", rotate_model, " scale=", scale_factor)
 
 
 func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabin_width: float, cabin_length: float, cabin_height: float) -> void:
