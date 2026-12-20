@@ -47,9 +47,9 @@ jobs:
               prefix = f.read(64)
           print("Downloaded bytes:", size)
           print("File prefix:", repr(prefix))
-          # Blender's Zstandard-compressed .blend files have a Zstd frame
-          # header followed by the normal BLENDER signature at byte offset 16.
-          valid_blend = prefix.startswith(b"BLENDER") or prefix[16:23] == b"BLENDER"
+          # Zstandard-compressed .blend files begin with the Zstd frame
+          # header; the embedded Blender signature begins at byte 12.
+          valid_blend = prefix.startswith(b"BLENDER") or prefix[12:19] == b"BLENDER"
           if size < 1024:
               raise SystemExit("Downloaded file is unexpectedly small.")
           if not valid_blend:
