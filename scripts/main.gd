@@ -2351,8 +2351,19 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 					# The imported BMW already contains its own wheels and exterior.
 					# Hide the old procedural shell, interior and wheel assemblies.
 					for visual in car.get_children():
-						if visual is MeshInstance3D:
+						# Never hide the imported model root, even if a future GLB
+						# export makes that root itself a MeshInstance3D.
+						if visual is MeshInstance3D and visual != bmw_model:
 							visual.visible = false
+					# The Blender source may carry hidden flags on parent empties or
+					# mesh nodes. The vehicle-only GLB should render as one hierarchy.
+					var visibility_stack: Array[Node] = [bmw_model]
+					while not visibility_stack.is_empty():
+						var model_node: Node = visibility_stack.pop_back()
+						if model_node is Node3D:
+							(model_node as Node3D).visible = true
+						for model_child in model_node.get_children():
+							visibility_stack.append(model_child)
 					for wheel_pivot in car.get_meta("wheel_pivots", []):
 						if wheel_pivot is Node3D:
 							wheel_pivot.visible = false
