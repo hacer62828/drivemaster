@@ -47,10 +47,13 @@ jobs:
               prefix = f.read(64)
           print("Downloaded bytes:", size)
           print("File prefix:", repr(prefix))
+          # Blender's Zstandard-compressed .blend files have a Zstd frame
+          # header followed by the normal BLENDER signature at byte offset 16.
+          valid_blend = prefix.startswith(b"BLENDER") or prefix[16:23] == b"BLENDER"
           if size < 1024:
               raise SystemExit("Downloaded file is unexpectedly small.")
-          if not prefix.startswith(b"BLENDER"):
-              raise SystemExit("Release URL did not return a Blender project; inspect Content-Type, final URL and file prefix above.")
+          if not valid_blend:
+              raise SystemExit("Release URL did not return a recognized Blender project.")
           PY
 
       - name: Install Blender 5.0
@@ -66,7 +69,6 @@ jobs:
           import bpy
           import os
 
-          # Open the supplied project and export its complete visible scene.
           bpy.ops.wm.open_mainfile(filepath=os.path.abspath("source_car.blend"))
           bpy.ops.object.select_all(action="DESELECT")
           for obj in bpy.context.scene.objects:
