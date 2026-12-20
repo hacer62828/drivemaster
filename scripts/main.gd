@@ -2348,11 +2348,18 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 				imported_model_usable = _fit_imported_car_model(bmw_model, car_length, car_width)
 				if imported_model_usable:
 					car.set_meta("custom_model", bmw_model)
-					# Hide the procedural exterior only after the imported model has
-					# passed the geometry check and has been fitted to the chassis.
+					# The imported BMW already contains its own wheels and exterior.
+					# Hide the old procedural shell, interior and wheel assemblies.
 					for visual in car.get_children():
 						if visual is MeshInstance3D:
 							visual.visible = false
+					for wheel_pivot in car.get_meta("wheel_pivots", []):
+						if wheel_pivot is Node3D:
+							wheel_pivot.visible = false
+					car.set_meta("custom_wheels_disabled", true)
+					var glass_count := _configure_bmw_glass(bmw_model)
+					car.set_meta("bmw_transparent_glass_surfaces", glass_count)
+					_add_bmw_interior(car, cabin_width, cabin_length)
 				else:
 					bmw_model.queue_free()
 		if not imported_model_usable:
@@ -2360,6 +2367,131 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
+
+
+func _configure_bmw_glass(model_root: Node3D) -> int:
+	# The source GLB has a material named Glass.001. Explicitly enable alpha
+	# blending because mobile GL Compatibility does not reliably preserve the
+	# source transmission extension as transparent window glass.
+	var configured := 0
+	var stack: Array[Node] = [model_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if not (node is MeshInstance3D):
+			continue
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null:
+			continue
+		for surface_index in range(mesh_node.mesh.get_surface_count()):
+			var source_material := mesh_node.get_active_material(surface_index)
+			if source_material == null:
+				continue
+			var material_name := source_material.resource_name.to_lower()
+			if not material_name.contains("glass") and not material_name.contains("window"):
+				continue
+			var glass := StandardMaterial3D.new()
+			glass.resource_name = "DriveMaster transparent BMW glass"
+			glass.albedo_color = Color(0.48, 0.68, 0.78, 0.24)
+			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			glass.roughness = 0.08
+			glass.metallic = 0.05
+			glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+			glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+			mesh_node.set_surface_override_material(surface_index, glass)
+			configured += 1
+	model_root.set_meta("transparent_glass_surfaces", configured)
+	print("BMW transparent window surfaces configured: ", configured)
+	return configured
+
+
+func _add_bmw_interior(car: RigidBody3D, cabin_width: float, cabin_length: float) -> void:
+	# Build the missing cockpit inside the existing fitted BMW. This is separate
+	# from the hidden generic interior, so it remains visible through the glass.
+	var interior := Node3D.new()
+	interior.name = "BMWInterior"
+	car.add_child(interior)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.025, 0.031, 0.039)
+	dark.roughness = 0.78
+	var leather := StandardMaterial3D.new()
+	leather.albedo_color = Color(0.055, 0.061, 0.069)
+	leather.roughness = 0.88
+	var trim := StandardMaterial3D.new()
+	trim.albedo_color = Color(0.12, 0.14, 0.16)
+	trim.metallic = 0.48
+	trim.roughness = 0.42
+
+	var dashboard := MeshInstance3D.new()
+	var dashboard_mesh := BoxMesh.new()
+	dashboard_mesh.size = Vector3(cabin_width * 0.94, 0.17, 0.36)
+	dashboard.mesh = dashboard_mesh
+	dashboard.position = Vector3(0, 0.99, -cabin_length * 0.39)
+	dashboard.material_override = dark
+	interior.add_child(dashboard)
+
+	var center_console := MeshInstance3D.new()
+	var console_mesh := BoxMesh.new()
+	console_mesh.size = Vector3(0.25, 0.16, 0.66)
+	center_console.mesh = console_mesh
+	center_console.position = Vector3(0, 0.78, 0.02)
+	center_console.material_override = dark
+	interior.add_child(center_console)
+
+	for seat_x in [-cabin_width * 0.27, cabin_width * 0.27]:
+		var seat_base := MeshInstance3D.new()
+		var base_mesh := BoxMesh.new()
+		base_mesh.size = Vector3(0.43, 0.18, 0.48)
+		seat_base.mesh = base_mesh
+		seat_base.position = Vector3(seat_x, 0.73, cabin_length * 0.18)
+		seat_base.material_override = leather
+		interior.add_child(seat_base)
+		var seat_back := MeshInstance3D.new()
+		var back_mesh := BoxMesh.new()
+		back_mesh.size = Vector3(0.43, 0.56, 0.17)
+		seat_back.mesh = back_mesh
+		seat_back.position = Vector3(seat_x, 1.02, cabin_length * 0.34)
+		seat_back.rotation.x = -0.10
+		seat_back.material_override = leather
+		interior.add_child(seat_back)
+		var headrest := MeshInstance3D.new()
+		var headrest_mesh := BoxMesh.new()
+		headrest_mesh.size = Vector3(0.29, 0.19, 0.14)
+		headrest.mesh = headrest_mesh
+		headrest.position = Vector3(seat_x, 1.34, cabin_length * 0.35)
+		headrest.material_override = leather
+		interior.add_child(headrest)
+
+	var steering_wheel := MeshInstance3D.new()
+	var steering_ring := TorusMesh.new()
+	steering_ring.inner_radius = 0.145
+	steering_ring.outer_radius = 0.185
+	steering_wheel.mesh = steering_ring
+	steering_wheel.position = Vector3(-cabin_width * 0.25, 1.02, -cabin_length * 0.22)
+	steering_wheel.rotation_degrees.x = 90.0
+	steering_wheel.material_override = dark
+	interior.add_child(steering_wheel)
+
+	var steering_column := MeshInstance3D.new()
+	var column_mesh := CylinderMesh.new()
+	column_mesh.top_radius = 0.035
+	column_mesh.bottom_radius = 0.045
+	column_mesh.height = 0.30
+	steering_column.mesh = column_mesh
+	steering_column.position = Vector3(-cabin_width * 0.25, 0.91, -cabin_length * 0.13)
+	steering_column.rotation_degrees.x = 64.0
+	steering_column.material_override = trim
+	interior.add_child(steering_column)
+
+	var instrument_panel := MeshInstance3D.new()
+	var instrument_mesh := BoxMesh.new()
+	instrument_mesh.size = Vector3(0.42, 0.095, 0.025)
+	instrument_panel.mesh = instrument_mesh
+	instrument_panel.position = Vector3(-cabin_width * 0.25, 1.06, -cabin_length * 0.40)
+	instrument_panel.material_override = trim
+	interior.add_child(instrument_panel)
+	car.set_meta("bmw_interior_added", true)
 
 func _fit_imported_car_model(model_root: Node3D, target_length: float, target_width: float) -> bool:
 	# Measure only vehicle-sized meshes. Some source scenes include a huge
