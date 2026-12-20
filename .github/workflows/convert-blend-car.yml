@@ -117,7 +117,7 @@ jobs:
           echo "Exported GLB: $SIZE bytes"
 
       - name: Commit GLB when it fits GitHub's regular file limit
-        if: steps.size.outputs.bytes < 95000000
+        if: steps.size.outputs.bytes < 99000000
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -126,7 +126,7 @@ jobs:
           git push
 
       - name: Upload GLB as workflow artifact when too large for a normal Git file
-        if: steps.size.outputs.bytes >= 95000000
+        if: steps.size.outputs.bytes >= 99000000
         uses: actions/upload-artifact@v4
         with:
           name: drivemaster-custom-bmw-glb
