@@ -2393,12 +2393,15 @@ func _configure_bmw_glass(model_root: Node3D) -> int:
 				continue
 			var glass := StandardMaterial3D.new()
 			glass.resource_name = "DriveMaster transparent BMW glass"
-			glass.albedo_color = Color(0.48, 0.68, 0.78, 0.24)
+			# Keep the windshield nearly invisible in cockpit view. The imported
+			# glass texture was rendering as a solid green panel on Android.
+			glass.albedo_color = Color(0.92, 0.97, 1.0, 0.035)
+			glass.albedo_texture = null
 			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			glass.roughness = 0.08
-			glass.metallic = 0.05
+			glass.roughness = 0.04
+			glass.metallic = 0.0
 			glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-			glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+			glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 			mesh_node.set_surface_override_material(surface_index, glass)
 			configured += 1
 	model_root.set_meta("transparent_glass_surfaces", configured)
