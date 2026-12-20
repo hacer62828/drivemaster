@@ -1,0 +1,111 @@
+name: Inspect BMW source model
+
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-bmw-model.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out DriveMaster
+        uses: actions/checkout@v4
+
+      - name: Download original Blender project
+        run: |
+          curl -L --fail --retry 3 "https://github.com/hacer62828/drivemaster/releases/download/android-build-model-new-bmw/custom_bmw_for_drivemaster.blend" -o source_car.blend
+          python - <<'PY'
+          import os
+          with open("source_car.blend", "rb") as f:
+              prefix = f.read(16)
+          print("BLEND_BYTES:", os.path.getsize("source_car.blend"))
+          print("BLEND_HEADER:", repr(prefix))
+          if not (prefix.startswith(b"BLENDER") or prefix[12:19] == b"BLENDER"):
+              raise SystemExit("Downloaded source is not a recognized Blender project")
+          PY
+
+      - name: Install Blender 5.0
+        run: |
+          curl -L --fail --retry 3 https://download.blender.org/release/Blender5.0/blender-5.0.0-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp
+          echo "/tmp/blender-5.0.0-linux-x64" >> "$GITHUB_PATH"
+
+      - name: Inspect source objects and export diagnostics
+        run: |
+          cat > /tmp/inspect_bmw.py <<'PY'
+          import bpy, json, os
+          bpy.ops.wm.open_mainfile(filepath=os.path.abspath("source_car.blend"))
+          report = {
+              "scene": bpy.context.scene.name,
+              "objects": [],
+              "collections": [],
+          }
+          for collection in bpy.data.collections:
+              report["collections"].append({
+                  "name": collection.name,
+                  "hide_viewport": collection.hide_viewport,
+                  "hide_render": collection.hide_render,
+                  "objects": [obj.name for obj in collection.objects],
+              })
+          for obj in bpy.context.scene.objects:
+              item = {
+                  "name": obj.name,
+                  "type": obj.type,
+                  "dimensions": [round(float(v), 5) for v in obj.dimensions],
+                  "location": [round(float(v), 5) for v in obj.location],
+                  "rotation": [round(float(v), 5) for v in obj.rotation_euler],
+                  "scale": [round(float(v), 5) for v in obj.scale],
+                  "hide_viewport": obj.hide_viewport,
+                  "hide_render": obj.hide_render,
+                  "hide_get": obj.hide_get(),
+                  "visible_get": obj.visible_get(),
+                  "parent": obj.parent.name if obj.parent else None,
+                  "collections": [c.name for c in obj.users_collection],
+                  "vertices": len(obj.data.vertices) if obj.type == "MESH" else 0,
+                  "polygons": len(obj.data.polygons) if obj.type == "MESH" else 0,
+                  "materials": [m.name if m else None for m in obj.data.materials] if obj.type == "MESH" else [],
+                  "modifiers": [{"name": m.name, "type": m.type, "show_viewport": m.show_viewport, "show_render": m.show_render} for m in obj.modifiers],
+              }
+              report["objects"].append(item)
+          print("BMW_SOURCE_DIAGNOSTIC_JSON_BEGIN")
+          print(json.dumps(report, indent=2))
+          print("BMW_SOURCE_DIAGNOSTIC_JSON_END")
+          # Also export a diagnostic GLB with all scene objects explicitly unhidden.
+          for layer in bpy.context.view_layer.layer_collection.children:
+              pass
+          for obj in bpy.context.scene.objects:
+              obj.hide_set(False)
+              obj.hide_viewport = False
+              obj.hide_render = False
+          for collection in bpy.data.collections:
+              collection.hide_viewport = False
+              collection.hide_render = False
+          bpy.ops.object.select_all(action="DESELECT")
+          bpy.ops.export_scene.gltf(
+              filepath=os.path.abspath("bmw_diagnostic.glb"),
+              export_format="GLB",
+              export_apply=True,
+              export_yup=True,
+              use_selection=False,
+              export_cameras=False,
+              export_lights=False
+          )
+          print("DIAGNOSTIC_GLB_BYTES:", os.path.getsize("bmw_diagnostic.glb"))
+          PY
+          blender -b --python /tmp/inspect_bmw.py 2>&1 | tee bmw-inspection.log
+          grep -A999 "BMW_SOURCE_DIAGNOSTIC_JSON_BEGIN" bmw-inspection.log > bmw-source-diagnostic.txt
+
+      - name: Upload inspection report and diagnostic GLB
+        uses: actions/upload-artifact@v4
+        with:
+          name: bmw-source-inspection
+          path: |
+            bmw-source-diagnostic.txt
+            bmw-inspection.log
+            bmw_diagnostic.glb
+          retention-days: 7
