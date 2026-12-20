@@ -5,8 +5,12 @@ on:
     inputs:
       blend_url:
         description: "GitHub Release asset download URL for the .blend file"
-        required: true
+        required: false
+        default: "https://github.com/hacer62828/drivemaster/releases/download/android-build-model-new-bmw/custom_bmw_for_drivemaster.blend"
         type: string
+  push:
+    paths:
+      - ".github/workflows/convert-blend-car.yml"
 
 permissions:
   contents: write
@@ -20,7 +24,7 @@ jobs:
 
       - name: Download Blender project
         env:
-          BLEND_URL: ${{ inputs.blend_url }}
+          BLEND_URL: ${{ github.event.inputs.blend_url || 'https://github.com/hacer62828/drivemaster/releases/download/android-build-model-new-bmw/custom_bmw_for_drivemaster.blend' }}
         run: |
           python - <<'PY'
           import json
@@ -92,20 +96,39 @@ jobs:
           import os
 
           bpy.ops.wm.open_mainfile(filepath=os.path.abspath("source_car.blend"))
+
+          # Export only the BMW root and its descendants. The source scene also
+          # contains a 200x200 "Studio ground" mesh and studio-only objects.
+          root = bpy.data.objects.get("BMW M4 Competition")
+          if root is None:
+              raise RuntimeError("Could not find BMW root object 'BMW M4 Competition'")
+
+          vehicle_objects = set()
+          def add_hierarchy(obj):
+              vehicle_objects.add(obj)
+              for child in obj.children:
+                  add_hierarchy(child)
+          add_hierarchy(root)
+
           bpy.ops.object.select_all(action="DESELECT")
-          for obj in bpy.context.scene.objects:
-              if obj.visible_get():
-                  obj.select_set(True)
+          for obj in vehicle_objects:
+              obj.hide_set(False)
+              obj.hide_viewport = False
+              obj.select_set(True)
+          bpy.context.view_layer.objects.active = root
+
+          print("Exporting vehicle hierarchy:", len(vehicle_objects), "objects")
+          print("Excluded scene objects:", [obj.name for obj in bpy.context.scene.objects if obj not in vehicle_objects])
           bpy.ops.export_scene.gltf(
               filepath=os.path.abspath("assets/cars/custom_bmw.glb"),
               export_format="GLB",
               export_apply=True,
               export_yup=True,
-              use_selection=False,
+              use_selection=True,
               export_cameras=False,
               export_lights=False
           )
-          print("GLB export complete")
+          print("Vehicle-only GLB export complete")
           PY
           blender -b --python /tmp/export_car.py
 
