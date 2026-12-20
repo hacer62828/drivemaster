@@ -204,22 +204,25 @@ func _update_touch_controls() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var left_pressed := false
 	var right_pressed := false
-	touch_accel = false
-	touch_reverse = false
 	for point in touch_points.values():
 		var p: Vector2 = point
 		if p.y >= size.y * 0.62:
 			var x_ratio := p.x / maxf(size.x, 1.0)
-			# These ranges line up with the visible left/right pads and pedals.
+			# Steering pads remain coordinate-based. Pedals use their own
+			# Button down/up signals so reverse and accelerate cannot swap.
 			if x_ratio < 0.125:
 				left_pressed = true
 			elif x_ratio < 0.24:
 				right_pressed = true
-			elif x_ratio >= 0.82:
-				touch_accel = true
-			elif x_ratio >= 0.68:
-				touch_reverse = true
 	steer_axis = float(right_pressed) - float(left_pressed)
+
+
+func _set_touch_reverse(pressed: bool) -> void:
+	touch_reverse = pressed
+
+
+func _set_touch_accelerate(pressed: bool) -> void:
+	touch_accel = pressed
 
 
 func _setup_audio() -> void:
@@ -1389,6 +1392,10 @@ func _start_game(mode: String) -> void:
 	_build_loading_screen()
 	await get_tree().process_frame
 	_set_loading_status("BUILDING WORLD  ·  PLEASE WAIT")
+	touch_points.clear()
+	touch_accel = false
+	touch_reverse = false
+	steer_axis = 0.0
 	race_finished = false
 	race_ai_finished = false
 	elapsed = 0.0
@@ -2368,6 +2375,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 						if wheel_pivot is Node3D:
 							wheel_pivot.visible = false
 					car.set_meta("custom_wheels_disabled", true)
+					var hidden_wipers := _hide_bmw_wiper(bmw_model)
+					car.set_meta("bmw_hidden_wipers", hidden_wipers)
 					var glass_count := _configure_bmw_glass(bmw_model)
 					car.set_meta("bmw_transparent_glass_surfaces", glass_count)
 					_add_bmw_interior(car, cabin_width, cabin_length)
@@ -2380,10 +2389,25 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 
 
 
+func _hide_bmw_wiper(model_root: Node3D) -> int:
+	# The green obstruction is a separate Blender mesh, not the glass.
+	# Hide only the explicitly named wiper object; do not touch body panels.
+	var hidden := 0
+	var stack: Array[Node] = [model_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is MeshInstance3D and str(node.name).to_lower() == "wiper":
+			(node as MeshInstance3D).visible = false
+			hidden += 1
+	print("BMW separate wiper obstruction hidden: ", hidden)
+	return hidden
+
+
 func _configure_bmw_glass(model_root: Node3D) -> int:
-	# The source GLB has a material named Glass.001. Explicitly enable alpha
-	# blending because mobile GL Compatibility does not reliably preserve the
-	# source transmission extension as transparent window glass.
+	# The actual windows use the transmission material "Two light gains darker".
+	# "Glass.001" belongs to the front light lenses, so leave those untouched.
 	var configured := 0
 	var stack: Array[Node] = [model_root]
 	while not stack.is_empty():
@@ -2400,23 +2424,22 @@ func _configure_bmw_glass(model_root: Node3D) -> int:
 			if source_material == null:
 				continue
 			var material_name := source_material.resource_name.to_lower()
-			if not material_name.contains("glass") and not material_name.contains("window"):
+			if not material_name.contains("two light gains darker") and not material_name.contains("window"):
 				continue
 			var glass := StandardMaterial3D.new()
-			glass.resource_name = "DriveMaster transparent BMW glass"
-			# Keep the windshield nearly invisible in cockpit view. The imported
-			# glass texture was rendering as a solid green panel on Android.
-			glass.albedo_color = Color(0.92, 0.97, 1.0, 0.035)
+			glass.resource_name = "DriveMaster transparent BMW windows"
+			glass.albedo_color = Color(0.78, 0.89, 0.96, 0.12)
 			glass.albedo_texture = null
 			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			glass.roughness = 0.04
+			glass.roughness = 0.08
 			glass.metallic = 0.0
 			glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 			glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 			mesh_node.set_surface_override_material(surface_index, glass)
+			print("BMW transparent window surface: ", mesh_node.name, " material=", material_name)
 			configured += 1
 	model_root.set_meta("transparent_glass_surfaces", configured)
-	print("BMW transparent window surfaces configured: ", configured)
+	print("BMW actual window surfaces configured transparent: ", configured)
 	return configured
 
 
@@ -2571,11 +2594,12 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 			height_axis = axis_index
 	var width_axis := 3 - length_axis - height_axis
 
-	# Map longest -> vehicle length (Z), smallest -> vertical (Y), remaining -> width (X).
+	# Map the BMW's source front (+Z) to DriveMaster's forward (-Z), with
+	# the shortest axis upright and the remaining axis across the car.
 	var target_axes: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 	target_axes[width_axis] = Vector3.RIGHT
 	target_axes[height_axis] = Vector3.UP
-	target_axes[length_axis] = Vector3(0.0, 0.0, 1.0)
+	target_axes[length_axis] = Vector3(0.0, 0.0, -1.0)
 	var alignment := Basis(target_axes[0], target_axes[1], target_axes[2])
 	if alignment.determinant() < 0.0:
 		target_axes[width_axis] = -target_axes[width_axis]
@@ -3251,8 +3275,12 @@ func _build_ui() -> void:
 
 	_add_touch_hint(layer, "◀", Vector2(28, 565), Vector2(125, 110))
 	_add_touch_hint(layer, "▶", Vector2(165, 565), Vector2(125, 110))
-	_add_pedal(layer, "REVERSE", "▼", Vector2(880, 555), Vector2(150, 135))
-	_add_pedal(layer, "ACCELERATE", "▲", Vector2(1055, 535), Vector2(170, 155))
+	var reverse_pedal := _add_pedal(layer, "REVERSE", "▼", Vector2(880, 555), Vector2(150, 135))
+	reverse_pedal.button_down.connect(_set_touch_reverse.bind(true))
+	reverse_pedal.button_up.connect(_set_touch_reverse.bind(false))
+	var accelerate_pedal := _add_pedal(layer, "ACCELERATE", "▲", Vector2(1055, 535), Vector2(170, 155))
+	accelerate_pedal.button_down.connect(_set_touch_accelerate.bind(true))
+	accelerate_pedal.button_up.connect(_set_touch_accelerate.bind(false))
 	headlight_button = Button.new()
 	headlight_button.text = "LIGHTS  ·  ON" if headlights_enabled else "LIGHTS  ·  OFF"
 	headlight_button.position = Vector2(325, 22)
@@ -3294,7 +3322,7 @@ func _add_touch_hint(parent: CanvasLayer, caption: String, pos: Vector2, dimensi
 	label.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
 	panel.add_child(label)
 
-func _add_pedal(parent: CanvasLayer, caption: String, arrow: String, pos: Vector2, dimensions: Vector2) -> void:
+func _add_pedal(parent: CanvasLayer, caption: String, arrow: String, pos: Vector2, dimensions: Vector2) -> Button:
 	var pedal := Button.new()
 	pedal.position = pos
 	pedal.size = dimensions
@@ -3319,6 +3347,7 @@ func _add_pedal(parent: CanvasLayer, caption: String, arrow: String, pos: Vector
 	pressed.border_color = Color(0.9, 0.93, 0.97, 1.0)
 	pedal.add_theme_stylebox_override("pressed", pressed)
 	parent.add_child(pedal)
+	return pedal
 
 func _update_hud() -> void:
 	var speed := int(absf(player.linear_velocity.dot(-player.global_transform.basis.z)) * 3.6)
