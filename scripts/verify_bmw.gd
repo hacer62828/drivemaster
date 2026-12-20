@@ -45,6 +45,8 @@ func _verify_bmw() -> void:
 		return
 
 	var mesh_count := 0
+	var visible_mesh_count := 0
+	var hidden_mesh_names: Array[String] = []
 	var surface_count := 0
 	var bounds := AABB()
 	var has_bounds := false
@@ -62,6 +64,10 @@ func _verify_bmw() -> void:
 			continue
 		mesh_count += 1
 		surface_count += mesh_node.mesh.get_surface_count()
+		if mesh_node.is_visible_in_tree():
+			visible_mesh_count += 1
+		else:
+			hidden_mesh_names.append(str(mesh_node.get_path()))
 		var mesh_bounds := mesh_node.mesh.get_aabb()
 		var to_car := inverse_car * mesh_node.global_transform
 		for x in [mesh_bounds.position.x, mesh_bounds.end.x]:
@@ -74,6 +80,10 @@ func _verify_bmw() -> void:
 					else:
 						bounds = bounds.expand(point)
 
+	print("BMW hierarchy root class=", model.get_class(), " visible_meshes=", visible_mesh_count, "/", mesh_count)
+	if visible_mesh_count < 1:
+		_fail("The imported BMW hierarchy contains no visible mesh instances. Hidden nodes: " + str(hidden_mesh_names.slice(0, 12)))
+		return
 	if mesh_count < 1 or surface_count < 1 or not has_bounds:
 		_fail("The imported BMW has no renderable mesh surfaces.")
 		return
@@ -112,6 +122,8 @@ func _verify_bmw() -> void:
 		mesh_count,
 		" surfaces=",
 		surface_count,
+		" visible_meshes=",
+		visible_mesh_count,
 		" fitted_bounds=",
 		bounds.size,
 		" glass_surfaces=",
