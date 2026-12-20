@@ -8,18 +8,6 @@ const STEER_ACCEL := 11.5
 const AI_STEER_RATE := 2.05
 const AI_STEER_ACCEL := 8.5
 const CAR_CATALOG = [
-	{"name":"Cinder 1.6","tier":"TIER 1 / STARTER","class":"ECONOMY HATCH","paint":Color(0.22,0.48,0.62),"width":1.82,"length":3.48,"cabin_width":1.48,"cabin_length":1.54,"cabin_height":0.54,"max_speed":28.0,"acceleration":19.0,"handling":2.35,"durability":430.0,"mass":1120.0},
-	{"name":"Rook RS","price":10000,"tier":"TIER 2 / STREET","class":"TUNER COUPE","paint":Color(0.80,0.80,0.77),"width":1.88,"length":3.78,"cabin_width":1.48,"cabin_length":1.48,"cabin_height":0.52,"max_speed":32.0,"acceleration":22.0,"handling":2.55,"durability":420.0,"mass":1240.0},
-	{"name":"Bastion V8","price":15000,"tier":"TIER 3 / PERFORMANCE","class":"MUSCLE COUPE","paint":Color(0.76,0.28,0.075),"width":2.02,"length":4.16,"cabin_width":1.56,"cabin_length":1.62,"cabin_height":0.58,"max_speed":35.0,"acceleration":25.0,"handling":2.25,"durability":510.0,"mass":1580.0},
-	{"name":"Vanta S","price":22000,"tier":"TIER 4 / SUPERCAR","class":"MID-ENGINE EXOTIC","paint":Color(0.08,0.44,0.32),"width":1.98,"length":4.18,"cabin_width":1.42,"cabin_length":1.42,"cabin_height":0.43,"max_speed":38.0,"acceleration":28.0,"handling":2.9,"durability":390.0,"mass":1360.0},
-	{"name":"Aurex R","price":30000,"tier":"TIER 5 / TRACK","class":"AERODYNAMIC SUPERCAR","paint":Color(0.78,0.70,0.12),"width":2.00,"length":4.30,"cabin_width":1.40,"cabin_length":1.48,"cabin_height":0.42,"max_speed":41.0,"acceleration":30.0,"handling":3.05,"durability":380.0,"mass":1320.0},
-	{"name":"Nyx W16","price":50000,"tier":"TIER 6 / HYPER","class":"HYPER GT","paint":Color(0.24,0.22,0.34),"width":2.04,"length":4.48,"cabin_width":1.46,"cabin_length":1.56,"cabin_height":0.45,"max_speed":44.0,"acceleration":32.0,"handling":2.8,"durability":410.0,"mass":1490.0},
-	{"name":"Kestrel GT","price":12000,"tier":"TIER 2 / SPORT","class":"GRAND TOURER","paint":Color(0.12,0.24,0.42),"width":1.94,"length":4.42,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.53,"max_speed":34.0,"acceleration":23.0,"handling":2.6,"durability":450.0,"mass":1450.0},
-	{"name":"Bravura XR","price":18000,"tier":"TIER 3 / SPORT","class":"SPORT SEDAN","paint":Color(0.58,0.08,0.09),"width":1.96,"length":4.62,"cabin_width":1.58,"cabin_length":1.92,"cabin_height":0.58,"max_speed":36.0,"acceleration":24.0,"handling":2.45,"durability":490.0,"mass":1540.0},
-	{"name":"Solstice R","price":26000,"tier":"TIER 4 / TRACK","class":"LIGHTWEIGHT ROADSTER","paint":Color(0.78,0.78,0.73),"width":1.88,"length":4.02,"cabin_width":1.42,"cabin_length":1.34,"cabin_height":0.38,"max_speed":39.0,"acceleration":29.0,"handling":3.15,"durability":390.0,"mass":1180.0},
-	{"name":"Morrow X","price":14000,"tier":"TIER 1 / UTILITY","class":"OFF-ROAD PICKUP","paint":Color(0.34,0.38,0.30),"width":2.02,"length":4.92,"cabin_width":1.56,"cabin_length":1.66,"cabin_height":0.66,"max_speed":30.0,"acceleration":20.0,"handling":2.0,"durability":590.0,"mass":1850.0},
-	{"name":"Talon R","price":38000,"tier":"TIER 5 / EXOTIC","class":"TRACK SUPERCAR","paint":Color(0.92,0.31,0.045),"width":2.02,"length":4.36,"cabin_width":1.42,"cabin_length":1.44,"cabin_height":0.41,"max_speed":42.0,"acceleration":31.0,"handling":3.2,"durability":390.0,"mass":1310.0},
-	{"name":"Tempest V12","price":45000,"tier":"TIER 6 / HYPER","class":"HYPERSPORT COUPE","paint":Color(0.08,0.10,0.13),"width":2.06,"length":4.58,"cabin_width":1.45,"cabin_length":1.55,"cabin_height":0.43,"max_speed":46.0,"acceleration":34.0,"handling":3.0,"durability":420.0,"mass":1470.0}
 	{"name":"BMW M4 (CUSTOM)","price":45000,"tier":"SPECIAL / CUSTOM","class":"CUSTOM BMW COUPE","paint":Color(0.12,0.16,0.22),"width":1.98,"length":4.78,"cabin_width":1.50,"cabin_length":1.62,"cabin_height":0.52,"max_speed":42.0,"acceleration":29.0,"handling":2.85,"durability":460.0,"mass":1580.0}
 ]
 
@@ -2349,7 +2337,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.set_meta("engine_audio", engine_audio)
 	# The custom BMW uses the exported GLB for its exterior while retaining this
 	# vehicle body's existing physics, collision zones, engine and controls.
-	if profile_index == 12:
+	if profile_index == 0:
 		for visual in car.get_children():
 			if visual is MeshInstance3D:
 				visual.visible = false
@@ -2362,10 +2350,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 				_fit_imported_car_model(bmw_model, car_length, car_width)
 				car.set_meta("custom_model", bmw_model)
 		else:
-			push_warning("Custom BMW GLB could not be loaded; showing the procedural fallback.")
-			for visual in car.get_children():
-				if visual is MeshInstance3D:
-					visual.visible = true
+			push_error("Custom BMW GLB could not be loaded. Procedural placeholder visuals remain hidden.")
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
