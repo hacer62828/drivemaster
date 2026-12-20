@@ -2504,9 +2504,10 @@ func _add_bmw_interior(car: RigidBody3D, cabin_width: float, cabin_length: float
 	var steering_ring := TorusMesh.new()
 	steering_ring.inner_radius = 0.145
 	steering_ring.outer_radius = 0.185
+	steering_wheel.name = "SteeringWheel"
 	steering_wheel.mesh = steering_ring
 	steering_wheel.position = Vector3(-cabin_width * 0.25, 1.02, -cabin_length * 0.22)
-	steering_wheel.rotation_degrees.x = 90.0
+	# TorusMesh is already in the vertical XY plane, facing the driver.
 	steering_wheel.material_override = dark
 	interior.add_child(steering_wheel)
 
