@@ -2375,7 +2375,7 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 						var point := to_root * Vector3(x, y, z)
 						if not has_bounds:
 							bounds = AABB(point, Vector3.ZERO)
-						has_bounds = true
+							has_bounds = true
 						else:
 							bounds = bounds.expand(point)
 	if not has_bounds or bounds.size.length_squared() < 0.0001:
