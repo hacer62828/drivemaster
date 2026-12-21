@@ -1,7 +1,7 @@
 extends Node3D
 
 const ARENA_SIZE := 74.0
-const VEHICLE_WORLD_SCALE := 0.55
+const VEHICLE_VISUAL_SCALE := 0.34
 const BACKGROUND_MUSIC_TRACKS: Array[AudioStream] = [preload("res://assets/music/the_weight_of_granite.mp3")]
 const MAX_SPEED := 34.0
 const ACCELERATION := 25.0
@@ -32,9 +32,10 @@ var count_label: Label
 var camera_rig: Node3D
 var game_camera: Camera3D
 var cockpit_view := false
-var cockpit_camera_height := 0.74
+var cockpit_camera_height := 0.43
 var cockpit_height_slider: HSlider
 var cockpit_height_label: Label
+var cockpit_height_panel: PanelContainer
 var free_drive_spawn_position := Vector3(0, 1.5, 20)
 var free_drive_spawn_yaw := 0.0
 var camera_orbit_yaw := 0.0
@@ -2003,30 +2004,38 @@ func _build_world() -> void:
 	sky.sky_material = sky_material
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.85
+	env.ambient_light_energy = 1.18
+	env.ambient_light_color = Color(0.82, 0.88, 1.0)
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.08
+	env.tonemap_exposure = 1.16
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.10
+	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.14
 	env.fog_enabled = not OS.has_feature("mobile")
 	env.fog_light_color = Color(0.54, 0.63, 0.72)
 	env.fog_density = 0.0012
 	env.fog_sky_affect = 0.22
-	env.glow_enabled = not OS.has_feature("mobile")
-	env.glow_intensity = 0.34
-	env.glow_bloom = 0.10
+	env.glow_enabled = true
+	env.glow_intensity = 0.28
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 1.25
 	world_env.environment = env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -28, 0)
-	sun.light_energy = 1.42
-	sun.shadow_enabled = not OS.has_feature("mobile")
-	sun.directional_shadow_max_distance = 150.0
+	sun.light_energy = 1.72
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 90.0 if OS.has_feature("mobile") else 150.0
 	sun.shadow_bias = 0.035
 	sun.shadow_normal_bias = 1.6
 	add_child(sun)
+	var fill_light := DirectionalLight3D.new()
+	fill_light.rotation_degrees = Vector3(-24, 152, 0)
+	fill_light.light_color = Color(0.60, 0.76, 1.0)
+	fill_light.light_energy = 0.32
+	fill_light.shadow_enabled = false
+	add_child(fill_light)
 
 	if current_mode == "FREE DRIVE":
 		_set_loading_status("GENERATING CITY  ·  PLEASE WAIT")
@@ -2096,6 +2105,33 @@ func _build_world() -> void:
 		obstacle.position = p
 		add_child(obstacle)
 
+func _apply_vehicle_world_scale(car: RigidBody3D) -> void:
+	# Godot does not support scaling a RigidBody3D reliably. Scale its visual
+	# hierarchy separately and resize each box collider explicitly instead.
+	var visual_root := Node3D.new()
+	visual_root.name = "VehicleVisualRoot"
+	car.add_child(visual_root)
+	var children := car.get_children()
+	var scaled_colliders := 0
+	for child in children:
+		if child == visual_root:
+			continue
+		if child is CollisionShape3D:
+			var collision := child as CollisionShape3D
+			collision.position *= VEHICLE_VISUAL_SCALE
+			if collision.shape is BoxShape3D:
+				var box := (collision.shape as BoxShape3D).duplicate() as BoxShape3D
+				box.size *= VEHICLE_VISUAL_SCALE
+				collision.shape = box
+				scaled_colliders += 1
+		elif child is Node3D and not (child is AudioStreamPlayer3D):
+			child.reparent(visual_root, false)
+	visual_root.scale = Vector3.ONE * VEHICLE_VISUAL_SCALE
+	car.set_meta("vehicle_visual_root", visual_root)
+	car.set_meta("vehicle_world_scale", VEHICLE_VISUAL_SCALE)
+	print("Vehicle world scale applied: ", car.name, " visual_scale=", VEHICLE_VISUAL_SCALE, " box_colliders=", scaled_colliders)
+
+
 func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car_index: int = 0, parent: Node = null) -> RigidBody3D:
 	var profile_index := clampi(car_index, 0, CAR_CATALOG.size() - 1)
 	var profile: Dictionary = CAR_CATALOG[profile_index]
@@ -2106,8 +2142,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	var cabin_height := float(profile["cabin_height"])
 	var car := RigidBody3D.new()
 	car.name = car_name
-	# Uniformly scale the complete vehicle: visuals, cabin, wheels and collision shapes.
-	car.scale = Vector3.ONE * VEHICLE_WORLD_SCALE
+	# Keep the physics body at unit scale; vehicle visuals and colliders are
+	# resized explicitly after construction because RigidBody3D scaling is unsupported.
 	car.mass = float(profile["mass"])
 	car.gravity_scale = 1.0
 	car.linear_damp = 0.12
@@ -2130,6 +2166,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		car.collision_mask = 0
 		parent.add_child(car)
 		_build_garage_preview_visual(car, profile_index, car_length, car_width, cabin_width, cabin_length)
+		_apply_vehicle_world_scale(car)
 		return car
 	# Give every driven car a guaranteed chassis collider before adding visual or soft-body parts.
 	# The deformation zones are supplementary; they must never be the only collision.
@@ -2583,6 +2620,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 					ssc_model.queue_free()
 		if not ssc_model_usable:
 			push_warning("SSC Ultimate Aero TT GLB is missing or has no usable vehicle geometry. Keeping the DriveMaster fallback body visible.")
+	_apply_vehicle_world_scale(car)
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
@@ -3570,20 +3608,25 @@ func _toggle_camera_view() -> void:
 	cockpit_view = not cockpit_view
 	if is_instance_valid(view_button):
 		view_button.text = "VIEW  ·  COCKPIT" if cockpit_view else "VIEW  ·  CHASE"
-	if is_instance_valid(cockpit_height_slider):
-		cockpit_height_slider.visible = cockpit_view
-	if is_instance_valid(cockpit_height_label):
-		cockpit_height_label.visible = cockpit_view
+	if is_instance_valid(cockpit_height_panel):
+		cockpit_height_panel.visible = cockpit_view
 
 func _set_cockpit_camera_height(value: float) -> void:
-	cockpit_camera_height = clampf(value, 0.48, 0.96)
+	cockpit_camera_height = clampf(value, 0.28, 0.58)
+	if is_instance_valid(cockpit_height_slider) and not is_equal_approx(cockpit_height_slider.value, cockpit_camera_height):
+		cockpit_height_slider.set_value_no_signal(cockpit_camera_height)
+	if is_instance_valid(cockpit_height_label):
+		cockpit_height_label.text = "COCKPIT HEIGHT  ·  %.2f" % cockpit_camera_height
+
+func _adjust_cockpit_camera_height(amount: float) -> void:
+	_set_cockpit_camera_height(cockpit_camera_height + amount)
 
 func _update_camera(delta: float) -> void:
 	if cockpit_view:
 		camera_rig.global_position = player.global_position
 		camera_rig.global_rotation = player.global_rotation
 		# Dashboard-mounted viewpoint, behind the steering wheel.
-		game_camera.position = Vector3(-0.17, cockpit_camera_height, 0.045)
+		game_camera.position = Vector3(-0.17 * VEHICLE_VISUAL_SCALE, cockpit_camera_height, 0.045 * VEHICLE_VISUAL_SCALE)
 		game_camera.rotation_degrees = Vector3(-2.0, camera_orbit_yaw, 0)
 		game_camera.fov = 82
 	else:
@@ -3696,23 +3739,46 @@ func _build_ui() -> void:
 	view_button.size = Vector2(160, 44)
 	view_button.pressed.connect(_toggle_camera_view)
 	layer.add_child(view_button)
+	cockpit_height_panel = PanelContainer.new()
+	cockpit_height_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	cockpit_height_panel.offset_left = -330.0
+	cockpit_height_panel.offset_top = 68.0
+	cockpit_height_panel.offset_right = -16.0
+	cockpit_height_panel.offset_bottom = 190.0
+	cockpit_height_panel.visible = cockpit_view
+	layer.add_child(cockpit_height_panel)
+	var camera_settings_column := VBoxContainer.new()
+	camera_settings_column.add_theme_constant_override("separation", 8)
+	cockpit_height_panel.add_child(camera_settings_column)
 	cockpit_height_label = Label.new()
-	cockpit_height_label.text = "COCKPIT HEIGHT"
-	cockpit_height_label.position = Vector2(680, 66)
-	cockpit_height_label.size = Vector2(280, 24)
-	cockpit_height_label.add_theme_font_size_override("font_size", 15)
-	cockpit_height_label.visible = cockpit_view
-	layer.add_child(cockpit_height_label)
+	cockpit_height_label.text = "COCKPIT HEIGHT  ·  %.2f" % cockpit_camera_height
+	cockpit_height_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cockpit_height_label.add_theme_font_size_override("font_size", 17)
+	camera_settings_column.add_child(cockpit_height_label)
+	var camera_height_row := HBoxContainer.new()
+	camera_height_row.add_theme_constant_override("separation", 8)
+	camera_settings_column.add_child(camera_height_row)
+	var camera_lower_button := Button.new()
+	camera_lower_button.text = "−"
+	camera_lower_button.custom_minimum_size = Vector2(58, 52)
+	camera_lower_button.add_theme_font_size_override("font_size", 28)
+	camera_lower_button.pressed.connect(_adjust_cockpit_camera_height.bind(-0.025))
+	camera_height_row.add_child(camera_lower_button)
 	cockpit_height_slider = HSlider.new()
-	cockpit_height_slider.position = Vector2(680, 88)
-	cockpit_height_slider.size = Vector2(280, 34)
-	cockpit_height_slider.min_value = 0.48
-	cockpit_height_slider.max_value = 0.96
+	cockpit_height_slider.custom_minimum_size = Vector2(150, 52)
+	cockpit_height_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cockpit_height_slider.min_value = 0.28
+	cockpit_height_slider.max_value = 0.58
 	cockpit_height_slider.step = 0.01
 	cockpit_height_slider.value = cockpit_camera_height
-	cockpit_height_slider.visible = cockpit_view
 	cockpit_height_slider.value_changed.connect(_set_cockpit_camera_height)
-	layer.add_child(cockpit_height_slider)
+	camera_height_row.add_child(cockpit_height_slider)
+	var camera_raise_button := Button.new()
+	camera_raise_button.text = "+"
+	camera_raise_button.custom_minimum_size = Vector2(58, 52)
+	camera_raise_button.add_theme_font_size_override("font_size", 28)
+	camera_raise_button.pressed.connect(_adjust_cockpit_camera_height.bind(0.025))
+	camera_height_row.add_child(camera_raise_button)
 	_apply_ui_theme(layer)
 	var exit_button := Button.new()
 	exit_button.text = "EXIT TO MENU"
