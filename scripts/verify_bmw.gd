@@ -136,6 +136,80 @@ func _verify_bmw() -> void:
 		_fail("The actual BMW window surfaces were not converted to transparent glass.")
 		return
 
+
+	# Verify Car 2 uses the separately hosted BMW M4 GT3 asset and its real meshes.
+	var gt3_car := host.call(
+		"_make_car",
+		"BMW_M4_GT3_Runtime_Verification",
+		Color(0.82, 0.84, 0.88),
+		Vector3(12.0, 0.0, 0.0),
+		false,
+		1
+	) as RigidBody3D
+	if gt3_car == null:
+		_fail("DriveMaster's car factory did not create Car 2.")
+		return
+	gt3_car.freeze = true
+	if not gt3_car.has_meta("gt3_model") or not gt3_car.get_meta("gt3_model"):
+		_fail("Car 2 did not load the BMW M4 GT3 GLB.")
+		return
+	var gt3_model := gt3_car.get_meta("custom_model") as Node3D
+	if gt3_model == null or not is_instance_valid(gt3_model):
+		_fail("BMW M4 GT3 visual was not attached to Car 2.")
+		return
+	var gt3_mesh_count := 0
+	var gt3_surface_count := 0
+	var gt3_visible_mesh_count := 0
+	var gt3_bounds := AABB()
+	var gt3_has_bounds := false
+	var gt3_inverse_car := gt3_car.global_transform.affine_inverse()
+	var gt3_stack: Array[Node] = [gt3_model]
+	while not gt3_stack.is_empty():
+		var gt3_node: Node = gt3_stack.pop_back()
+		for child in gt3_node.get_children():
+			gt3_stack.append(child)
+		if not (gt3_node is MeshInstance3D):
+			continue
+		var gt3_mesh := gt3_node as MeshInstance3D
+		if gt3_mesh.mesh == null:
+			continue
+		gt3_mesh_count += 1
+		gt3_surface_count += gt3_mesh.mesh.get_surface_count()
+		if gt3_mesh.is_visible_in_tree():
+			gt3_visible_mesh_count += 1
+		var local_bounds := gt3_mesh.mesh.get_aabb()
+		var to_car := gt3_inverse_car * gt3_mesh.global_transform
+		for x in [local_bounds.position.x, local_bounds.end.x]:
+			for y in [local_bounds.position.y, local_bounds.end.y]:
+				for z in [local_bounds.position.z, local_bounds.end.z]:
+					var point := to_car * Vector3(x, y, z)
+					if not gt3_has_bounds:
+						gt3_bounds = AABB(point, Vector3.ZERO)
+						gt3_has_bounds = true
+					else:
+						gt3_bounds = gt3_bounds.expand(point)
+	if gt3_mesh_count < 1 or gt3_surface_count < 1 or gt3_visible_mesh_count < 1 or not gt3_has_bounds:
+		_fail("BMW M4 GT3 contains no visible renderable mesh surfaces.")
+		return
+	if gt3_bounds.size.x > 2.7 or gt3_bounds.size.z > 5.5 or gt3_bounds.size.y < 0.30 or gt3_bounds.size.y > 2.50:
+		_fail("BMW M4 GT3 fitted dimensions are implausible: " + str(gt3_bounds.size))
+		return
+	var gt3_fallback_body := gt3_car.get_meta("body_mesh") as MeshInstance3D
+	if gt3_fallback_body == null or gt3_fallback_body.visible:
+		_fail("Car 2's procedural fallback shell was not hidden under the imported model.")
+		return
+	if not gt3_car.get_meta("custom_wheels_disabled", false):
+		_fail("Car 2's duplicate procedural wheels were not disabled.")
+		return
+	if int(gt3_car.get_meta("gt3_transparent_glass_surfaces", 0)) < 1:
+		_fail("BMW M4 GT3 window material was not detected.")
+		return
+	var gt3_structure: Array = gt3_car.get_meta("structure_nodes", [])
+	if gt3_structure.size() < 100:
+		_fail("BMW M4 GT3 damage structure was not generated from the imported model.")
+		return
+	print("BMW M4 GT3 RUNTIME VERIFICATION PASSED: mesh_instances=", gt3_mesh_count, " surfaces=", gt3_surface_count, " visible_meshes=", gt3_visible_mesh_count, " fitted_bounds=", gt3_bounds.size, " transparent_glass_surfaces=", gt3_car.get_meta("gt3_transparent_glass_surfaces"), " damage_nodes=", gt3_structure.size())
+
 	print(
 		"BMW RUNTIME VERIFICATION PASSED: mesh_instances=",
 		mesh_count,

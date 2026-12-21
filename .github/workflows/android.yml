@@ -15,6 +15,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Download BMW M4 GT3 release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/cars /tmp/drivemaster-car-assets
+          gh release download car-assets --repo hacer62828/drivemaster --pattern "bmw_m4_gt3_for_drivemaster.glb" --dir /tmp/drivemaster-car-assets
+          install -m 644 /tmp/drivemaster-car-assets/bmw_m4_gt3_for_drivemaster.glb assets/cars/bmw_m4_gt3.glb
+          test -s assets/cars/bmw_m4_gt3.glb
+          echo "BMW M4 GT3 asset ready: $(stat -c '%s bytes' assets/cars/bmw_m4_gt3.glb)"
+
       - name: Set up Godot and export templates
         uses: chickensoft-games/setup-godot@v2
         with:

@@ -10,6 +10,7 @@ const AI_STEER_RATE := 2.05
 const AI_STEER_ACCEL := 8.5
 const CAR_CATALOG = [
 	{"name":"BMW M4 (CUSTOM)","price":45000,"tier":"SPECIAL / CUSTOM","class":"CUSTOM BMW COUPE","paint":Color(0.12,0.16,0.22),"width":1.98,"length":4.78,"cabin_width":1.50,"cabin_length":1.62,"cabin_height":0.52,"max_speed":42.0,"acceleration":29.0,"handling":2.85,"durability":460.0,"mass":1580.0}
+	{"name":"BMW M4 GT3","price":85000,"tier":"GT3 / TRACK","class":"BMW M4 GT3 RACE CAR","paint":Color(0.82,0.84,0.88),"width":2.04,"length":4.92,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.50,"max_speed":49.0,"acceleration":33.0,"handling":3.35,"durability":430.0,"mass":1250.0}
 ]
 
 var player: RigidBody3D
@@ -2414,6 +2415,41 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 					bmw_model.queue_free()
 		if not imported_model_usable:
 			push_warning("Custom BMW GLB is missing usable 3D body geometry. Keeping the complete DriveMaster body visible instead.")
+	elif profile_index == 1:
+		var gt3_scene := load("res://assets/cars/bmw_m4_gt3.glb") as PackedScene
+		var gt3_model_usable := false
+		if gt3_scene != null:
+			var gt3_model := gt3_scene.instantiate() as Node3D
+			if gt3_model != null:
+				gt3_model.name = "BMWM4GT3Visual"
+				car.add_child(gt3_model)
+				gt3_model_usable = _fit_imported_car_model(gt3_model, car_length, car_width)
+				if gt3_model_usable:
+					car.set_meta("custom_model", gt3_model)
+					car.set_meta("gt3_model", true)
+					_generate_bmw_structure_from_model(car, gt3_model, 80)
+					# The GT3 GLB includes its own body, cockpit and wheel assemblies.
+					# Keep DriveMaster's chassis/physics but hide duplicate procedural visuals.
+					for visual in car.get_children():
+						if visual is MeshInstance3D and visual != gt3_model:
+							visual.visible = false
+					var visibility_stack: Array[Node] = [gt3_model]
+					while not visibility_stack.is_empty():
+						var model_node: Node = visibility_stack.pop_back()
+						if model_node is Node3D:
+							(model_node as Node3D).visible = true
+						for model_child in model_node.get_children():
+							visibility_stack.append(model_child)
+					for wheel_pivot in car.get_meta("wheel_pivots", []):
+						if wheel_pivot is Node3D:
+							wheel_pivot.visible = false
+					car.set_meta("custom_wheels_disabled", true)
+					var glass_count := _configure_imported_car_glass(gt3_model)
+					car.set_meta("gt3_transparent_glass_surfaces", glass_count)
+				else:
+					gt3_model.queue_free()
+		if not gt3_model_usable:
+			push_warning("BMW M4 GT3 GLB is missing or has no usable vehicle geometry. Keeping the DriveMaster fallback body visible.")
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
@@ -2704,6 +2740,43 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 	print("Custom BMW fit: meshes=", mesh_count, " skipped_oversized=", skipped_oversized, " source_bounds=", bounds.size, " aligned_bounds=", aligned_bounds.size, " axes(length/height/width)=", [length_axis, height_axis, width_axis], " scale=", scale_factor)
 	return true
 
+
+func _configure_imported_car_glass(model_root: Node3D) -> int:
+	# The GT3 asset labels its window material GLASS. Only replace glass/window
+	# surfaces; keep BODY, TIRE, WHEEL and cockpit materials/textures untouched.
+	var configured := 0
+	var stack: Array[Node] = [model_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if not (node is MeshInstance3D):
+			continue
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null:
+			continue
+		for surface_index in range(mesh_node.mesh.get_surface_count()):
+			var source_material := mesh_node.get_active_material(surface_index)
+			if source_material == null:
+				continue
+			var material_name := source_material.resource_name.to_lower()
+			var node_name := str(mesh_node.name).to_lower()
+			if not (material_name.contains("glass") or material_name.contains("window") or node_name.contains("window") or node_name.contains("windshield")):
+				continue
+			var glass := StandardMaterial3D.new()
+			glass.resource_name = "DriveMaster transparent GT3 glass"
+			glass.albedo_color = Color(0.78, 0.89, 0.96, 0.20)
+			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			glass.roughness = 0.12
+			glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+			glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			mesh_node.set_surface_override_material(surface_index, glass)
+			configured += 1
+	model_root.set_meta("transparent_glass_surfaces", configured)
+	print("BMW M4 GT3 transparent glass surfaces configured: ", configured)
+	return configured
+
+
 func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabin_width: float, cabin_length: float, cabin_height: float) -> void:
 	var nodes: Array[Vector3] = []
 	var beams: Array[Vector2i] = []
@@ -2769,7 +2842,7 @@ func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabi
 
 
 
-func _generate_bmw_structure_from_model(car: RigidBody3D, model_root: Node3D) -> void:
+func _generate_bmw_structure_from_model(car: RigidBody3D, model_root: Node3D, max_samples_per_surface: int = 1400) -> void:
 	# Place structural sample nodes on the imported BMW's actual mesh silhouette.
 	var surface_points: Array[Vector3] = []
 	var stack: Array[Node] = [model_root]
@@ -2783,7 +2856,7 @@ func _generate_bmw_structure_from_model(car: RigidBody3D, model_root: Node3D) ->
 			var arrays: Array = mesh_node.mesh.surface_get_arrays(surface_index)
 			if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null: continue
 			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var stride := maxi(1, int(ceil(float(vertices.size()) / 1400.0)))
+			var stride := maxi(1, int(ceil(float(vertices.size()) / float(maxi(1, max_samples_per_surface)))))
 			for vertex_index in range(0, vertices.size(), stride):
 				surface_points.append(car.to_local(mesh_node.to_global(vertices[vertex_index])))
 	if surface_points.size() < 30:
