@@ -29,7 +29,6 @@ var count_label: Label
 var camera_rig: Node3D
 var game_camera: Camera3D
 var cockpit_view := false
-var cockpit_speedometer: Label3D
 var camera_orbit_yaw := 0.0
 var camera_orbit_pitch := 24.0
 var view_button: Button
@@ -2205,13 +2204,6 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	steering_wheel_visual.material_override = _make_simple_material(Color(0.018, 0.022, 0.027), 0.28)
 	car.add_child(steering_wheel_visual)
 	car.set_meta("steering_wheel_visual", steering_wheel_visual)
-	var steering_column := MeshInstance3D.new()
-	var column_mesh := BoxMesh.new()
-	column_mesh.size = Vector3(0.09, 0.10, 0.36)
-	steering_column.mesh = column_mesh
-	steering_column.position = Vector3(-0.31, 0.99, -0.02)
-	steering_column.material_override = steering_wheel_visual.material_override
-	car.add_child(steering_column)
 	var pedal_visuals: Array[Node3D] = []
 	for pedal_index in range(3):
 		var pedal := MeshInstance3D.new()
@@ -2537,13 +2529,6 @@ func _add_bmw_interior(car: RigidBody3D, cabin_width: float, cabin_length: float
 	dashboard.material_override = dark
 	interior.add_child(dashboard)
 
-	var center_console := MeshInstance3D.new()
-	var console_mesh := BoxMesh.new()
-	console_mesh.size = Vector3(0.25, 0.16, 0.66)
-	center_console.mesh = console_mesh
-	center_console.position = Vector3(0, 0.78, 0.02)
-	center_console.material_override = dark
-	interior.add_child(center_console)
 
 	for seat_x in [-cabin_width * 0.27, cabin_width * 0.27]:
 		var seat_base := MeshInstance3D.new()
@@ -2601,13 +2586,6 @@ func _add_bmw_interior(car: RigidBody3D, cabin_width: float, cabin_length: float
 		spoke.material_override = trim
 		interior.add_child(spoke)
 
-	var instrument_panel := MeshInstance3D.new()
-	var instrument_mesh := BoxMesh.new()
-	instrument_mesh.size = Vector3(0.42, 0.095, 0.025)
-	instrument_panel.mesh = instrument_mesh
-	instrument_panel.position = Vector3(-cabin_width * 0.25, 1.06, -cabin_length * 0.40)
-	instrument_panel.material_override = trim
-	interior.add_child(instrument_panel)
 	# Three metal pedals plus a separate clutch on the far left.
 	for pedal_index in range(3):
 		var pedal := MeshInstance3D.new()
@@ -2619,16 +2597,6 @@ func _add_bmw_interior(car: RigidBody3D, cabin_width: float, cabin_length: float
 		pedal.material_override = trim
 		pedal.name = "ClutchPedal" if pedal_index == 0 else ("BrakePedal" if pedal_index == 1 else "ThrottlePedal")
 		interior.add_child(pedal)
-	cockpit_speedometer = Label3D.new()
-	cockpit_speedometer.name = "CockpitSpeedometer"
-	cockpit_speedometer.text = "0 km/h"
-	cockpit_speedometer.font_size = 48
-	cockpit_speedometer.pixel_size = 0.0018
-	cockpit_speedometer.modulate = Color(0.45, 1.0, 0.72)
-	cockpit_speedometer.position = Vector3(-cabin_width * 0.25, 1.10, -cabin_length * 0.405)
-	cockpit_speedometer.rotation_degrees.y = 180.0
-	interior.add_child(cockpit_speedometer)
-	car.set_meta("cockpit_speedometer", cockpit_speedometer)
 	car.set_meta("bmw_interior_added", true)
 
 func _fit_imported_car_model(model_root: Node3D, target_length: float, target_width: float) -> bool:
@@ -3521,8 +3489,6 @@ func _add_pedal(parent: CanvasLayer, caption: String, arrow: String, pos: Vector
 func _update_hud() -> void:
 	var speed := int(absf(player.linear_velocity.dot(-player.global_transform.basis.z)) * 3.6)
 	speed_label.text = "SPEED   %d km/h" % speed
-	var player_speedometer := player.get_meta("cockpit_speedometer") as Label3D
-	if is_instance_valid(player_speedometer): player_speedometer.text = "%d km/h" % speed
 	health = float(player.get_meta("durability", 100.0))
 	var max_health := maxf(1.0, float(player.get_meta("max_durability", 100.0)))
 	health_label.text = "DURABILITY   %d%%" % int(health / max_health * 100.0)
