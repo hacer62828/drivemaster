@@ -1686,7 +1686,7 @@ func _build_free_drive_map() -> void:
 
 	# Derive tile spacing from the imported scene so different city assets
 	# connect edge-to-edge without assuming the previous 400 m map dimensions.
-	var center_shift := Vector3(-city_bounds.get_center().x, 0.0, -city_bounds.get_center().z)
+	var center_shift := Vector3(-city_bounds.get_center().x * CITY_ENVIRONMENT_SCALE, 0.0, -city_bounds.get_center().z * CITY_ENVIRONMENT_SCALE)
 	var tile_step := Vector3(maxf(city_bounds.size.x * CITY_ENVIRONMENT_SCALE, 1.0), 0.0, maxf(city_bounds.size.z * CITY_ENVIRONMENT_SCALE, 1.0))
 	var city_scale := minf(tile_step.x, tile_step.z)
 	city_tile_visibility_radius = maxf(city_scale * 0.83, 70.0)
