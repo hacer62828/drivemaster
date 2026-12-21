@@ -251,29 +251,20 @@ func _load_music_playlist() -> void:
 	music_tracks.clear()
 	music_track_order.clear()
 	music_track_cursor = 0
-	# ResourceLoader can enumerate files packed inside an exported APK.
-	# DirAccess.open()/get_files() only reliably enumerates loose project files
-	# and can return an empty list once assets are packed into the Android PCK.
-	var files := ResourceLoader.list_directory("res://assets/music")
-	files.sort()
-	for file_name in files:
-		var extension := file_name.get_extension().to_lower()
-		if extension not in ["mp3", "ogg", "wav"]:
-			continue
-		var resource_path := "res://assets/music/" + file_name
+	# Keep the playlist explicit so Godot 4.3 can load tracks reliably from
+	# the Android PCK. Add each newly uploaded track path to this list.
+	var track_paths: Array[String] = [
+		"res://assets/music/the_weight_of_granite.mp3"
+	]
+	for resource_path in track_paths:
 		if not ResourceLoader.exists(resource_path):
+			push_warning("Background music file is missing: " + resource_path)
 			continue
 		var track := ResourceLoader.load(resource_path) as AudioStream
 		if track != null:
 			music_tracks.append(track)
-	# Explicit fallback guarantees the first uploaded track is found even if
-	# directory enumeration behaves differently on a device/export template.
-	if music_tracks.is_empty():
-		var first_track_path := "res://assets/music/the_weight_of_granite.mp3"
-		if ResourceLoader.exists(first_track_path):
-			var first_track := ResourceLoader.load(first_track_path) as AudioStream
-			if first_track != null:
-				music_tracks.append(first_track)
+		else:
+			push_warning("Background music file could not be loaded: " + resource_path)
 	if music_tracks.is_empty():
 		push_warning("No supported background music tracks found in res://assets/music.")
 		return
