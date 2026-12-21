@@ -102,10 +102,10 @@ func _verify_bmw() -> void:
 
 	# These are the expected fitted chassis proportions. A giant studio floor,
 	# detached oversized object, or badly scaled root must fail this test.
-	if bounds.size.x > 2.5 or bounds.size.z > 5.2:
+	if bounds.size.x > 1.0 or bounds.size.z > 2.0:
 		_fail("Fitted model is oversized: " + str(bounds.size))
 		return
-	if bounds.size.y < 0.30 or bounds.size.y > 2.50:
+	if bounds.size.y < 0.08 or bounds.size.y > 1.0:
 		_fail("Fitted model has an implausible body height: " + str(bounds.size))
 		return
 
@@ -122,10 +122,10 @@ func _verify_bmw() -> void:
 			_fail("A blocky procedural wheel is still visible.")
 			return
 
-	if not car.get_meta("bmw_interior_added", false) or car.get_node_or_null("BMWInterior") == null:
+	if not car.get_meta("bmw_interior_added", false) or car.find_child("BMWInterior", true, false) == null:
 		_fail("The BMW cockpit interior was not added.")
 		return
-	var steering_wheel := car.get_node_or_null("BMWInterior/SteeringWheel") as MeshInstance3D
+	var steering_wheel := car.find_child("SteeringWheel", true, false) as MeshInstance3D
 	if steering_wheel == null or steering_wheel.position.x >= 0.0 or steering_wheel.position.z >= 0.0:
 		_fail("The left-hand-drive steering wheel is not in the forward-left cockpit position.")
 		return
@@ -191,7 +191,7 @@ func _verify_bmw() -> void:
 	if gt3_mesh_count < 1 or gt3_surface_count < 1 or gt3_visible_mesh_count < 1 or not gt3_has_bounds:
 		_fail("BMW M4 GT3 contains no visible renderable mesh surfaces.")
 		return
-	if gt3_bounds.size.x > 2.7 or gt3_bounds.size.z > 5.5 or gt3_bounds.size.y < 0.30 or gt3_bounds.size.y > 2.50:
+	if gt3_bounds.size.x > 1.0 or gt3_bounds.size.z > 2.0 or gt3_bounds.size.y < 0.08 or gt3_bounds.size.y > 1.0:
 		_fail("BMW M4 GT3 fitted dimensions are implausible: " + str(gt3_bounds.size))
 		return
 	var gt3_fallback_body := gt3_car.get_meta("body_mesh") as MeshInstance3D
@@ -209,6 +209,31 @@ func _verify_bmw() -> void:
 		_fail("BMW M4 GT3 damage structure was not generated from the imported model.")
 		return
 	print("BMW M4 GT3 RUNTIME VERIFICATION PASSED: mesh_instances=", gt3_mesh_count, " surfaces=", gt3_surface_count, " visible_meshes=", gt3_visible_mesh_count, " fitted_bounds=", gt3_bounds.size, " transparent_glass_surfaces=", gt3_car.get_meta("gt3_transparent_glass_surfaces"), " damage_nodes=", gt3_structure.size())
+
+	var visual_root := car.get_node_or_null("VehicleVisualRoot") as Node3D
+	if visual_root == null or not is_equal_approx(visual_root.scale.x, 0.34):
+		_fail("BMW visuals were not placed under the explicit small-vehicle scale root.")
+		return
+	var gt3_visual_root := gt3_car.get_node_or_null("VehicleVisualRoot") as Node3D
+	if gt3_visual_root == null or not is_equal_approx(gt3_visual_root.scale.x, 0.34):
+		_fail("BMW M4 GT3 visuals were not placed under the explicit small-vehicle scale root.")
+		return
+
+	# Exercise the actual mobile cockpit-height controls in the generated HUD.
+	host.call("_build_ui")
+	var camera_panel := host.get("cockpit_height_panel") as PanelContainer
+	if camera_panel == null:
+		_fail("Cockpit camera settings panel was not created.")
+		return
+	host.call("_toggle_camera_view")
+	if not camera_panel.visible:
+		_fail("Cockpit camera settings panel did not open with cockpit view.")
+		return
+	var initial_camera_height := float(host.get("cockpit_camera_height"))
+	host.call("_adjust_cockpit_camera_height", 0.05)
+	if float(host.get("cockpit_camera_height")) <= initial_camera_height:
+		_fail("Cockpit camera height controls did not change the view height.")
+		return
 
 	print(
 		"BMW RUNTIME VERIFICATION PASSED: mesh_instances=",
