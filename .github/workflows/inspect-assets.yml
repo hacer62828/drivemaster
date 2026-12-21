@@ -57,6 +57,10 @@ jobs:
                       doc = json.loads(raw)
                   if doc:
                       print("SCENE COUNTS:", {k: len(doc.get(k, [])) for k in ("nodes","meshes","materials","textures","images","accessors","bufferViews")})
+                      positions = [a for a in doc.get("accessors", []) if a.get("type") == "VEC3" and "min" in a and "max" in a]
+                      print("POSITION ACCESSOR COUNT:", len(positions))
+                      for a in positions[:40]:
+                          print("POSITION BOUNDS:", a.get("min"), a.get("max"), "COUNT:", a.get("count"))
                       for im in doc.get("images", []):
                           print("CITY IMAGE:", im)
                       for b in doc.get("buffers", []):
@@ -74,6 +78,10 @@ jobs:
                   break
               offset += 8 + size
           print("SSC COUNTS:", {k: len(doc.get(k, [])) for k in ("nodes","meshes","materials","textures","images","accessors","bufferViews")})
+          positions = [a for a in doc.get("accessors", []) if a.get("type") == "VEC3" and "min" in a and "max" in a]
+          print("SSC POSITION ACCESSOR COUNT:", len(positions))
+          for a in positions[:40]:
+              print("SSC POSITION BOUNDS:", a.get("min"), a.get("max"), "COUNT:", a.get("count"))
           for im in doc.get("images", []):
               print("SSC IMAGE:", im)
           for b in doc.get("buffers", []):
