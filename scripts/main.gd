@@ -1,6 +1,7 @@
 extends Node3D
 
 const ARENA_SIZE := 74.0
+const VEHICLE_WORLD_SCALE := 0.55
 const BACKGROUND_MUSIC_TRACKS: Array[AudioStream] = [preload("res://assets/music/the_weight_of_granite.mp3")]
 const MAX_SPEED := 34.0
 const ACCELERATION := 25.0
@@ -31,6 +32,11 @@ var count_label: Label
 var camera_rig: Node3D
 var game_camera: Camera3D
 var cockpit_view := false
+var cockpit_camera_height := 0.74
+var cockpit_height_slider: HSlider
+var cockpit_height_label: Label
+var free_drive_spawn_position := Vector3(0, 1.5, 20)
+var free_drive_spawn_yaw := 0.0
 var camera_orbit_yaw := 0.0
 var camera_orbit_pitch := 24.0
 var view_button: Button
@@ -1671,6 +1677,7 @@ func _build_free_drive_map() -> void:
 	city_tile_visibility_radius = maxf(city_scale * 0.83, 70.0)
 	city_mesh_visibility_distance = maxf(city_scale * 0.55, 55.0)
 	first_city.position += center_shift
+	_find_city_road_spawn(first_city, city_bounds)
 	_configure_city_tile_rendering(first_city)
 
 	_set_loading_status("BUILDING CITY COLLISION  ·  PLEASE WAIT")
@@ -1711,6 +1718,56 @@ func _build_free_drive_map() -> void:
 	# Its attribution is also recorded in assets/environment/CITY_ASSET_CREDIT.txt.
 	print("DriveMaster loaded four city tiles; spacing=", tile_step, " source mesh bounds=", city_bounds)
 
+
+func _find_city_road_spawn(city_root: Node3D, city_bounds: AABB) -> void:
+	# Find a flat road surface in the imported city so the player starts on the street.
+	var root_inverse := city_root.global_transform.affine_inverse()
+	var best_bounds := AABB()
+	var best_score := -INF
+	var best_found := false
+	var best_named_road := false
+	for item in city_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := item as MeshInstance3D
+		if mesh_node == null or mesh_node.mesh == null:
+			continue
+		var mesh_to_root := root_inverse * mesh_node.global_transform
+		var mesh_bounds: AABB = mesh_to_root * mesh_node.mesh.get_aabb()
+		var area := mesh_bounds.size.x * mesh_bounds.size.z
+		if area < 2.5 or mesh_bounds.size.y > 1.2:
+			continue
+		var label := str(mesh_node.name).to_lower()
+		var ancestor: Node = mesh_node.get_parent()
+		while ancestor != null and ancestor != city_root:
+			label += " " + str(ancestor.name).to_lower()
+			ancestor = ancestor.get_parent()
+		var named_road := label.contains("road") or label.contains("street") or label.contains("asphalt") or label.contains("lane") or label.contains("pavement")
+		for surface_index in range(mesh_node.mesh.get_surface_count()):
+			var material := mesh_node.get_active_material(surface_index)
+			if material != null:
+				var material_name := material.resource_name.to_lower()
+				named_road = named_road or material_name.contains("road") or material_name.contains("street") or material_name.contains("asphalt")
+		var center := mesh_bounds.get_center()
+		var center_distance := Vector2(center.x - city_bounds.get_center().x, center.z - city_bounds.get_center().z).length()
+		var score := area / (1.0 + center_distance * 0.08)
+		if named_road:
+			score += 1000.0
+		elif center.y > city_bounds.position.y + 2.5 or center_distance > maxf(city_bounds.size.x, city_bounds.size.z) * 0.45:
+			continue
+		if score > best_score:
+			best_score = score
+			best_bounds = mesh_bounds
+			best_named_road = named_road
+			best_found = true
+	if best_found:
+		var road_center := best_bounds.get_center()
+		free_drive_spawn_position = city_root.to_global(Vector3(road_center.x, best_bounds.position.y + 1.5, road_center.z))
+		free_drive_spawn_yaw = PI * 0.5 if best_bounds.size.x > best_bounds.size.z else 0.0
+		print("Free-drive spawn selected from ", "named road" if best_named_road else "flat street surface", ": ", free_drive_spawn_position)
+	else:
+		var fallback_center := city_bounds.get_center()
+		free_drive_spawn_position = city_root.to_global(Vector3(fallback_center.x, city_bounds.position.y + 1.5, fallback_center.z))
+		free_drive_spawn_yaw = 0.0
+		push_warning("No road mesh was identified; using the center of the imported city tile as fallback spawn.")
 
 func _get_city_local_bounds(city_root: Node3D) -> AABB:
 	var combined := AABB()
@@ -2049,6 +2106,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	var cabin_height := float(profile["cabin_height"])
 	var car := RigidBody3D.new()
 	car.name = car_name
+	# Uniformly scale the complete vehicle: visuals, cabin, wheels and collision shapes.
+	car.scale = Vector3.ONE * VEHICLE_WORLD_SCALE
 	car.mass = float(profile["mass"])
 	car.gravity_scale = 1.0
 	car.linear_damp = 0.12
@@ -3214,7 +3273,8 @@ func _restart_free_drive() -> void:
 	var index := int(player.get_meta("car_index", selected_car_index))
 	var profile: Dictionary = CAR_CATALOG[clampi(index, 0, CAR_CATALOG.size() - 1)]
 	var old_car := player
-	player = _make_car("PlayerCar", profile["paint"], Vector3(0, 1.5, 20), true, index)
+	player = _make_car("PlayerCar", profile["paint"], free_drive_spawn_position, true, index)
+	player.rotation.y = free_drive_spawn_yaw
 	old_car.queue_free()
 	if is_instance_valid(free_drive_restart_button): free_drive_restart_button.visible = false
 	_end_node_grab()
@@ -3337,7 +3397,10 @@ func _animate_car_visuals(delta: float) -> void:
 
 func _build_player() -> void:
 	var profile: Dictionary = CAR_CATALOG[selected_car_index]
-	player = _make_car("Player", _get_car_paint(selected_car_index), Vector3(0, 1.5, 20), true, selected_car_index)
+	var spawn_position := free_drive_spawn_position if current_mode == "FREE DRIVE" else Vector3(0, 1.5, 20)
+	player = _make_car("Player", _get_car_paint(selected_car_index), spawn_position, true, selected_car_index)
+	if current_mode == "FREE DRIVE":
+		player.rotation.y = free_drive_spawn_yaw
 	player.freeze = false
 
 func _build_opponents() -> void:
@@ -3385,7 +3448,8 @@ func _drive_player(delta: float) -> void:
 	if speed < -11.0:
 		player.linear_velocity -= forward * (speed + 11.0)
 	if player.global_position.y < -8:
-		player.global_position = Vector3(0, 2, 18)
+		player.global_position = free_drive_spawn_position if current_mode == "FREE DRIVE" else Vector3(0, 2, 18)
+		player.rotation.y = free_drive_spawn_yaw if current_mode == "FREE DRIVE" else 0.0
 		player.linear_velocity = Vector3.ZERO
 		player.angular_velocity = Vector3.ZERO
 
@@ -3506,13 +3570,20 @@ func _toggle_camera_view() -> void:
 	cockpit_view = not cockpit_view
 	if is_instance_valid(view_button):
 		view_button.text = "VIEW  ·  COCKPIT" if cockpit_view else "VIEW  ·  CHASE"
+	if is_instance_valid(cockpit_height_slider):
+		cockpit_height_slider.visible = cockpit_view
+	if is_instance_valid(cockpit_height_label):
+		cockpit_height_label.visible = cockpit_view
+
+func _set_cockpit_camera_height(value: float) -> void:
+	cockpit_camera_height = clampf(value, 0.48, 0.96)
 
 func _update_camera(delta: float) -> void:
 	if cockpit_view:
 		camera_rig.global_position = player.global_position
 		camera_rig.global_rotation = player.global_rotation
 		# Dashboard-mounted viewpoint, behind the steering wheel.
-		game_camera.position = Vector3(-0.31, 1.34, 0.08)
+		game_camera.position = Vector3(-0.17, cockpit_camera_height, 0.045)
 		game_camera.rotation_degrees = Vector3(-2.0, camera_orbit_yaw, 0)
 		game_camera.fov = 82
 	else:
@@ -3625,6 +3696,23 @@ func _build_ui() -> void:
 	view_button.size = Vector2(160, 44)
 	view_button.pressed.connect(_toggle_camera_view)
 	layer.add_child(view_button)
+	cockpit_height_label = Label.new()
+	cockpit_height_label.text = "COCKPIT HEIGHT"
+	cockpit_height_label.position = Vector2(680, 66)
+	cockpit_height_label.size = Vector2(280, 24)
+	cockpit_height_label.add_theme_font_size_override("font_size", 15)
+	cockpit_height_label.visible = cockpit_view
+	layer.add_child(cockpit_height_label)
+	cockpit_height_slider = HSlider.new()
+	cockpit_height_slider.position = Vector2(680, 88)
+	cockpit_height_slider.size = Vector2(280, 34)
+	cockpit_height_slider.min_value = 0.48
+	cockpit_height_slider.max_value = 0.96
+	cockpit_height_slider.step = 0.01
+	cockpit_height_slider.value = cockpit_camera_height
+	cockpit_height_slider.visible = cockpit_view
+	cockpit_height_slider.value_changed.connect(_set_cockpit_camera_height)
+	layer.add_child(cockpit_height_slider)
 	_apply_ui_theme(layer)
 	var exit_button := Button.new()
 	exit_button.text = "EXIT TO MENU"
