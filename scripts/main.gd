@@ -10,7 +10,8 @@ const AI_STEER_RATE := 2.05
 const AI_STEER_ACCEL := 8.5
 const CAR_CATALOG = [
 	{"name":"BMW M4 (CUSTOM)","price":45000,"tier":"SPECIAL / CUSTOM","class":"CUSTOM BMW COUPE","paint":Color(0.12,0.16,0.22),"width":1.98,"length":4.78,"cabin_width":1.50,"cabin_length":1.62,"cabin_height":0.52,"max_speed":42.0,"acceleration":29.0,"handling":2.85,"durability":460.0,"mass":1580.0},
-	{"name":"BMW M4 GT3","price":85000,"tier":"GT3 / TRACK","class":"BMW M4 GT3 RACE CAR","paint":Color(0.82,0.84,0.88),"width":2.04,"length":4.92,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.50,"max_speed":49.0,"acceleration":33.0,"handling":3.35,"durability":430.0,"mass":1250.0}
+	{"name":"BMW M4 GT3","price":85000,"tier":"GT3 / TRACK","class":"BMW M4 GT3 RACE CAR","paint":Color(0.82,0.84,0.88),"width":2.04,"length":4.92,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.50,"max_speed":49.0,"acceleration":33.0,"handling":3.35,"durability":430.0,"mass":1250.0},
+	{"name":"2009 SSC ULTIMATE AERO TT","price":120000,"tier":"HYPERCAR / 2009","class":"SSC ULTIMATE AERO HYPERCAR","paint":Color(0.66,0.69,0.73),"width":1.99,"length":4.47,"cabin_width":1.50,"cabin_length":1.68,"cabin_height":0.48,"max_speed":56.0,"acceleration":36.0,"handling":3.25,"durability":420.0,"mass":1247.0}
 ]
 
 var player: RigidBody3D
@@ -57,6 +58,8 @@ var city_tiles: Array[Node3D] = []
 var city_tile_centers: Array[Vector3] = []
 var city_collision_shapes: Array[CollisionShape3D] = []
 var active_city_collision_index := -1
+var city_tile_visibility_radius := 330.0
+var city_mesh_visibility_distance := 220.0
 var game_result_shown := false
 var derby_round_active := false
 var developer_invulnerable := false
@@ -1660,10 +1663,13 @@ func _build_free_drive_map() -> void:
 		await _build_legacy_free_drive_map()
 		return
 
-	# The source city is a 400 m square base; its decorative meshes extend
-	# slightly beyond the base. Keep the bases edge-to-edge for a continuous map.
+	# Derive tile spacing from the imported scene so different city assets
+	# connect edge-to-edge without assuming the previous 400 m map dimensions.
 	var center_shift := Vector3(-city_bounds.get_center().x, 0.0, -city_bounds.get_center().z)
-	var tile_step := Vector3(400.0, 0.0, 400.0)
+	var tile_step := Vector3(maxf(city_bounds.size.x, 1.0), 0.0, maxf(city_bounds.size.z, 1.0))
+	var city_scale := minf(tile_step.x, tile_step.z)
+	city_tile_visibility_radius = maxf(city_scale * 0.83, 70.0)
+	city_mesh_visibility_distance = maxf(city_scale * 0.55, 55.0)
 	first_city.position += center_shift
 	_configure_city_tile_rendering(first_city)
 
@@ -1703,7 +1709,7 @@ func _build_free_drive_map() -> void:
 
 	# The asset is from Sketchfab by Mateusz Woliński (jeandiz), CC BY 4.0.
 	# Its attribution is also recorded in assets/environment/CITY_ASSET_CREDIT.txt.
-	print("DriveMaster loaded four 400 m city tiles; source mesh bounds: ", city_bounds)
+	print("DriveMaster loaded four city tiles; spacing=", tile_step, " source mesh bounds=", city_bounds)
 
 
 func _get_city_local_bounds(city_root: Node3D) -> AABB:
@@ -1767,7 +1773,7 @@ func _configure_city_tile_rendering(city_root: Node3D) -> void:
 		if mesh_instance == null:
 			continue
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mesh_instance.visibility_range_end = 220.0
+		mesh_instance.visibility_range_end = city_mesh_visibility_distance
 		mesh_instance.visibility_range_end_margin = 28.0
 		mesh_instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
@@ -1787,7 +1793,7 @@ func _update_city_runtime_visibility() -> void:
 			closest_distance = distance_squared
 			closest_index = i
 		# Reveal the next tile before the player reaches the edge.
-		city_tiles[i].visible = distance_squared <= 330.0 * 330.0
+		city_tiles[i].visible = distance_squared <= city_tile_visibility_radius * city_tile_visibility_radius
 	if closest_index != active_city_collision_index:
 		for i in range(city_collision_shapes.size()):
 			var shape := city_collision_shapes[i]
@@ -2485,12 +2491,49 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 					gt3_model.queue_free()
 		if not gt3_model_usable:
 			push_warning("BMW M4 GT3 GLB is missing or has no usable vehicle geometry. Keeping the DriveMaster fallback body visible.")
+	elif profile_index == 2:
+		var ssc_scene := load("res://assets/cars/ssc_ultimate_aero_tt.glb") as PackedScene
+		var ssc_model_usable := false
+		if ssc_scene != null:
+			var ssc_model := ssc_scene.instantiate() as Node3D
+			if ssc_model != null:
+				ssc_model.name = "SSCUltimateAeroTTVisual"
+				car.add_child(ssc_model)
+				ssc_model_usable = _fit_imported_car_model(ssc_model, car_length, car_width)
+				if ssc_model_usable:
+					car.set_meta("custom_model", ssc_model)
+					car.set_meta("ssc_model", true)
+					_generate_bmw_structure_from_model(car, ssc_model, 80)
+					for visual in car.get_children():
+						if visual is MeshInstance3D and visual != ssc_model:
+							visual.visible = false
+					var visibility_stack: Array[Node] = [ssc_model]
+					while not visibility_stack.is_empty():
+						var model_node: Node = visibility_stack.pop_back()
+						if model_node is Node3D:
+							(model_node as Node3D).visible = true
+						for model_child in model_node.get_children():
+							visibility_stack.append(model_child)
+					for wheel_pivot in car.get_meta("wheel_pivots", []):
+						if wheel_pivot is Node3D:
+							wheel_pivot.visible = false
+					car.set_meta("custom_wheels_disabled", true)
+					var glass_count := _configure_imported_car_glass(ssc_model)
+					car.set_meta("ssc_transparent_glass_surfaces", glass_count)
+				else:
+					ssc_model.queue_free()
+		if not ssc_model_usable:
+			push_warning("SSC Ultimate Aero TT GLB is missing or has no usable vehicle geometry. Keeping the DriveMaster fallback body visible.")
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
 
 func _build_garage_preview_visual(car: RigidBody3D, profile_index: int, car_length: float, car_width: float, cabin_width: float, cabin_length: float) -> void:
-	var asset_path := "res://assets/cars/custom_bmw.glb" if profile_index == 0 else "res://assets/cars/bmw_m4_gt3.glb"
+	var asset_path := "res://assets/cars/custom_bmw.glb"
+	if profile_index == 1:
+		asset_path = "res://assets/cars/bmw_m4_gt3.glb"
+	elif profile_index == 2:
+		asset_path = "res://assets/cars/ssc_ultimate_aero_tt.glb"
 	var packed := load(asset_path) as PackedScene
 	if packed == null:
 		var fallback := MeshInstance3D.new()
