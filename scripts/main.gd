@@ -2841,12 +2841,15 @@ func _fit_imported_car_model(model_root: Node3D, target_length: float, target_wi
 				else:
 					aligned_bounds = aligned_bounds.expand(point)
 
+	# Imported assets may use centimeters or a tiny scene-unit scale. Fit
+	# them first, then validate the resulting vehicle dimensions in meters.
+	var scale_factor := minf(target_length / maxf(aligned_bounds.size.z, 0.001), target_width / maxf(aligned_bounds.size.x, 0.001))
+	var fitted_size := aligned_bounds.size * scale_factor
 	var minimum_body_height := maxf(target_width * 0.20, target_length * 0.06)
-	if mesh_count == 0 or aligned_bounds.size.x < 0.10 or aligned_bounds.size.z < 0.10 or aligned_bounds.size.y < minimum_body_height:
-		push_warning("Custom BMW vehicle geometry is too flat or incomplete. Bounds: %s" % str(aligned_bounds.size))
+	if mesh_count == 0 or fitted_size.x < 0.10 or fitted_size.z < 0.10 or fitted_size.y < minimum_body_height:
+		push_warning("Custom vehicle geometry is too flat or incomplete after fitting. Bounds: %s fitted: %s" % [str(aligned_bounds.size), str(fitted_size)])
 		return false
 
-	var scale_factor := minf(target_length / maxf(aligned_bounds.size.z, 0.001), target_width / maxf(aligned_bounds.size.x, 0.001))
 	var fitted_transform := model_root.transform
 	fitted_transform.basis = alignment
 	model_root.transform = fitted_transform
