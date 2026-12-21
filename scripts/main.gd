@@ -9,7 +9,7 @@ const STEER_ACCEL := 11.5
 const AI_STEER_RATE := 2.05
 const AI_STEER_ACCEL := 8.5
 const CAR_CATALOG = [
-	{"name":"BMW M4 (CUSTOM)","price":45000,"tier":"SPECIAL / CUSTOM","class":"CUSTOM BMW COUPE","paint":Color(0.12,0.16,0.22),"width":1.98,"length":4.78,"cabin_width":1.50,"cabin_length":1.62,"cabin_height":0.52,"max_speed":42.0,"acceleration":29.0,"handling":2.85,"durability":460.0,"mass":1580.0}
+	{"name":"BMW M4 (CUSTOM)","price":45000,"tier":"SPECIAL / CUSTOM","class":"CUSTOM BMW COUPE","paint":Color(0.12,0.16,0.22),"width":1.98,"length":4.78,"cabin_width":1.50,"cabin_length":1.62,"cabin_height":0.52,"max_speed":42.0,"acceleration":29.0,"handling":2.85,"durability":460.0,"mass":1580.0},
 	{"name":"BMW M4 GT3","price":85000,"tier":"GT3 / TRACK","class":"BMW M4 GT3 RACE CAR","paint":Color(0.82,0.84,0.88),"width":2.04,"length":4.92,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.50,"max_speed":49.0,"acceleration":33.0,"handling":3.35,"durability":430.0,"mass":1250.0}
 ]
 
