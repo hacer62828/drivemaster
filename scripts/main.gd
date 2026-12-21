@@ -28,6 +28,7 @@ var count_label: Label
 var camera_rig: Node3D
 var game_camera: Camera3D
 var cockpit_view := false
+var cockpit_speedometer: Label3D
 var camera_orbit_yaw := 0.0
 var camera_orbit_pitch := 24.0
 var view_button: Button
@@ -1579,7 +1580,7 @@ func _build_free_drive_map() -> void:
 	add_child(ground)
 	var ground_mesh := MeshInstance3D.new()
 	var ground_plane := PlaneMesh.new()
-	ground_plane.size = Vector2(920, 920)
+	ground_plane.size = Vector2(1320, 1320)
 	ground_mesh.mesh = ground_plane
 	ground_mesh.position.y = -0.42
 	var ground_mat := StandardMaterial3D.new()
@@ -1591,7 +1592,7 @@ func _build_free_drive_map() -> void:
 	ground.add_child(ground_mesh)
 	var ground_shape := CollisionShape3D.new()
 	var ground_box := BoxShape3D.new()
-	ground_box.size = Vector3(920, 0.8, 920)
+	ground_box.size = Vector3(1320, 0.8, 1320)
 	ground_shape.shape = ground_box
 	ground_shape.position.y = -0.4
 	ground.add_child(ground_shape)
@@ -1624,17 +1625,17 @@ func _build_free_drive_map() -> void:
 
 	var window_transforms: Array[Transform3D] = []
 	var lane_transforms: Array[Transform3D] = []
-	for grid in range(-4, 5):
+	for grid in range(-6, 7):
 		var road_x := MeshInstance3D.new()
 		var road_x_mesh := PlaneMesh.new()
-		road_x_mesh.size = Vector2(22, 900)
+		road_x_mesh.size = Vector2(22, 1300)
 		road_x.mesh = road_x_mesh
 		road_x.position = Vector3(grid * 100.0, 0.012, 0)
 		road_x.material_override = asphalt
 		add_child(road_x)
 		var road_z := MeshInstance3D.new()
 		var road_z_mesh := PlaneMesh.new()
-		road_z_mesh.size = Vector2(900, 22)
+		road_z_mesh.size = Vector2(1300, 22)
 		road_z.mesh = road_z_mesh
 		road_z.position = Vector3(0, 0.013, grid * 100.0)
 		road_z.material_override = asphalt
@@ -1642,19 +1643,19 @@ func _build_free_drive_map() -> void:
 		for side in [-1.0, 1.0]:
 			var walk_x := MeshInstance3D.new()
 			var walk_x_mesh := PlaneMesh.new()
-			walk_x_mesh.size = Vector2(5.5, 900)
+			walk_x_mesh.size = Vector2(5.5, 1300)
 			walk_x.mesh = walk_x_mesh
 			walk_x.position = Vector3(grid * 100.0 + side * 14.0, 0.025, 0)
 			walk_x.material_override = concrete
 			add_child(walk_x)
 			var walk_z := MeshInstance3D.new()
 			var walk_z_mesh := PlaneMesh.new()
-			walk_z_mesh.size = Vector2(900, 5.5)
+			walk_z_mesh.size = Vector2(1300, 5.5)
 			walk_z.mesh = walk_z_mesh
 			walk_z.position = Vector3(0, 0.026, grid * 100.0 + side * 14.0)
 			walk_z.material_override = concrete
 			add_child(walk_z)
-		for dash in range(-18, 19):
+		for dash in range(-27, 28):
 			lane_transforms.append(Transform3D(Basis(), Vector3(grid * 100.0, 0.04, dash * 24.0)))
 			lane_transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(dash * 24.0, 0.04, grid * 100.0)))
 		await get_tree().process_frame
@@ -1675,8 +1676,8 @@ func _build_free_drive_map() -> void:
 	lane_marks.material_override = yellow
 	lane_marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(lane_marks)
-	for bx in range(-4, 4):
-		for bz in range(-4, 4):
+	for bx in range(-6, 6):
+		for bz in range(-6, 6):
 			if bx == 0 and bz == 0:
 				continue
 			var center := Vector3(bx * 100.0 + 50.0, 0, bz * 100.0 + 50.0)
@@ -1722,7 +1723,7 @@ func _build_free_drive_map() -> void:
 		var at := Vector3.ZERO
 		var valid_spot := false
 		for attempt in range(120):
-			at = Vector3(randf_range(-420, 420), 0, randf_range(-420, 420))
+			at = Vector3(randf_range(-620, 620), 0, randf_range(-620, 620))
 			var nearest_x_road := roundf(at.x / 100.0) * 100.0
 			var nearest_z_road := roundf(at.z / 100.0) * 100.0
 			# Keep trees clear of the 22 m road and adjacent sidewalk corridors.
@@ -1754,8 +1755,8 @@ func _build_free_drive_map() -> void:
 	lamp_metal.albedo_color = Color(0.10, 0.12, 0.14)
 	lamp_metal.metallic = 0.82
 	for i in range(40):
-		var street_x := float(randi_range(-4, 4)) * 100.0
-		var street_z := float(randi_range(-4, 4)) * 100.0
+		var street_x := float(randi_range(-6, 6)) * 100.0
+		var street_z := float(randi_range(-6, 6)) * 100.0
 		var side_x := -1.0 if i % 2 == 0 else 1.0
 		_add_street_lamp(Vector3(street_x + side_x * 15.0, 0, street_z + 18.0), lamp_pole_mesh, lamp_metal)
 		if i % 4 == 3:
@@ -2376,6 +2377,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 						if wheel_pivot is Node3D:
 							wheel_pivot.visible = false
 					car.set_meta("custom_wheels_disabled", true)
+					_darken_bmw_wheels(bmw_model)
 					var hidden_wipers := _hide_bmw_wiper(bmw_model)
 					car.set_meta("bmw_hidden_wipers", hidden_wipers)
 					var glass_count := _configure_bmw_glass(bmw_model)
@@ -2389,6 +2391,31 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	return car
 
 
+
+func _darken_bmw_wheels(model_root: Node3D) -> int:
+	var changed := 0
+	var stack: Array[Node] = [model_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children(): stack.append(child)
+		if not (node is MeshInstance3D): continue
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null: continue
+		var label := str(mesh_node.name).to_lower()
+		if not (label.contains("wheel") or label.contains("rim") or label.contains("alloy") or label.contains("tire") or label.contains("tyre")): continue
+		for surface_index in range(mesh_node.mesh.get_surface_count()):
+			var source := mesh_node.get_active_material(surface_index)
+			if source == null: continue
+			var dark_mat := source.duplicate() as StandardMaterial3D
+			if dark_mat == null:
+				dark_mat = StandardMaterial3D.new()
+			dark_mat.albedo_color = Color(0.025, 0.028, 0.032)
+			dark_mat.metallic = 0.62
+			dark_mat.roughness = 0.42
+			mesh_node.set_surface_override_material(surface_index, dark_mat)
+			changed += 1
+	print("BMW wheel/rim dark surfaces configured: ", changed)
+	return changed
 
 func _hide_bmw_wiper(model_root: Node3D) -> int:
 	# The green obstruction is a separate Blender mesh, not the glass.
@@ -2512,16 +2539,26 @@ func _add_bmw_interior(car: RigidBody3D, cabin_width: float, cabin_length: float
 	steering_wheel.material_override = dark
 	interior.add_child(steering_wheel)
 
-	var steering_column := MeshInstance3D.new()
-	var column_mesh := CylinderMesh.new()
-	column_mesh.top_radius = 0.035
-	column_mesh.bottom_radius = 0.045
-	column_mesh.height = 0.30
-	steering_column.mesh = column_mesh
-	steering_column.position = Vector3(-cabin_width * 0.25, 0.91, -cabin_length * 0.13)
-	steering_column.rotation_degrees.x = 64.0
-	steering_column.material_override = trim
-	interior.add_child(steering_column)
+	var steering_hub := MeshInstance3D.new()
+	var hub_mesh := CylinderMesh.new()
+	hub_mesh.top_radius = 0.055
+	hub_mesh.bottom_radius = 0.055
+	hub_mesh.height = 0.075
+	steering_hub.name = "SteeringWheelHub"
+	steering_hub.mesh = hub_mesh
+	steering_hub.position = steering_wheel.position + Vector3(0, 0, -0.015)
+	steering_hub.rotation_degrees.x = 90.0
+	steering_hub.material_override = trim
+	interior.add_child(steering_hub)
+	for spoke_index in range(3):
+		var spoke := MeshInstance3D.new()
+		var spoke_mesh := BoxMesh.new()
+		spoke_mesh.size = Vector3(0.035, 0.17, 0.035)
+		spoke.mesh = spoke_mesh
+		spoke.position = steering_wheel.position + Vector3(0, 0, -0.012)
+		spoke.rotation.z = TAU * float(spoke_index) / 3.0
+		spoke.material_override = trim
+		interior.add_child(spoke)
 
 	var instrument_panel := MeshInstance3D.new()
 	var instrument_mesh := BoxMesh.new()
@@ -2530,6 +2567,26 @@ func _add_bmw_interior(car: RigidBody3D, cabin_width: float, cabin_length: float
 	instrument_panel.position = Vector3(-cabin_width * 0.25, 1.06, -cabin_length * 0.40)
 	instrument_panel.material_override = trim
 	interior.add_child(instrument_panel)
+	# Three metal pedals plus a separate clutch on the far left.
+	for pedal_index in range(3):
+		var pedal := MeshInstance3D.new()
+		var pedal_mesh := BoxMesh.new()
+		pedal_mesh.size = Vector3(0.105, 0.13, 0.045)
+		pedal.mesh = pedal_mesh
+		pedal.position = Vector3(-cabin_width * 0.25 + (pedal_index - 1) * 0.16, 0.59, 0.40)
+		pedal.rotation.x = -0.22
+		pedal.material_override = trim
+		pedal.name = "ClutchPedal" if pedal_index == 0 else ("BrakePedal" if pedal_index == 1 else "ThrottlePedal")
+		interior.add_child(pedal)
+	cockpit_speedometer = Label3D.new()
+	cockpit_speedometer.name = "CockpitSpeedometer"
+	cockpit_speedometer.text = "0 km/h"
+	cockpit_speedometer.font_size = 48
+	cockpit_speedometer.pixel_size = 0.0018
+	cockpit_speedometer.modulate = Color(0.45, 1.0, 0.72)
+	cockpit_speedometer.position = Vector3(-cabin_width * 0.25, 1.10, -cabin_length * 0.405)
+	cockpit_speedometer.rotation_degrees.y = 180.0
+	interior.add_child(cockpit_speedometer)
 	car.set_meta("bmw_interior_added", true)
 
 func _fit_imported_car_model(model_root: Node3D, target_length: float, target_width: float) -> bool:
@@ -3250,7 +3307,7 @@ func _update_camera(delta: float) -> void:
 		camera_rig.global_position = player.global_position
 		camera_rig.global_rotation = player.global_rotation
 		# Dashboard-mounted viewpoint, behind the steering wheel.
-		game_camera.position = Vector3(-0.31, 1.10, 0.08)
+		game_camera.position = Vector3(-0.31, 1.34, 0.08)
 		game_camera.rotation_degrees = Vector3(-2.0, camera_orbit_yaw, 0)
 		game_camera.fov = 82
 	else:
@@ -3422,6 +3479,7 @@ func _add_pedal(parent: CanvasLayer, caption: String, arrow: String, pos: Vector
 func _update_hud() -> void:
 	var speed := int(absf(player.linear_velocity.dot(-player.global_transform.basis.z)) * 3.6)
 	speed_label.text = "SPEED   %d km/h" % speed
+	if is_instance_valid(cockpit_speedometer): cockpit_speedometer.text = "%d km/h" % speed
 	health = float(player.get_meta("durability", 100.0))
 	var max_health := maxf(1.0, float(player.get_meta("max_durability", 100.0)))
 	health_label.text = "DURABILITY   %d%%" % int(health / max_health * 100.0)
@@ -3673,7 +3731,9 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	var imported_model := car.get_meta("custom_model") as Node3D
 	if imported_model != null and is_instance_valid(imported_model):
 		_deform_imported_bmw(imported_model, impact_from, impact_direction, dent_depth)
-		if amount >= 25.0:
+		if amount >= 12.0:
+			_damage_bmw_glass(imported_model, impact_from, amount)
+		if amount >= 15.0:
 			_try_detach_bmw_part(car, imported_model, impact_from, impact_direction)
 	for child in car.get_children():
 		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
@@ -3694,6 +3754,36 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false): _create_engine_fire(car)
 	if durability <= 0.0: _destroy_car(car)
 
+
+func _damage_bmw_glass(model_root: Node3D, impact_from: Vector3, amount: float) -> void:
+	if amount < 12.0: return
+	var best: MeshInstance3D
+	var best_distance := INF
+	var stack: Array[Node] = [model_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children(): stack.append(child)
+		if not (node is MeshInstance3D): continue
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.get_meta("bmw_glass_broken", false) or mesh_node.mesh == null: continue
+		var glass_match := str(mesh_node.name).to_lower().contains("glass") or str(mesh_node.name).to_lower().contains("window") or str(mesh_node.name).to_lower().contains("windshield")
+		for surface_index in mesh_node.mesh.get_surface_count():
+			var mat := mesh_node.get_active_material(surface_index)
+			if mat != null:
+				var mat_name := mat.resource_name.to_lower()
+				glass_match = glass_match or mat_name.contains("window") or mat_name.contains("glass")
+		if not glass_match: continue
+		var bounds := mesh_node.get_aabb()
+		var center := mesh_node.to_global(bounds.get_center())
+		var distance := center.distance_squared_to(impact_from)
+		if distance < best_distance:
+			best = mesh_node
+			best_distance = distance
+	if best == null: return
+	best.set_meta("bmw_glass_broken", true)
+	# Break the nearest pane out of the view rather than leaving an intact opaque window.
+	best.visible = false
+	print("BMW glass broken at impact: ", best.name)
 
 func _deform_imported_bmw(model_root: Node3D, impact_from: Vector3, impact_direction: Vector3, depth: float) -> void:
 	var stack: Array[Node] = [model_root]
@@ -3726,9 +3816,9 @@ func _deform_imported_bmw(model_root: Node3D, impact_from: Vector3, impact_direc
 			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var offsets: PackedVector3Array = offsets_by_surface[surface_index]
 			for vertex_index in vertices.size():
-				var influence := exp(-vertices[vertex_index].distance_squared_to(local_hit) / 0.30)
+				var influence := exp(-vertices[vertex_index].distance_squared_to(local_hit) / 0.95)
 				if influence < 0.025: continue
-				var dent := -local_direction * depth * influence
+				var dent := -local_direction * depth * 1.65 * influence
 				dent.y -= depth * influence * 0.10
 				offsets[vertex_index] += dent
 				vertices[vertex_index] += offsets[vertex_index]
@@ -3772,13 +3862,17 @@ func _try_detach_bmw_part(car: RigidBody3D, model_root: Node3D, impact_from: Vec
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.get_meta("bmw_part_detached", false): continue
 		var part_name := mesh_node.name.to_lower()
-		if part_name.contains("door") or part_name.contains("hood") or part_name.contains("bonnet") or part_name.contains("trunk") or part_name.contains("boot") or part_name.contains("bumper") or part_name.contains("mirror"):
+		if part_name.contains("door") or part_name.contains("hood") or part_name.contains("bonnet") or part_name.contains("trunk") or part_name.contains("boot") or part_name.contains("bumper") or part_name.contains("mirror") or part_name.contains("front") and part_name.contains("fascia"):
 			candidates.append(mesh_node)
 	if candidates.is_empty(): return
 	var chosen: MeshInstance3D = candidates[0]
-	var closest_distance := chosen.global_position.distance_squared_to(impact_from)
+	var chosen_bounds := chosen.get_aabb()
+	var closest_point := chosen.to_global(chosen_bounds.get_center())
+	var closest_distance := closest_point.distance_squared_to(impact_from)
 	for candidate in candidates:
-		var distance := candidate.global_position.distance_squared_to(impact_from)
+		var candidate_bounds := candidate.get_aabb()
+		var candidate_center := candidate.to_global(candidate_bounds.get_center())
+		var distance := candidate_center.distance_squared_to(impact_from)
 		if distance < closest_distance:
 			chosen = candidate
 			closest_distance = distance
