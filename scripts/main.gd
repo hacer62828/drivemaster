@@ -35,7 +35,9 @@ var view_button: Button
 var music_player: AudioStreamPlayer
 var crash_player: AudioStreamPlayer3D
 var engine_stream: AudioStreamWAV
-var piano_stream: AudioStreamWAV
+var music_tracks: Array[AudioStream] = []
+var music_track_order: Array[int] = []
+var music_track_cursor := 0
 var crash_stream: AudioStreamWAV
 var screen_layer: CanvasLayer
 var game_started := false
@@ -228,13 +230,13 @@ func _set_touch_accelerate(pressed: bool) -> void:
 
 func _setup_audio() -> void:
 	if not is_instance_valid(music_player):
-		piano_stream = _make_piano_loop()
 		music_player = AudioStreamPlayer.new()
-		music_player.name = "BackgroundPiano"
-		music_player.stream = piano_stream
+		music_player.name = "BackgroundMusic"
 		music_player.volume_db = -16.0
+		music_player.finished.connect(_play_next_music_track)
 		add_child(music_player)
-		music_player.play()
+		_load_music_playlist()
+		_play_next_music_track()
 	if not is_instance_valid(crash_player):
 		crash_stream = _make_crash_sound()
 		crash_player = AudioStreamPlayer3D.new()
@@ -244,6 +246,46 @@ func _setup_audio() -> void:
 		crash_player.max_distance = 90.0
 		add_child(crash_player)
 	engine_stream = _make_engine_loop()
+
+func _load_music_playlist() -> void:
+	music_tracks.clear()
+	music_track_order.clear()
+	music_track_cursor = 0
+	var music_dir := DirAccess.open("res://assets/music")
+	if music_dir == null:
+		push_warning("DriveMaster music folder could not be opened.")
+		return
+	var files := music_dir.get_files()
+	files.sort()
+	for file_name in files:
+		var extension := file_name.get_extension().to_lower()
+		if extension not in ["mp3", "ogg", "wav"]:
+			continue
+		var resource_path := "res://assets/music/" + file_name
+		var track := load(resource_path) as AudioStream
+		if track != null:
+			music_tracks.append(track)
+	if music_tracks.is_empty():
+		push_warning("No supported background music tracks found in res://assets/music.")
+		return
+	music_track_order.resize(music_tracks.size())
+	for i in range(music_tracks.size()):
+		music_track_order[i] = i
+	music_track_order.shuffle()
+
+func _play_next_music_track() -> void:
+	if not is_instance_valid(music_player) or music_tracks.is_empty():
+		return
+	if music_track_cursor >= music_track_order.size():
+		music_track_order.shuffle()
+		music_track_cursor = 0
+		if music_track_order.size() > 1 and music_track_order[0] == music_player.get_meta("last_track_index", -1):
+			music_track_order.reverse()
+	var track_index: int = music_track_order[music_track_cursor]
+	music_track_cursor += 1
+	music_player.set_meta("last_track_index", track_index)
+	music_player.stream = music_tracks[track_index]
+	music_player.play()
 
 func _make_wav(samples: PackedByteArray, frames: int, looped: bool) -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
