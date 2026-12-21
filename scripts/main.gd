@@ -3769,7 +3769,7 @@ func _build_ui() -> void:
 	view_button.size = Vector2(175, 44)
 	view_button.pressed.connect(_toggle_camera_view)
 	layer.add_child(view_button)
-camera_mode_buttons.clear()
+	camera_mode_buttons.clear()
 	cockpit_height_panel = PanelContainer.new()
 	cockpit_height_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	cockpit_height_panel.offset_left = -430.0
