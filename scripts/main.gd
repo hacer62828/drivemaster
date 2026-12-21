@@ -2402,7 +2402,13 @@ func _darken_bmw_wheels(model_root: Node3D) -> int:
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null: continue
 		var label := str(mesh_node.name).to_lower()
-		if not (label.contains("wheel") or label.contains("rim") or label.contains("alloy") or label.contains("tire") or label.contains("tyre")): continue
+		var wheel_match := label.contains("wheel") or label.contains("rim") or label.contains("alloy") or label.contains("tire") or label.contains("tyre")
+		for surface_index in range(mesh_node.mesh.get_surface_count()):
+			var candidate_material := mesh_node.get_active_material(surface_index)
+			if candidate_material != null:
+				var material_label := candidate_material.resource_name.to_lower()
+				wheel_match = wheel_match or material_label.contains("rim") or material_label.contains("wheel") or material_label.contains("tire") or material_label.contains("tyre")
+		if not wheel_match: continue
 		for surface_index in range(mesh_node.mesh.get_surface_count()):
 			var source := mesh_node.get_active_material(surface_index)
 			if source == null: continue
@@ -2587,6 +2593,7 @@ func _add_bmw_interior(car: RigidBody3D, cabin_width: float, cabin_length: float
 	cockpit_speedometer.position = Vector3(-cabin_width * 0.25, 1.10, -cabin_length * 0.405)
 	cockpit_speedometer.rotation_degrees.y = 180.0
 	interior.add_child(cockpit_speedometer)
+	car.set_meta("cockpit_speedometer", cockpit_speedometer)
 	car.set_meta("bmw_interior_added", true)
 
 func _fit_imported_car_model(model_root: Node3D, target_length: float, target_width: float) -> bool:
@@ -3479,7 +3486,8 @@ func _add_pedal(parent: CanvasLayer, caption: String, arrow: String, pos: Vector
 func _update_hud() -> void:
 	var speed := int(absf(player.linear_velocity.dot(-player.global_transform.basis.z)) * 3.6)
 	speed_label.text = "SPEED   %d km/h" % speed
-	if is_instance_valid(cockpit_speedometer): cockpit_speedometer.text = "%d km/h" % speed
+	var player_speedometer := player.get_meta("cockpit_speedometer") as Label3D
+	if is_instance_valid(player_speedometer): player_speedometer.text = "%d km/h" % speed
 	health = float(player.get_meta("durability", 100.0))
 	var max_health := maxf(1.0, float(player.get_meta("max_durability", 100.0)))
 	health_label.text = "DURABILITY   %d%%" % int(health / max_health * 100.0)
@@ -3771,7 +3779,7 @@ func _damage_bmw_glass(model_root: Node3D, impact_from: Vector3, amount: float) 
 			var mat := mesh_node.get_active_material(surface_index)
 			if mat != null:
 				var mat_name := mat.resource_name.to_lower()
-				glass_match = glass_match or mat_name.contains("window") or mat_name.contains("glass")
+				glass_match = glass_match or mat_name.contains("window") or mat_name.contains("glass") or mat_name.contains("two light gains darker")
 		if not glass_match: continue
 		var bounds := mesh_node.get_aabb()
 		var center := mesh_node.to_global(bounds.get_center())
