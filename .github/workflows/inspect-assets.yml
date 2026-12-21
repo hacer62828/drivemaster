@@ -1,0 +1,81 @@
+name: Inspect new DriveMaster assets
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-assets.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download new city and SSC assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/assets/city /tmp/assets/car
+          gh release download city-assets-v2 --repo hacer62828/drivemaster --pattern "cyberpunk_city_for_drivemaster.zip" --dir /tmp/assets/city
+          gh release download car-assets-2 --repo hacer62828/drivemaster --pattern "2009_ssc_ultimate_aero_TT_for_drivemaster.glb" --dir /tmp/assets/car
+          unzip -l /tmp/assets/city/cyberpunk_city_for_drivemaster.zip | head -100
+
+      - name: Inspect archive layout and GLB metadata
+        run: |
+          python3 - <<'PY'
+          import json, struct, zipfile
+          from pathlib import Path
+
+          archive = Path("/tmp/assets/city/cyberpunk_city_for_drivemaster.zip")
+          with zipfile.ZipFile(archive) as z:
+              names = z.namelist()
+              print("CITY ZIP FILE COUNT:", len(names))
+              print("CITY ZIP UNCOMPRESSED BYTES:", sum(i.file_size for i in z.infolist()))
+              for n in names[:150]:
+                  print("CITY FILE:", n)
+              scenes = [n for n in names if n.lower().endswith((".glb", ".gltf"))]
+              print("SCENE FILES:", scenes)
+              for scene in scenes:
+                  raw = z.read(scene)
+                  print("SCENE:", scene, "SIZE:", len(raw))
+                  if scene.lower().endswith(".glb"):
+                      magic, version, total = struct.unpack_from("<4sII", raw, 0)
+                      print("GLB HEADER:", magic, version, total)
+                      offset = 12
+                      doc = None
+                      while offset + 8 <= len(raw):
+                          size, kind = struct.unpack_from("<I4s", raw, offset)
+                          chunk = raw[offset+8:offset+8+size]
+                          if kind == b"JSON":
+                              doc = json.loads(chunk.rstrip(b"\\x00 "))
+                              break
+                          offset += 8 + size
+                  else:
+                      doc = json.loads(raw)
+                  if doc:
+                      print("SCENE COUNTS:", {k: len(doc.get(k, [])) for k in ("nodes","meshes","materials","textures","images","accessors","bufferViews")})
+                      for im in doc.get("images", []):
+                          print("CITY IMAGE:", im)
+                      for b in doc.get("buffers", []):
+                          print("CITY BUFFER:", b)
+          
+          car = Path("/tmp/assets/car/2009_ssc_ultimate_aero_TT_for_drivemaster.glb").read_bytes()
+          magic, version, total = struct.unpack_from("<4sII", car, 0)
+          print("SSC GLB HEADER:", magic, version, total, "ACTUAL_BYTES:", len(car))
+          offset = 12
+          while offset + 8 <= len(car):
+              size, kind = struct.unpack_from("<I4s", car, offset)
+              chunk = car[offset+8:offset+8+size]
+              if kind == b"JSON":
+                  doc = json.loads(chunk.rstrip(b"\\x00 "))
+                  break
+              offset += 8 + size
+          print("SSC COUNTS:", {k: len(doc.get(k, [])) for k in ("nodes","meshes","materials","textures","images","accessors","bufferViews")})
+          for im in doc.get("images", []):
+              print("SSC IMAGE:", im)
+          for b in doc.get("buffers", []):
+              print("SSC BUFFER:", b)
+          PY
