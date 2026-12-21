@@ -1987,8 +1987,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.name = car_name
 	car.mass = float(profile["mass"])
 	car.gravity_scale = 1.0
-	car.linear_damp = 0.12
-	car.angular_damp = 0.38
+	car.linear_damp = 0.20
+	car.angular_damp = 0.85
 	car.continuous_cd = true
 	car.position = at
 	car.contact_monitor = true
@@ -2355,7 +2355,6 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 				imported_model_usable = _fit_imported_car_model(bmw_model, car_length, car_width)
 				if imported_model_usable:
 					car.set_meta("custom_model", bmw_model)
-					_generate_bmw_structure_from_model(car, bmw_model)
 					# The imported BMW already contains its own wheels and exterior.
 					# Hide the old procedural shell, interior and wheel assemblies.
 					for visual in car.get_children():
@@ -2699,73 +2698,6 @@ func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabi
 	car.set_meta("structure_beam_lengths", _measure_structure_beams(nodes, beams))
 	var shell_base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
 	car.set_meta("shell_node_weights", _build_shell_node_weights(nodes, shell_base))
-
-
-
-func _generate_bmw_structure_from_model(car: RigidBody3D, model_root: Node3D) -> void:
-	# Place structural sample nodes on the imported BMW's actual mesh silhouette.
-	var surface_points: Array[Vector3] = []
-	var stack: Array[Node] = [model_root]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children(): stack.append(child)
-		if not (node is MeshInstance3D): continue
-		var mesh_node := node as MeshInstance3D
-		if mesh_node.mesh == null: continue
-		for surface_index in mesh_node.mesh.get_surface_count():
-			var arrays: Array = mesh_node.mesh.surface_get_arrays(surface_index)
-			if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null: continue
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var stride := maxi(1, int(ceil(float(vertices.size()) / 1400.0)))
-			for vertex_index in range(0, vertices.size(), stride):
-				surface_points.append(car.to_local(mesh_node.to_global(vertices[vertex_index])))
-	if surface_points.size() < 30:
-		push_warning("BMW geometry did not provide enough vertices for a model-shaped damage lattice.")
-		return
-	var bounds := AABB(surface_points[0], Vector3.ZERO)
-	for point in surface_points: bounds = bounds.expand(point)
-	var nodes: Array[Vector3] = []
-	var longitudinal_steps := 16
-	var lateral_steps := 7
-	var vertical_steps := 5
-	var plane_size := lateral_steps * vertical_steps
-	for z_index in longitudinal_steps:
-		var z := lerpf(bounds.position.z, bounds.end.z, float(z_index) / float(longitudinal_steps - 1))
-		for x_index in lateral_steps:
-			var x := lerpf(bounds.position.x, bounds.end.x, float(x_index) / float(lateral_steps - 1))
-			for y_index in vertical_steps:
-				var y := lerpf(bounds.position.y, bounds.end.y, float(y_index) / float(vertical_steps - 1))
-				var target := Vector3(x, y, z)
-				var nearest := surface_points[0]
-				var nearest_distance := target.distance_squared_to(nearest)
-				for point_index in range(1, surface_points.size()):
-					var distance := target.distance_squared_to(surface_points[point_index])
-					if distance < nearest_distance:
-						nearest = surface_points[point_index]
-						nearest_distance = distance
-				nodes.append(nearest)
-	var beams: Array[Vector2i] = []
-	for z_index in longitudinal_steps:
-		for x_index in lateral_steps:
-			for y_index in vertical_steps:
-				var index := z_index * plane_size + x_index * vertical_steps + y_index
-				if z_index + 1 < longitudinal_steps: beams.append(Vector2i(index, index + plane_size))
-				if x_index + 1 < lateral_steps: beams.append(Vector2i(index, index + vertical_steps))
-				if y_index + 1 < vertical_steps: beams.append(Vector2i(index, index + 1))
-				if x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + vertical_steps + 1))
-				if z_index + 1 < longitudinal_steps and y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + plane_size + 1))
-				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps:
-					beams.append(Vector2i(index, index + plane_size + vertical_steps))
-				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + plane_size + vertical_steps + 1))
-	car.set_meta("structure_rest_nodes", nodes.duplicate())
-	car.set_meta("structure_nodes", nodes)
-	car.set_meta("structure_beams", beams)
-	car.set_meta("structure_beam_lengths", _measure_structure_beams(nodes, beams))
-	car.set_meta("bmw_structure_from_model", true)
-	print("BMW-shaped damage lattice generated: nodes=", nodes.size(), " source_vertices=", surface_points.size())
 
 
 func _build_shell_node_weights(rest_nodes: Array, vertices: PackedVector3Array) -> Array:
@@ -3249,9 +3181,8 @@ func _update_camera(delta: float) -> void:
 	if cockpit_view:
 		camera_rig.global_position = player.global_position
 		camera_rig.global_rotation = player.global_rotation
-		# Dashboard-mounted viewpoint, behind the steering wheel.
-		game_camera.position = Vector3(-0.31, 1.10, 0.08)
-		game_camera.rotation_degrees = Vector3(-2.0, camera_orbit_yaw, 0)
+		game_camera.position = Vector3(-0.31, 1.31, -0.22)
+		game_camera.rotation_degrees = Vector3(-camera_orbit_pitch * 0.35, camera_orbit_yaw, 0)
 		game_camera.fov = 82
 	else:
 		var yaw_radians := deg_to_rad(camera_orbit_yaw)
@@ -3583,14 +3514,10 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 		_play_crash_sound(car, relative_speed)
 		if now - float(car.get_meta("last_hit_time", -10.0)) > 0.38:
 			car.set_meta("last_hit_time", now)
-			var hit_point := _get_car_contact_point(car, rival.global_position)
-			_apply_car_damage(car, _impact_damage(relative_speed, 4.2), hit_point)
-			_spawn_collision_sparks(car, hit_point, (car.linear_velocity - rival.linear_velocity).normalized(), relative_speed)
+			_apply_car_damage(car, _impact_damage(relative_speed, 4.2), _get_car_contact_point(car, rival.global_position))
 		if not rival.get_meta("wrecked", false) and now - float(rival.get_meta("last_hit_time", -10.0)) > 0.38:
 			rival.set_meta("last_hit_time", now)
-			var rival_hit_point := _get_car_contact_point(rival, car.global_position)
-			_apply_car_damage(rival, _impact_damage(relative_speed, 4.2), rival_hit_point)
-			_spawn_collision_sparks(rival, rival_hit_point, (rival.linear_velocity - car.linear_velocity).normalized(), relative_speed)
+			_apply_car_damage(rival, _impact_damage(relative_speed, 4.2), _get_car_contact_point(rival, car.global_position))
 	else:
 		var impact_speed := car.linear_velocity.length()
 		if impact_speed < 5.0 or now - float(car.get_meta("last_hit_time", -10.0)) < 0.30:
@@ -3599,9 +3526,6 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 		var impact_point := _get_car_velocity_contact_point(car)
 		_play_crash_sound(car, impact_speed)
 		_apply_car_damage(car, _impact_damage(impact_speed, 4.0), impact_point)
-		_spawn_collision_sparks(car, impact_point, car.linear_velocity.normalized(), impact_speed)
-		if impact_speed > 17.0:
-			car.apply_central_impulse(Vector3.UP * minf(impact_speed * car.mass * 0.035, car.mass * 2.5))
 
 func _get_car_contact_point(car: RigidBody3D, other_position: Vector3) -> Vector3:
 	var profile: Dictionary = CAR_CATALOG[clampi(int(car.get_meta("car_index", 0)), 0, CAR_CATALOG.size() - 1)]
@@ -3670,11 +3594,6 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	_solve_structure_beams(car, 1)
 	# Deform the painted shell vertices directly as well as the soft-body lattice.
 	_apply_shell_impact_dent(car, hit_center, impact_direction, dent_depth)
-	var imported_model := car.get_meta("custom_model") as Node3D
-	if imported_model != null and is_instance_valid(imported_model):
-		_deform_imported_bmw(imported_model, impact_from, impact_direction, dent_depth)
-		if amount >= 25.0:
-			_try_detach_bmw_part(car, imported_model, impact_from, impact_direction)
 	for child in car.get_children():
 		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
 			var panel: MeshInstance3D = child
@@ -3693,156 +3612,6 @@ func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) ->
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.62 and not car.get_meta("smoke_created", false): _create_engine_smoke(car)
 	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false): _create_engine_fire(car)
 	if durability <= 0.0: _destroy_car(car)
-
-
-func _deform_imported_bmw(model_root: Node3D, impact_from: Vector3, impact_direction: Vector3, depth: float) -> void:
-	var stack: Array[Node] = [model_root]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children(): stack.append(child)
-		if not (node is MeshInstance3D): continue
-		var mesh_node := node as MeshInstance3D
-		if not (mesh_node.mesh is ArrayMesh): continue
-		var base_mesh := mesh_node.get_meta("bmw_damage_base_mesh") as ArrayMesh
-		if base_mesh == null:
-			base_mesh = (mesh_node.mesh as ArrayMesh).duplicate(true) as ArrayMesh
-			mesh_node.set_meta("bmw_damage_base_mesh", base_mesh)
-			var initial_offsets: Array = []
-			for surface_index in base_mesh.get_surface_count():
-				var source_arrays: Array = base_mesh.surface_get_arrays(surface_index)
-				var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
-				var zero_offsets := PackedVector3Array()
-				zero_offsets.resize(source_vertices.size())
-				for vertex_index in zero_offsets.size(): zero_offsets[vertex_index] = Vector3.ZERO
-				initial_offsets.append(zero_offsets)
-			mesh_node.set_meta("bmw_damage_offsets", initial_offsets)
-		var offsets_by_surface: Array = mesh_node.get_meta("bmw_damage_offsets", [])
-		if offsets_by_surface.size() != base_mesh.get_surface_count(): continue
-		var rebuilt := ArrayMesh.new()
-		var local_hit := mesh_node.to_local(impact_from)
-		var local_direction := (mesh_node.global_basis.inverse() * impact_direction).normalized()
-		for surface_index in base_mesh.get_surface_count():
-			var arrays: Array = base_mesh.surface_get_arrays(surface_index).duplicate(true)
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var offsets: PackedVector3Array = offsets_by_surface[surface_index]
-			for vertex_index in vertices.size():
-				var influence := exp(-vertices[vertex_index].distance_squared_to(local_hit) / 0.30)
-				if influence < 0.025: continue
-				var dent := -local_direction * depth * influence
-				dent.y -= depth * influence * 0.10
-				offsets[vertex_index] += dent
-				vertices[vertex_index] += offsets[vertex_index]
-			arrays[Mesh.ARRAY_VERTEX] = vertices
-			var normals := PackedVector3Array()
-			normals.resize(vertices.size())
-			for vertex_index in normals.size(): normals[vertex_index] = Vector3.ZERO
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			if indices.is_empty():
-				for triangle in range(0, vertices.size() - 2, 3):
-					var normal := (vertices[triangle + 1] - vertices[triangle]).cross(vertices[triangle + 2] - vertices[triangle]).normalized()
-					normals[triangle] += normal
-					normals[triangle + 1] += normal
-					normals[triangle + 2] += normal
-			else:
-				for triangle in range(0, indices.size() - 2, 3):
-					var a := indices[triangle]
-					var b := indices[triangle + 1]
-					var c := indices[triangle + 2]
-					var normal := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a]).normalized()
-					normals[a] += normal
-					normals[b] += normal
-					normals[c] += normal
-			for vertex_index in normals.size(): normals[vertex_index] = normals[vertex_index].normalized()
-			arrays[Mesh.ARRAY_NORMAL] = normals
-			rebuilt.add_surface_from_arrays(base_mesh.surface_get_primitive_type(surface_index), arrays)
-			var surface_material := base_mesh.surface_get_material(surface_index)
-			if surface_material != null: rebuilt.surface_set_material(surface_index, surface_material)
-			offsets_by_surface[surface_index] = offsets
-		mesh_node.mesh = rebuilt
-		mesh_node.set_meta("bmw_damage_offsets", offsets_by_surface)
-
-
-func _try_detach_bmw_part(car: RigidBody3D, model_root: Node3D, impact_from: Vector3, impact_direction: Vector3) -> void:
-	var candidates: Array[MeshInstance3D] = []
-	var stack: Array[Node] = [model_root]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children(): stack.append(child)
-		if not (node is MeshInstance3D): continue
-		var mesh_node := node as MeshInstance3D
-		if mesh_node.get_meta("bmw_part_detached", false): continue
-		var part_name := mesh_node.name.to_lower()
-		if part_name.contains("door") or part_name.contains("hood") or part_name.contains("bonnet") or part_name.contains("trunk") or part_name.contains("boot") or part_name.contains("bumper") or part_name.contains("mirror"):
-			candidates.append(mesh_node)
-	if candidates.is_empty(): return
-	var chosen: MeshInstance3D = candidates[0]
-	var closest_distance := chosen.global_position.distance_squared_to(impact_from)
-	for candidate in candidates:
-		var distance := candidate.global_position.distance_squared_to(impact_from)
-		if distance < closest_distance:
-			chosen = candidate
-			closest_distance = distance
-	chosen.set_meta("bmw_part_detached", true)
-	var original_transform := chosen.global_transform
-	var bounds := chosen.get_aabb()
-	var part := RigidBody3D.new()
-	part.name = "Detached_" + chosen.name
-	part.mass = 28.0
-	part.gravity_scale = 1.0
-	part.linear_damp = 0.08
-	part.angular_damp = 0.18
-	part.continuous_cd = true
-	part.collision_layer = 1
-	part.collision_mask = 1
-	var collider := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(maxf(bounds.size.x, 0.12), maxf(bounds.size.y, 0.12), maxf(bounds.size.z, 0.12))
-	collider.shape = shape
-	collider.position = bounds.position + bounds.size * 0.5
-	part.add_child(collider)
-	var scene_root := get_tree().current_scene
-	if scene_root == null: return
-	scene_root.add_child(part)
-	part.global_transform = original_transform
-	chosen.reparent(part, true)
-	part.linear_velocity = car.linear_velocity + impact_direction.normalized() * 5.5 + Vector3.UP * 3.5
-	part.angular_velocity = car.angular_velocity + Vector3(1.8, 2.4, 1.2)
-	print("BMW detachable part released: ", chosen.name)
-
-
-func _spawn_collision_sparks(car: RigidBody3D, impact_point: Vector3, impact_direction: Vector3, impact_speed: float) -> void:
-	if impact_speed < 7.0: return
-	var sparks := CPUParticles3D.new()
-	sparks.name = "CollisionSparks"
-	sparks.amount = 26
-	sparks.one_shot = true
-	sparks.explosiveness = 1.0
-	sparks.lifetime = 0.48
-	sparks.direction = (impact_direction + Vector3.UP * 0.35).normalized()
-	sparks.spread = 58.0
-	sparks.gravity = Vector3(0, -9.8, 0)
-	sparks.initial_velocity_min = 5.0
-	sparks.initial_velocity_max = 12.0
-	sparks.scale_amount_min = 0.035
-	sparks.scale_amount_max = 0.085
-	sparks.color = Color(1.0, 0.58, 0.12, 1.0)
-	var spark_mesh := BoxMesh.new()
-	spark_mesh.size = Vector3(0.025, 0.025, 0.12)
-	sparks.mesh = spark_mesh
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Color(1.0, 0.62, 0.16)
-	material.emission_enabled = true
-	material.emission = Color(1.0, 0.42, 0.06)
-	material.emission_energy_multiplier = 2.0
-	sparks.material_override = material
-	var scene_root := get_tree().current_scene
-	if scene_root == null: return
-	scene_root.add_child(sparks)
-	sparks.global_position = impact_point
-	sparks.emitting = true
-	sparks.finished.connect(sparks.queue_free)
-
 
 func _apply_shell_impact_dent(car: RigidBody3D, hit_center: Vector3, impact_direction: Vector3, depth: float) -> void:
 	var base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
