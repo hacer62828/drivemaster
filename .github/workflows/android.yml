@@ -97,6 +97,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify the imported four-tile city asset
+        run: godot --headless --path . --script res://scripts/verify_city.gd
+
       - name: Verify the imported BMW through DriveMaster's car factory
         run: godot --headless --path . --script res://scripts/verify_bmw.gd
 
