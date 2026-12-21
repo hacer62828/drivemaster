@@ -25,15 +25,29 @@ jobs:
           test -s assets/cars/bmw_m4_gt3.glb
           echo "BMW M4 GT3 asset ready: $(stat -c '%s bytes' assets/cars/bmw_m4_gt3.glb)"
 
-      - name: Download DriveMaster city release asset
+      - name: Download DriveMaster cyberpunk city release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p assets/environment /tmp/drivemaster-city-assets
-          gh release download city-assets --repo hacer62828/drivemaster --pattern "city_for_drivemaster.glb" --dir /tmp/drivemaster-city-assets
-          install -m 644 /tmp/drivemaster-city-assets/city_for_drivemaster.glb assets/environment/city.glb
+          gh release download city-assets-v2 --repo hacer62828/drivemaster --pattern "cyberpunk_city_for_drivemaster.zip" --dir /tmp/drivemaster-city-assets
+          unzip -q /tmp/drivemaster-city-assets/cyberpunk_city_for_drivemaster.zip -d /tmp/drivemaster-city-assets/unpacked
+          test -s /tmp/drivemaster-city-assets/unpacked/source/scene.glb
+          # The GLB embeds all 12 image resources as bufferViews; the sibling
+          # textures folder is a redundant source export and is not needed at runtime.
+          install -m 644 /tmp/drivemaster-city-assets/unpacked/source/scene.glb assets/environment/city.glb
           test -s assets/environment/city.glb
-          echo "City asset ready: $(stat -c '%s bytes' assets/environment/city.glb)"
+          echo "Cyberpunk city asset ready: $(stat -c '%s bytes' assets/environment/city.glb)"
+
+      - name: Download SSC Ultimate Aero TT release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/cars /tmp/drivemaster-ssc-assets
+          gh release download car-assets-2 --repo hacer62828/drivemaster --pattern "2009_ssc_ultimate_aero_TT_for_drivemaster.glb" --dir /tmp/drivemaster-ssc-assets
+          install -m 644 /tmp/drivemaster-ssc-assets/2009_ssc_ultimate_aero_TT_for_drivemaster.glb assets/cars/ssc_ultimate_aero_tt.glb
+          test -s assets/cars/ssc_ultimate_aero_tt.glb
+          echo "SSC Ultimate Aero TT asset ready: $(stat -c '%s bytes' assets/cars/ssc_ultimate_aero_tt.glb)"
 
       - name: Set up Godot and export templates
         uses: chickensoft-games/setup-godot@v2
@@ -102,6 +116,9 @@ jobs:
 
       - name: Verify the imported BMW through DriveMaster's car factory
         run: godot --headless --path . --script res://scripts/verify_bmw.gd
+
+      - name: Verify the SSC Ultimate Aero TT through DriveMaster's car factory
+        run: godot --headless --path . --script res://scripts/verify_ssc.gd
 
       - name: Export Android APK
         run: |
