@@ -2355,6 +2355,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 				imported_model_usable = _fit_imported_car_model(bmw_model, car_length, car_width)
 				if imported_model_usable:
 					car.set_meta("custom_model", bmw_model)
+					_generate_bmw_structure_from_model(car, bmw_model)
 					# The imported BMW already contains its own wheels and exterior.
 					# Hide the old procedural shell, interior and wheel assemblies.
 					for visual in car.get_children():
@@ -2698,6 +2699,73 @@ func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabi
 	car.set_meta("structure_beam_lengths", _measure_structure_beams(nodes, beams))
 	var shell_base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
 	car.set_meta("shell_node_weights", _build_shell_node_weights(nodes, shell_base))
+
+
+
+func _generate_bmw_structure_from_model(car: RigidBody3D, model_root: Node3D) -> void:
+	# Place structural sample nodes on the imported BMW's actual mesh silhouette.
+	var surface_points: Array[Vector3] = []
+	var stack: Array[Node] = [model_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children(): stack.append(child)
+		if not (node is MeshInstance3D): continue
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null: continue
+		for surface_index in mesh_node.mesh.get_surface_count():
+			var arrays: Array = mesh_node.mesh.surface_get_arrays(surface_index)
+			if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null: continue
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var stride := maxi(1, int(ceil(float(vertices.size()) / 1400.0)))
+			for vertex_index in range(0, vertices.size(), stride):
+				surface_points.append(car.to_local(mesh_node.to_global(vertices[vertex_index])))
+	if surface_points.size() < 30:
+		push_warning("BMW geometry did not provide enough vertices for a model-shaped damage lattice.")
+		return
+	var bounds := AABB(surface_points[0], Vector3.ZERO)
+	for point in surface_points: bounds = bounds.expand(point)
+	var nodes: Array[Vector3] = []
+	var longitudinal_steps := 16
+	var lateral_steps := 7
+	var vertical_steps := 5
+	var plane_size := lateral_steps * vertical_steps
+	for z_index in longitudinal_steps:
+		var z := lerpf(bounds.position.z, bounds.end.z, float(z_index) / float(longitudinal_steps - 1))
+		for x_index in lateral_steps:
+			var x := lerpf(bounds.position.x, bounds.end.x, float(x_index) / float(lateral_steps - 1))
+			for y_index in vertical_steps:
+				var y := lerpf(bounds.position.y, bounds.end.y, float(y_index) / float(vertical_steps - 1))
+				var target := Vector3(x, y, z)
+				var nearest := surface_points[0]
+				var nearest_distance := target.distance_squared_to(nearest)
+				for point_index in range(1, surface_points.size()):
+					var distance := target.distance_squared_to(surface_points[point_index])
+					if distance < nearest_distance:
+						nearest = surface_points[point_index]
+						nearest_distance = distance
+				nodes.append(nearest)
+	var beams: Array[Vector2i] = []
+	for z_index in longitudinal_steps:
+		for x_index in lateral_steps:
+			for y_index in vertical_steps:
+				var index := z_index * plane_size + x_index * vertical_steps + y_index
+				if z_index + 1 < longitudinal_steps: beams.append(Vector2i(index, index + plane_size))
+				if x_index + 1 < lateral_steps: beams.append(Vector2i(index, index + vertical_steps))
+				if y_index + 1 < vertical_steps: beams.append(Vector2i(index, index + 1))
+				if x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
+					beams.append(Vector2i(index, index + vertical_steps + 1))
+				if z_index + 1 < longitudinal_steps and y_index + 1 < vertical_steps:
+					beams.append(Vector2i(index, index + plane_size + 1))
+				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps:
+					beams.append(Vector2i(index, index + plane_size + vertical_steps))
+				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
+					beams.append(Vector2i(index, index + plane_size + vertical_steps + 1))
+	car.set_meta("structure_rest_nodes", nodes.duplicate())
+	car.set_meta("structure_nodes", nodes)
+	car.set_meta("structure_beams", beams)
+	car.set_meta("structure_beam_lengths", _measure_structure_beams(nodes, beams))
+	car.set_meta("bmw_structure_from_model", true)
+	print("BMW-shaped damage lattice generated: nodes=", nodes.size(), " source_vertices=", surface_points.size())
 
 
 func _build_shell_node_weights(rest_nodes: Array, vertices: PackedVector3Array) -> Array:
