@@ -1611,193 +1611,116 @@ func _build_loading_screen() -> void:
 	loading_root.add_child(label)
 
 func _build_free_drive_map() -> void:
-	var ground := StaticBody3D.new()
-	add_child(ground)
-	var ground_mesh := MeshInstance3D.new()
-	var ground_plane := PlaneMesh.new()
-	ground_plane.size = Vector2(1320, 1320)
-	ground_mesh.mesh = ground_plane
-	ground_mesh.position.y = -0.42
-	var ground_mat := StandardMaterial3D.new()
-	ground_mat.albedo_color = Color(0.24, 0.29, 0.24)
-	ground_mat.albedo_texture = _make_noise_texture(0.018, 5)
-	ground_mat.uv1_scale = Vector3(55, 55, 55)
-	ground_mat.roughness = 1.0
-	ground_mesh.material_override = ground_mat
-	ground.add_child(ground_mesh)
-	var ground_shape := CollisionShape3D.new()
-	var ground_box := BoxShape3D.new()
-	ground_box.size = Vector3(1320, 0.8, 1320)
-	ground_shape.shape = ground_box
-	ground_shape.position.y = -0.4
-	ground.add_child(ground_shape)
-	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.10, 0.115, 0.125)
-	asphalt.albedo_texture = _make_noise_texture(0.11, 4)
-	asphalt.uv1_scale = Vector3(32, 32, 32)
-	asphalt.roughness = 0.95
-	var concrete := StandardMaterial3D.new()
-	concrete.albedo_color = Color(0.43, 0.45, 0.44)
-	concrete.albedo_texture = _make_noise_texture(0.08, 3)
-	concrete.uv1_scale = Vector3(18, 18, 18)
+	_set_loading_status("LOADING CITY MODEL  ·  PLEASE WAIT")
+	var city_packed := load("res://assets/environment/city.glb") as PackedScene
+	if city_packed == null:
+		push_error("DriveMaster city asset is missing or could not be imported; using the legacy generated city.")
+		await _build_legacy_free_drive_map()
+		return
 
-	# Shared city materials prevent hundreds of duplicate GPU resources.
-	var building_palette := [Color(0.39, 0.42, 0.43), Color(0.56, 0.52, 0.45), Color(0.28, 0.34, 0.39), Color(0.48, 0.49, 0.46)]
-	var building_materials: Array[StandardMaterial3D] = []
-	for color in building_palette:
-		var building_material := StandardMaterial3D.new()
-		building_material.albedo_color = color
-		building_material.roughness = 0.9
-		building_materials.append(building_material)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.055, 0.105, 0.14)
-	glass.metallic = 0.45
-	glass.roughness = 0.2
-	glass.emission_enabled = true
-	glass.emission = Color(0.07, 0.10, 0.13)
-	glass.emission_energy_multiplier = 0.16
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var first_city := city_packed.instantiate() as Node3D
+	if first_city == null:
+		push_error("DriveMaster city GLB did not instantiate as Node3D; using the legacy generated city.")
+		await _build_legacy_free_drive_map()
+		return
+	first_city.name = "CityTile_1"
+	add_child(first_city)
 
-	var window_transforms: Array[Transform3D] = []
-	var lane_transforms: Array[Transform3D] = []
-	for grid in range(-6, 7):
-		var road_x := MeshInstance3D.new()
-		var road_x_mesh := PlaneMesh.new()
-		road_x_mesh.size = Vector2(22, 1300)
-		road_x.mesh = road_x_mesh
-		road_x.position = Vector3(grid * 100.0, 0.012, 0)
-		road_x.material_override = asphalt
-		add_child(road_x)
-		var road_z := MeshInstance3D.new()
-		var road_z_mesh := PlaneMesh.new()
-		road_z_mesh.size = Vector2(1300, 22)
-		road_z.mesh = road_z_mesh
-		road_z.position = Vector3(0, 0.013, grid * 100.0)
-		road_z.material_override = asphalt
-		add_child(road_z)
-		for side in [-1.0, 1.0]:
-			var walk_x := MeshInstance3D.new()
-			var walk_x_mesh := PlaneMesh.new()
-			walk_x_mesh.size = Vector2(5.5, 1300)
-			walk_x.mesh = walk_x_mesh
-			walk_x.position = Vector3(grid * 100.0 + side * 14.0, 0.025, 0)
-			walk_x.material_override = concrete
-			add_child(walk_x)
-			var walk_z := MeshInstance3D.new()
-			var walk_z_mesh := PlaneMesh.new()
-			walk_z_mesh.size = Vector2(1300, 5.5)
-			walk_z.mesh = walk_z_mesh
-			walk_z.position = Vector3(0, 0.026, grid * 100.0 + side * 14.0)
-			walk_z.material_override = concrete
-			add_child(walk_z)
-		for dash in range(-27, 28):
-			lane_transforms.append(Transform3D(Basis(), Vector3(grid * 100.0, 0.04, dash * 24.0)))
-			lane_transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(dash * 24.0, 0.04, grid * 100.0)))
+	var city_bounds := _get_city_local_bounds(first_city)
+	if city_bounds.size.x <= 0.0 or city_bounds.size.z <= 0.0:
+		push_error("DriveMaster city GLB has no usable mesh bounds; using the legacy generated city.")
+		first_city.queue_free()
+		await _build_legacy_free_drive_map()
+		return
+
+	# The source city is a 400 m square base; its decorative meshes extend
+	# slightly beyond the base. Keep the bases edge-to-edge for a continuous map.
+	var center_shift := Vector3(-city_bounds.get_center().x, 0.0, -city_bounds.get_center().z)
+	var tile_step := Vector3(400.0, 0.0, 400.0)
+	first_city.position += center_shift
+
+	_set_loading_status("BUILDING CITY COLLISION  ·  PLEASE WAIT")
+	var shared_city_collision := _build_city_collision_shape(first_city)
+	if shared_city_collision == null:
+		push_error("Could not generate collision geometry for the imported city.")
+		first_city.queue_free()
+		await _build_legacy_free_drive_map()
+		return
+	_attach_city_collision(first_city, shared_city_collision)
+
+	var tile_offsets := [
+		Vector3(tile_step.x, 0.0, 0.0),
+		Vector3(0.0, 0.0, tile_step.z),
+		Vector3(tile_step.x, 0.0, tile_step.z)
+	]
+	for i in range(tile_offsets.size()):
+		_set_loading_status("PLACING CITY TILE  ·  %d/3" % (i + 1))
+		var city_copy := city_packed.instantiate() as Node3D
+		if city_copy == null:
+			push_error("A city tile could not be instantiated.")
+			continue
+		city_copy.name = "CityTile_%d" % (i + 2)
+		city_copy.position += center_shift + tile_offsets[i]
+		add_child(city_copy)
+		_attach_city_collision(city_copy, shared_city_collision)
 		await get_tree().process_frame
 
-	# All 333 lane dashes remain present, but render as one instanced draw.
-	var lane_mesh := BoxMesh.new()
-	lane_mesh.size = Vector3(0.18, 0.02, 7.0)
-	var lane_multimesh := MultiMesh.new()
-	lane_multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	lane_multimesh.mesh = lane_mesh
-	lane_multimesh.instance_count = lane_transforms.size()
-	for i in range(lane_transforms.size()):
-		lane_multimesh.set_instance_transform(i, lane_transforms[i])
-	var lane_marks := MultiMeshInstance3D.new()
-	lane_marks.multimesh = lane_multimesh
-	var yellow := StandardMaterial3D.new()
-	yellow.albedo_color = Color(0.86, 0.78, 0.48)
-	lane_marks.material_override = yellow
-	lane_marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(lane_marks)
-	for bx in range(-6, 6):
-		for bz in range(-6, 6):
-			if bx == 0 and bz == 0:
-				continue
-			var center := Vector3(bx * 100.0 + 50.0, 0, bz * 100.0 + 50.0)
-			_add_city_building(center, randf_range(34.0, 58.0), randf_range(16.0, 68.0), randf_range(34.0, 58.0), (bx + bz + 12) % 4, building_materials, glass, window_transforms)
-			await get_tree().process_frame
+	# The asset is from Sketchfab by Mateusz Woliński (jeandiz), CC BY 4.0.
+	# Its attribution is also recorded in assets/environment/CITY_ASSET_CREDIT.txt.
+	print("DriveMaster loaded four 400 m city tiles; source mesh bounds: ", city_bounds)
 
-	# Every window is retained; one instanced mesh replaces 63 separately built meshes.
-	var window_quad := QuadMesh.new()
-	window_quad.size = Vector2(2.0, 1.8)
-	var window_batch := MultiMesh.new()
-	window_batch.transform_format = MultiMesh.TRANSFORM_3D
-	window_batch.mesh = window_quad
-	window_batch.instance_count = window_transforms.size()
-	for i in range(window_transforms.size()):
-		window_batch.set_instance_transform(i, window_transforms[i])
-	var all_windows := MultiMeshInstance3D.new()
-	all_windows.multimesh = window_batch
-	all_windows.material_override = glass
-	all_windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(all_windows)
 
-	# Keep all 55 trees, using two instanced batches instead of 110 draw nodes.
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.14
-	trunk_mesh.bottom_radius = 0.22
-	trunk_mesh.height = 3.0
-	var crown_mesh := SphereMesh.new()
-	crown_mesh.radial_segments = 12
-	crown_mesh.rings = 8
-	var trunk_material := StandardMaterial3D.new()
-	trunk_material.albedo_color = Color(0.20, 0.13, 0.075)
-	var leaves_material := StandardMaterial3D.new()
-	leaves_material.albedo_color = Color(0.12, 0.24, 0.12)
-	var trunk_batch := MultiMesh.new()
-	trunk_batch.transform_format = MultiMesh.TRANSFORM_3D
-	trunk_batch.mesh = trunk_mesh
-	trunk_batch.instance_count = 55
-	var crown_batch := MultiMesh.new()
-	crown_batch.transform_format = MultiMesh.TRANSFORM_3D
-	crown_batch.mesh = crown_mesh
-	crown_batch.instance_count = 55
-	for i in range(55):
-		var at := Vector3.ZERO
-		var valid_spot := false
-		for attempt in range(120):
-			at = Vector3(randf_range(-620, 620), 0, randf_range(-620, 620))
-			var nearest_x_road := roundf(at.x / 100.0) * 100.0
-			var nearest_z_road := roundf(at.z / 100.0) * 100.0
-			# Keep trees clear of the 22 m road and adjacent sidewalk corridors.
-			if absf(at.x - nearest_x_road) < 20.0 or absf(at.z - nearest_z_road) < 20.0:
-				continue
-			valid_spot = true
-			break
-		if not valid_spot:
-			at = Vector3(34.0 + float(i % 5) * 3.0, 0, 34.0 + float(i / 5) * 3.0)
-		trunk_batch.set_instance_transform(i, Transform3D(Basis(), at + Vector3(0, 1.5, 0)))
-		crown_batch.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(2.0, 2.6, 2.0)), at + Vector3(0, 3.6, 0)))
-		if i % 8 == 7:
-			await get_tree().process_frame
-	var trunks := MultiMeshInstance3D.new()
-	trunks.multimesh = trunk_batch
-	trunks.material_override = trunk_material
-	add_child(trunks)
-	var crowns := MultiMeshInstance3D.new()
-	crowns.multimesh = crown_batch
-	crowns.material_override = leaves_material
-	add_child(crowns)
+func _get_city_local_bounds(city_root: Node3D) -> AABB:
+	var combined := AABB()
+	var found_mesh := false
+	var root_inverse := city_root.global_transform.affine_inverse()
+	for item in city_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var mesh_to_root := root_inverse * mesh_instance.global_transform
+		var transformed_bounds: AABB = mesh_to_root * mesh_instance.mesh.get_aabb()
+		if not found_mesh:
+			combined = transformed_bounds
+			found_mesh = true
+		else:
+			combined = combined.merge(transformed_bounds)
+	return combined
 
-	# Reuse pole geometry/material while retaining every individual lamp and light.
-	var lamp_pole_mesh := CylinderMesh.new()
-	lamp_pole_mesh.top_radius = 0.06
-	lamp_pole_mesh.bottom_radius = 0.12
-	lamp_pole_mesh.height = 8.0
-	var lamp_metal := StandardMaterial3D.new()
-	lamp_metal.albedo_color = Color(0.10, 0.12, 0.14)
-	lamp_metal.metallic = 0.82
-	for i in range(40):
-		var street_x := float(randi_range(-6, 6)) * 100.0
-		var street_z := float(randi_range(-6, 6)) * 100.0
-		var side_x := -1.0 if i % 2 == 0 else 1.0
-		_add_street_lamp(Vector3(street_x + side_x * 15.0, 0, street_z + 18.0), lamp_pole_mesh, lamp_metal)
-		if i % 4 == 3:
-			await get_tree().process_frame
-	await get_tree().process_frame
 
+func _build_city_collision_shape(city_root: Node3D) -> ConcavePolygonShape3D:
+	var all_faces := PackedVector3Array()
+	var root_inverse := city_root.global_transform.affine_inverse()
+	for item in city_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var mesh_faces := mesh_instance.mesh.get_faces()
+		if mesh_faces.is_empty():
+			continue
+		var mesh_to_root := root_inverse * mesh_instance.global_transform
+		for vertex in mesh_faces:
+			all_faces.append(mesh_to_root * vertex)
+	if all_faces.size() < 3:
+		return null
+	var collision := ConcavePolygonShape3D.new()
+	collision.set_faces(all_faces)
+	return collision
+
+
+func _attach_city_collision(city_root: Node3D, shared_shape: ConcavePolygonShape3D) -> void:
+	var city_body := StaticBody3D.new()
+	city_body.name = "CityCollision"
+	city_body.collision_layer = 1
+	city_body.collision_mask = 0
+	city_root.add_child(city_body)
+	var collision_node := CollisionShape3D.new()
+	collision_node.name = "CityMeshCollider"
+	collision_node.shape = shared_shape
+	city_body.add_child(collision_node)
+
+
+func _build_legacy_free_drive_map() -> void:
 func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int, building_materials: Array[StandardMaterial3D], glass: StandardMaterial3D, window_transforms: Array[Transform3D]) -> void:
 	var material: StandardMaterial3D = building_materials[style]
 	var building := StaticBody3D.new()

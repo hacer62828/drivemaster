@@ -25,6 +25,16 @@ jobs:
           test -s assets/cars/bmw_m4_gt3.glb
           echo "BMW M4 GT3 asset ready: $(stat -c '%s bytes' assets/cars/bmw_m4_gt3.glb)"
 
+      - name: Download DriveMaster city release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/environment /tmp/drivemaster-city-assets
+          gh release download city-assets --repo hacer62828/drivemaster --pattern "city_for_drivemaster.glb" --dir /tmp/drivemaster-city-assets
+          install -m 644 /tmp/drivemaster-city-assets/city_for_drivemaster.glb assets/environment/city.glb
+          test -s assets/environment/city.glb
+          echo "City asset ready: $(stat -c '%s bytes' assets/environment/city.glb)"
+
       - name: Set up Godot and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
