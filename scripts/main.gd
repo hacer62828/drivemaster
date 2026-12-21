@@ -1721,6 +1721,29 @@ func _attach_city_collision(city_root: Node3D, shared_shape: ConcavePolygonShape
 
 
 func _build_legacy_free_drive_map() -> void:
+	# Minimal safe fallback if the imported city asset cannot be loaded.
+	# The normal path still loads the four imported city tiles above.
+	var fallback_floor := StaticBody3D.new()
+	fallback_floor.name = "LegacyFallbackFloor"
+	var floor_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(800.0, 800.0)
+	floor_mesh.mesh = plane
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color(0.12, 0.14, 0.15)
+	floor_material.roughness = 0.92
+	floor_mesh.material_override = floor_material
+	fallback_floor.add_child(floor_mesh)
+	var floor_collider := CollisionShape3D.new()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(800.0, 1.0, 800.0)
+	floor_collider.shape = floor_shape
+	floor_collider.position.y = -0.5
+	fallback_floor.add_child(floor_collider)
+	add_child(fallback_floor)
+	await get_tree().process_frame
+
+
 func _add_city_building(center: Vector3, width: float, height: float, depth: float, style: int, building_materials: Array[StandardMaterial3D], glass: StandardMaterial3D, window_transforms: Array[Transform3D]) -> void:
 	var material: StandardMaterial3D = building_materials[style]
 	var building := StaticBody3D.new()
