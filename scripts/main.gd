@@ -52,6 +52,11 @@ var race_ai_checkpoint: Dictionary = {}
 var race_ai_finished := false
 var selected_car_index := 0
 var preview_car: RigidBody3D
+var garage_preview_container: SubViewportContainer
+var city_tiles: Array[Node3D] = []
+var city_tile_centers: Array[Vector3] = []
+var city_collision_shapes: Array[CollisionShape3D] = []
+var active_city_collision_index := -1
 var game_result_shown := false
 var derby_round_active := false
 var developer_invulnerable := false
@@ -124,7 +129,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if not game_started and is_instance_valid(preview_car):
-		preview_car.rotation.y += delta * 0.32
+		preview_car.rotation.y += delta * (0.16 if OS.has_feature("mobile") else 0.28)
 	if vr_preview_active and bool(vr_preview_settings.get("debug_stats", true)) and is_instance_valid(vr_preview_stats_label):
 		vr_preview_stats_timer -= delta
 		if vr_preview_stats_timer <= 0.0:
@@ -163,6 +168,15 @@ func _update_nearby_lights() -> void:
 				lamp.visible = true
 
 func _input(event: InputEvent) -> void:
+	# Drag directly on the garage preview to inspect the vehicle.
+	if not game_started and is_instance_valid(preview_car) and is_instance_valid(garage_preview_container):
+		var preview_rect := garage_preview_container.get_global_rect()
+		if event is InputEventScreenDrag and preview_rect.has_point(event.position):
+			preview_car.rotation.y -= event.relative.x * 0.010
+			return
+		if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and preview_rect.has_point(event.position):
+			preview_car.rotation.y -= event.relative.x * 0.010
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and game_started:
 		_toggle_player_headlights()
 	if node_tools_enabled and current_mode == "FREE DRIVE":
@@ -1007,6 +1021,7 @@ func _close_vr_preview() -> void:
 
 func _build_garage() -> void:
 	preview_car = null
+	garage_preview_container = null
 	garage_car_index = clampi(garage_car_index, 0, CAR_CATALOG.size() - 1)
 	for child in screen_layer.get_children():
 		child.queue_free()
@@ -1070,10 +1085,16 @@ func _build_garage() -> void:
 	viewport_container.size = Vector2(774, 292)
 	viewport_container.stretch = true
 	panel.add_child(viewport_container)
+	garage_preview_container = viewport_container
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(1000, 430)
+	# The old 1000x430 off-screen preview was unnecessarily expensive on phones.
+	viewport.size = Vector2i(640, 276) if OS.has_feature("mobile") else Vector2i(1000, 430)
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.msaa_3d = Viewport.MSAA_DISABLED
+	if OS.has_feature("mobile"):
+		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		viewport.scaling_3d_scale = 0.72
 	viewport_container.add_child(viewport)
 	var preview_world := Node3D.new()
 	viewport.add_child(preview_world)
@@ -1092,7 +1113,7 @@ func _build_garage() -> void:
 	var key_light := DirectionalLight3D.new()
 	key_light.rotation_degrees = Vector3(-36, -32, 0)
 	key_light.light_energy = 2.0
-	key_light.shadow_enabled = true
+	key_light.shadow_enabled = not OS.has_feature("mobile")
 	preview_world.add_child(key_light)
 	var fill_light := DirectionalLight3D.new()
 	fill_light.rotation_degrees = Vector3(-18, 145, 0)
@@ -1470,6 +1491,8 @@ func _physics_process(delta: float) -> void:
 		_show_game_result("YOU LOST!", "Your car has been wrecked.")
 		return
 	_drive_player(delta)
+	if current_mode == "FREE DRIVE":
+		_update_city_runtime_visibility()
 	_update_camera(delta)
 	_update_hud()
 	_update_node_debug_visuals()
@@ -1611,6 +1634,10 @@ func _build_loading_screen() -> void:
 	loading_root.add_child(label)
 
 func _build_free_drive_map() -> void:
+	city_tiles.clear()
+	city_tile_centers.clear()
+	city_collision_shapes.clear()
+	active_city_collision_index = -1
 	_set_loading_status("LOADING CITY MODEL  ·  PLEASE WAIT")
 	var city_packed := load("res://assets/environment/city.glb") as PackedScene
 	if city_packed == null:
@@ -1638,6 +1665,7 @@ func _build_free_drive_map() -> void:
 	var center_shift := Vector3(-city_bounds.get_center().x, 0.0, -city_bounds.get_center().z)
 	var tile_step := Vector3(400.0, 0.0, 400.0)
 	first_city.position += center_shift
+	_configure_city_tile_rendering(first_city)
 
 	_set_loading_status("BUILDING CITY COLLISION  ·  PLEASE WAIT")
 	var shared_city_collision := _build_city_collision_shape(first_city)
@@ -1646,7 +1674,10 @@ func _build_free_drive_map() -> void:
 		first_city.queue_free()
 		await _build_legacy_free_drive_map()
 		return
-	_attach_city_collision(first_city, shared_city_collision)
+	var first_collision := _attach_city_collision(first_city, shared_city_collision)
+	city_tiles.append(first_city)
+	city_tile_centers.append(Vector3.ZERO)
+	city_collision_shapes.append(first_collision)
 
 	var tile_offsets := [
 		Vector3(tile_step.x, 0.0, 0.0),
@@ -1662,7 +1693,12 @@ func _build_free_drive_map() -> void:
 		city_copy.name = "CityTile_%d" % (i + 2)
 		city_copy.position += center_shift + tile_offsets[i]
 		add_child(city_copy)
-		_attach_city_collision(city_copy, shared_city_collision)
+		_configure_city_tile_rendering(city_copy)
+		var copy_collision := _attach_city_collision(city_copy, shared_city_collision)
+		copy_collision.disabled = true
+		city_tiles.append(city_copy)
+		city_tile_centers.append(tile_offsets[i])
+		city_collision_shapes.append(copy_collision)
 		await get_tree().process_frame
 
 	# The asset is from Sketchfab by Mateusz Woliński (jeandiz), CC BY 4.0.
@@ -1708,7 +1744,7 @@ func _build_city_collision_shape(city_root: Node3D) -> ConcavePolygonShape3D:
 	return collision
 
 
-func _attach_city_collision(city_root: Node3D, shared_shape: ConcavePolygonShape3D) -> void:
+func _attach_city_collision(city_root: Node3D, shared_shape: ConcavePolygonShape3D) -> CollisionShape3D:
 	var city_body := StaticBody3D.new()
 	city_body.name = "CityCollision"
 	city_body.collision_layer = 1
@@ -1718,6 +1754,46 @@ func _attach_city_collision(city_root: Node3D, shared_shape: ConcavePolygonShape
 	collision_node.name = "CityMeshCollider"
 	collision_node.shape = shared_shape
 	city_body.add_child(collision_node)
+	return collision_node
+
+
+func _configure_city_tile_rendering(city_root: Node3D) -> void:
+	if not OS.has_feature("mobile"):
+		return
+	# Four city copies remain available, but only nearby pieces are rendered.
+	# Static city meshes do not need to cast shadows on the mobile renderer.
+	for item in city_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		if mesh_instance == null:
+			continue
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh_instance.visibility_range_end = 220.0
+		mesh_instance.visibility_range_end_margin = 28.0
+		mesh_instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+
+func _update_city_runtime_visibility() -> void:
+	if city_tiles.is_empty() or not is_instance_valid(player):
+		return
+	var position := player.global_position
+	var closest_index := 0
+	var closest_distance := INF
+	for i in range(city_tiles.size()):
+		var center: Vector3 = city_tile_centers[i]
+		var dx := position.x - center.x
+		var dz := position.z - center.z
+		var distance_squared := dx * dx + dz * dz
+		if distance_squared < closest_distance:
+			closest_distance = distance_squared
+			closest_index = i
+		# Reveal the next tile before the player reaches the edge.
+		city_tiles[i].visible = distance_squared <= 330.0 * 330.0
+	if closest_index != active_city_collision_index:
+		for i in range(city_collision_shapes.size()):
+			var shape := city_collision_shapes[i]
+			if is_instance_valid(shape):
+				shape.set_deferred("disabled", i != closest_index)
+		active_city_collision_index = closest_index
 
 
 func _build_legacy_free_drive_map() -> void:
@@ -1977,7 +2053,20 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.max_contacts_reported = 12
 	car.collision_layer = 1
 	car.collision_mask = 1
-	# Give every car a guaranteed chassis collider before adding visual or soft-body parts.
+	# Garage previews are visual-only: do not build a damage lattice, chassis
+	# colliders, or the hundreds of procedural parts used by driven vehicles.
+	if parent != null:
+		car.freeze = true
+		car.gravity_scale = 0.0
+		car.contact_monitor = false
+		car.max_contacts_reported = 0
+		car.continuous_cd = false
+		car.collision_layer = 0
+		car.collision_mask = 0
+		parent.add_child(car)
+		_build_garage_preview_visual(car, profile_index, car_length, car_width, cabin_width, cabin_length)
+		return car
+	# Give every driven car a guaranteed chassis collider before adding visual or soft-body parts.
 	# The deformation zones are supplementary; they must never be the only collision.
 	var chassis_collision := CollisionShape3D.new()
 	var chassis_shape := BoxShape3D.new()
@@ -2399,6 +2488,47 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.body_entered.connect(_on_car_collision.bind(car))
 	return car
 
+
+func _build_garage_preview_visual(car: RigidBody3D, profile_index: int, car_length: float, car_width: float, cabin_width: float, cabin_length: float) -> void:
+	var asset_path := "res://assets/cars/custom_bmw.glb" if profile_index == 0 else "res://assets/cars/bmw_m4_gt3.glb"
+	var packed := load(asset_path) as PackedScene
+	if packed == null:
+		var fallback := MeshInstance3D.new()
+		var fallback_mesh := BoxMesh.new()
+		fallback_mesh.size = Vector3(car_width, 1.1, car_length)
+		fallback.mesh = fallback_mesh
+		var fallback_material := StandardMaterial3D.new()
+		fallback_material.albedo_color = Color(0.25, 0.29, 0.34)
+		fallback.material_override = fallback_material
+		car.add_child(fallback)
+		push_warning("Garage preview asset missing: " + asset_path)
+		return
+	var model := packed.instantiate() as Node3D
+	if model == null:
+		push_warning("Garage preview asset could not be instantiated: " + asset_path)
+		return
+	model.name = "GaragePreviewModel"
+	car.add_child(model)
+	if not _fit_imported_car_model(model, car_length, car_width):
+		model.queue_free()
+		push_warning("Garage preview asset has no usable vehicle geometry: " + asset_path)
+		return
+	var stack: Array[Node] = [model]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is Node3D:
+			(node as Node3D).visible = true
+		if node is GeometryInstance3D:
+			(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for child in node.get_children():
+			stack.append(child)
+	if profile_index == 0:
+		_darken_bmw_wheels(model)
+		_hide_bmw_wiper(model)
+		_configure_bmw_glass(model)
+		_add_bmw_interior(car, cabin_width, cabin_length)
+	else:
+		_configure_imported_car_glass(model)
 
 
 func _darken_bmw_wheels(model_root: Node3D) -> int:
