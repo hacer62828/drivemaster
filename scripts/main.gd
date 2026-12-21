@@ -2,6 +2,8 @@ extends Node3D
 
 const ARENA_SIZE := 74.0
 const VEHICLE_VISUAL_SCALE := 0.34
+const CITY_ENVIRONMENT_SCALE := 4.0
+const CAMERA_VIEW_NAMES := ["CHASE", "HOOD", "COCKPIT"]
 const BACKGROUND_MUSIC_TRACKS: Array[AudioStream] = [preload("res://assets/music/the_weight_of_granite.mp3")]
 const MAX_SPEED := 34.0
 const ACCELERATION := 25.0
@@ -32,6 +34,8 @@ var count_label: Label
 var camera_rig: Node3D
 var game_camera: Camera3D
 var cockpit_view := false
+var camera_view_mode := 0
+var camera_mode_buttons: Array[Button] = []
 var cockpit_camera_height := 0.43
 var cockpit_height_slider: HSlider
 var cockpit_height_label: Label
@@ -222,7 +226,12 @@ func _input(event: InputEvent) -> void:
 			touch_points.erase(event.index)
 		_update_touch_controls()
 	elif event is InputEventScreenDrag:
-		if game_started and event.position.y < get_viewport().get_visible_rect().size.y * 0.68:
+		var dragging_camera_ui := false
+		if is_instance_valid(cockpit_height_panel):
+			dragging_camera_ui = cockpit_height_panel.get_global_rect().has_point(event.position)
+		if is_instance_valid(view_button) and view_button.get_global_rect().has_point(event.position):
+			dragging_camera_ui = true
+		if game_started and not dragging_camera_ui and event.position.y < get_viewport().get_visible_rect().size.y * 0.68:
 			camera_orbit_yaw = wrapf(camera_orbit_yaw - event.relative.x * 0.22, -180.0, 180.0)
 			camera_orbit_pitch = clampf(camera_orbit_pitch - event.relative.y * 0.16, 8.0, 58.0)
 		touch_points[event.index] = event.position
@@ -1416,6 +1425,8 @@ func _return_to_main_menu() -> void:
 		child.queue_free()
 	player = null
 	cockpit_view = false
+	camera_view_mode = 0
+	camera_mode_buttons.clear()
 	game_camera = null
 	opponents.clear()
 	camera_rig = null
@@ -1443,6 +1454,8 @@ func _start_game(mode: String) -> void:
 	for child in screen_layer.get_children():
 		child.queue_free()
 	cockpit_view = false
+	camera_view_mode = 0
+	camera_mode_buttons.clear()
 	node_tools_enabled = false
 	grabbed_node_index = -1
 	node_debug_mesh = null
@@ -1661,6 +1674,7 @@ func _build_free_drive_map() -> void:
 		await _build_legacy_free_drive_map()
 		return
 	first_city.name = "CityTile_1"
+	first_city.scale *= CITY_ENVIRONMENT_SCALE
 	add_child(first_city)
 
 	var city_bounds := _get_city_local_bounds(first_city)
@@ -1673,7 +1687,7 @@ func _build_free_drive_map() -> void:
 	# Derive tile spacing from the imported scene so different city assets
 	# connect edge-to-edge without assuming the previous 400 m map dimensions.
 	var center_shift := Vector3(-city_bounds.get_center().x, 0.0, -city_bounds.get_center().z)
-	var tile_step := Vector3(maxf(city_bounds.size.x, 1.0), 0.0, maxf(city_bounds.size.z, 1.0))
+	var tile_step := Vector3(maxf(city_bounds.size.x * CITY_ENVIRONMENT_SCALE, 1.0), 0.0, maxf(city_bounds.size.z * CITY_ENVIRONMENT_SCALE, 1.0))
 	var city_scale := minf(tile_step.x, tile_step.z)
 	city_tile_visibility_radius = maxf(city_scale * 0.83, 70.0)
 	city_mesh_visibility_distance = maxf(city_scale * 0.55, 55.0)
@@ -1705,6 +1719,7 @@ func _build_free_drive_map() -> void:
 			push_error("A city tile could not be instantiated.")
 			continue
 		city_copy.name = "CityTile_%d" % (i + 2)
+		city_copy.scale *= CITY_ENVIRONMENT_SCALE
 		city_copy.position += center_shift + tile_offsets[i]
 		add_child(city_copy)
 		_configure_city_tile_rendering(city_copy)
@@ -1717,7 +1732,7 @@ func _build_free_drive_map() -> void:
 
 	# The asset is from Sketchfab by Mateusz Woliński (jeandiz), CC BY 4.0.
 	# Its attribution is also recorded in assets/environment/CITY_ASSET_CREDIT.txt.
-	print("DriveMaster loaded four city tiles; spacing=", tile_step, " source mesh bounds=", city_bounds)
+	print("DriveMaster loaded four city tiles; environment scale=", CITY_ENVIRONMENT_SCALE, " spacing=", tile_step, " source mesh bounds=", city_bounds)
 
 
 func _find_city_road_spawn(city_root: Node3D, city_bounds: AABB) -> void:
@@ -1761,12 +1776,12 @@ func _find_city_road_spawn(city_root: Node3D, city_bounds: AABB) -> void:
 			best_found = true
 	if best_found:
 		var road_center := best_bounds.get_center()
-		free_drive_spawn_position = city_root.to_global(Vector3(road_center.x, best_bounds.position.y + 1.5, road_center.z))
+		free_drive_spawn_position = city_root.to_global(Vector3(road_center.x, best_bounds.position.y + 1.5 / CITY_ENVIRONMENT_SCALE, road_center.z))
 		free_drive_spawn_yaw = PI * 0.5 if best_bounds.size.x > best_bounds.size.z else 0.0
 		print("Free-drive spawn selected from ", "named road" if best_named_road else "flat street surface", ": ", free_drive_spawn_position)
 	else:
 		var fallback_center := city_bounds.get_center()
-		free_drive_spawn_position = city_root.to_global(Vector3(fallback_center.x, city_bounds.position.y + 1.5, fallback_center.z))
+		free_drive_spawn_position = city_root.to_global(Vector3(fallback_center.x, city_bounds.position.y + 1.5 / CITY_ENVIRONMENT_SCALE, fallback_center.z))
 		free_drive_spawn_yaw = 0.0
 		push_warning("No road mesh was identified; using the center of the imported city tile as fallback spawn.")
 
@@ -3605,11 +3620,19 @@ func _build_camera() -> void:
 	camera_rig.add_child(game_camera)
 
 func _toggle_camera_view() -> void:
-	cockpit_view = not cockpit_view
+	_set_camera_view_mode((camera_view_mode + 1) % CAMERA_VIEW_NAMES.size())
+
+func _set_camera_view_mode(mode: int) -> void:
+	camera_view_mode = clampi(mode, 0, CAMERA_VIEW_NAMES.size() - 1)
+	cockpit_view = camera_view_mode == 2
 	if is_instance_valid(view_button):
-		view_button.text = "VIEW  ·  COCKPIT" if cockpit_view else "VIEW  ·  CHASE"
+		view_button.text = "VIEW  ·  " + str(CAMERA_VIEW_NAMES[camera_view_mode])
+	for i in range(camera_mode_buttons.size()):
+		var mode_button := camera_mode_buttons[i]
+		if is_instance_valid(mode_button):
+			mode_button.set_pressed_no_signal(i == camera_view_mode)
 	if is_instance_valid(cockpit_height_panel):
-		cockpit_height_panel.visible = cockpit_view
+		cockpit_height_panel.visible = true
 
 func _set_cockpit_camera_height(value: float) -> void:
 	cockpit_camera_height = clampf(value, 0.28, 0.58)
@@ -3622,13 +3645,20 @@ func _adjust_cockpit_camera_height(amount: float) -> void:
 	_set_cockpit_camera_height(cockpit_camera_height + amount)
 
 func _update_camera(delta: float) -> void:
-	if cockpit_view:
+	if camera_view_mode == 2:
 		camera_rig.global_position = player.global_position
 		camera_rig.global_rotation = player.global_rotation
-		# Dashboard-mounted viewpoint, behind the steering wheel.
+		# Driver-eye view, positioned just behind the steering wheel.
 		game_camera.position = Vector3(-0.17 * VEHICLE_VISUAL_SCALE, cockpit_camera_height, 0.045 * VEHICLE_VISUAL_SCALE)
 		game_camera.rotation_degrees = Vector3(-2.0, camera_orbit_yaw, 0)
 		game_camera.fov = 82
+	elif camera_view_mode == 1:
+		camera_rig.global_position = player.global_position
+		camera_rig.global_rotation = player.global_rotation
+		# Hood view: low and forward, with the road visible over the bonnet.
+		game_camera.position = Vector3(0.0, cockpit_camera_height, -0.48)
+		game_camera.rotation_degrees = Vector3(-4.0, camera_orbit_yaw, 0)
+		game_camera.fov = 78
 	else:
 		var yaw_radians := deg_to_rad(camera_orbit_yaw)
 		var pitch_radians := deg_to_rad(camera_orbit_pitch)
@@ -3736,36 +3766,54 @@ func _build_ui() -> void:
 	view_button = Button.new()
 	view_button.text = "VIEW  ·  CHASE"
 	view_button.position = Vector2(490, 22)
-	view_button.size = Vector2(160, 44)
+	view_button.size = Vector2(175, 44)
 	view_button.pressed.connect(_toggle_camera_view)
 	layer.add_child(view_button)
+camera_mode_buttons.clear()
 	cockpit_height_panel = PanelContainer.new()
 	cockpit_height_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	cockpit_height_panel.offset_left = -330.0
+	cockpit_height_panel.offset_left = -430.0
 	cockpit_height_panel.offset_top = 68.0
 	cockpit_height_panel.offset_right = -16.0
-	cockpit_height_panel.offset_bottom = 190.0
-	cockpit_height_panel.visible = cockpit_view
+	cockpit_height_panel.offset_bottom = 270.0
+	cockpit_height_panel.visible = true
 	layer.add_child(cockpit_height_panel)
 	var camera_settings_column := VBoxContainer.new()
-	camera_settings_column.add_theme_constant_override("separation", 8)
+	camera_settings_column.add_theme_constant_override("separation", 7)
 	cockpit_height_panel.add_child(camera_settings_column)
+	var camera_title := Label.new()
+	camera_title.text = "CAMERA VIEW"
+	camera_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	camera_title.add_theme_font_size_override("font_size", 18)
+	camera_settings_column.add_child(camera_title)
+	var camera_mode_row := HBoxContainer.new()
+	camera_mode_row.add_theme_constant_override("separation", 6)
+	camera_settings_column.add_child(camera_mode_row)
+	for mode_index in range(CAMERA_VIEW_NAMES.size()):
+		var mode_button := Button.new()
+		mode_button.text = str(CAMERA_VIEW_NAMES[mode_index])
+		mode_button.toggle_mode = true
+		mode_button.custom_minimum_size = Vector2(116, 44)
+		mode_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mode_button.pressed.connect(_set_camera_view_mode.bind(mode_index))
+		camera_mode_buttons.append(mode_button)
+		camera_mode_row.add_child(mode_button)
 	cockpit_height_label = Label.new()
-	cockpit_height_label.text = "COCKPIT HEIGHT  ·  %.2f" % cockpit_camera_height
+	cockpit_height_label.text = "CAMERA HEIGHT  ·  %.2f" % cockpit_camera_height
 	cockpit_height_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cockpit_height_label.add_theme_font_size_override("font_size", 17)
+	cockpit_height_label.add_theme_font_size_override("font_size", 16)
 	camera_settings_column.add_child(cockpit_height_label)
 	var camera_height_row := HBoxContainer.new()
-	camera_height_row.add_theme_constant_override("separation", 8)
+	camera_height_row.add_theme_constant_override("separation", 7)
 	camera_settings_column.add_child(camera_height_row)
 	var camera_lower_button := Button.new()
 	camera_lower_button.text = "−"
-	camera_lower_button.custom_minimum_size = Vector2(58, 52)
-	camera_lower_button.add_theme_font_size_override("font_size", 28)
+	camera_lower_button.custom_minimum_size = Vector2(48, 46)
+	camera_lower_button.add_theme_font_size_override("font_size", 27)
 	camera_lower_button.pressed.connect(_adjust_cockpit_camera_height.bind(-0.025))
 	camera_height_row.add_child(camera_lower_button)
 	cockpit_height_slider = HSlider.new()
-	cockpit_height_slider.custom_minimum_size = Vector2(150, 52)
+	cockpit_height_slider.custom_minimum_size = Vector2(180, 46)
 	cockpit_height_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cockpit_height_slider.min_value = 0.28
 	cockpit_height_slider.max_value = 0.58
@@ -3775,10 +3823,11 @@ func _build_ui() -> void:
 	camera_height_row.add_child(cockpit_height_slider)
 	var camera_raise_button := Button.new()
 	camera_raise_button.text = "+"
-	camera_raise_button.custom_minimum_size = Vector2(58, 52)
-	camera_raise_button.add_theme_font_size_override("font_size", 28)
+	camera_raise_button.custom_minimum_size = Vector2(48, 46)
+	camera_raise_button.add_theme_font_size_override("font_size", 27)
 	camera_raise_button.pressed.connect(_adjust_cockpit_camera_height.bind(0.025))
 	camera_height_row.add_child(camera_raise_button)
+	_set_camera_view_mode(camera_view_mode)
 	_apply_ui_theme(layer)
 	var exit_button := Button.new()
 	exit_button.text = "EXIT TO MENU"

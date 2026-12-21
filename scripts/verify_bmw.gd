@@ -219,15 +219,28 @@ func _verify_bmw() -> void:
 		_fail("BMW M4 GT3 visuals were not placed under the explicit small-vehicle scale root.")
 		return
 
-	# Exercise the actual mobile cockpit-height controls in the generated HUD.
+	# Exercise the visible three-mode camera selector and height controls.
 	host.call("_build_ui")
 	var camera_panel := host.get("cockpit_height_panel") as PanelContainer
-	if camera_panel == null:
-		_fail("Cockpit camera settings panel was not created.")
+	if camera_panel == null or not camera_panel.visible:
+		_fail("Always-visible camera view panel was not created.")
 		return
+	var mode_buttons: Array = host.get("camera_mode_buttons")
+	if mode_buttons.size() != 3:
+		_fail("Camera selector does not expose CHASE, HOOD and COCKPIT.")
+		return
+	host.call("_set_camera_view_mode", 1)
+	if int(host.get("camera_view_mode")) != 1 or bool(host.get("cockpit_view")):
+		_fail("Hood camera mode did not activate correctly.")
+		return
+	host.call("_set_camera_view_mode", 2)
+	if int(host.get("camera_view_mode")) != 2 or not bool(host.get("cockpit_view")):
+		_fail("Cockpit camera mode did not activate correctly.")
+		return
+	host.call("_set_camera_view_mode", 0)
 	host.call("_toggle_camera_view")
-	if not camera_panel.visible:
-		_fail("Cockpit camera settings panel did not open with cockpit view.")
+	if int(host.get("camera_view_mode")) != 1:
+		_fail("Quick camera-view button did not cycle to the next mode.")
 		return
 	var initial_camera_height := float(host.get("cockpit_camera_height"))
 	host.call("_adjust_cockpit_camera_height", 0.05)
