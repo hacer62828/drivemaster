@@ -1,6 +1,7 @@
 extends Node3D
 
 const ARENA_SIZE := 74.0
+const BACKGROUND_MUSIC_TRACKS: Array[AudioStream] = [preload("res://assets/music/the_weight_of_granite.mp3")]
 const MAX_SPEED := 34.0
 const ACCELERATION := 25.0
 const STEER_RATE := 2.85
@@ -232,7 +233,9 @@ func _setup_audio() -> void:
 	if not is_instance_valid(music_player):
 		music_player = AudioStreamPlayer.new()
 		music_player.name = "BackgroundMusic"
-		music_player.volume_db = -16.0
+		music_player.volume_db = -8.0
+		music_player.bus = "Master"
+		music_player.process_mode = Node.PROCESS_MODE_ALWAYS
 		music_player.finished.connect(_play_next_music_track)
 		add_child(music_player)
 		_load_music_playlist()
@@ -251,22 +254,12 @@ func _load_music_playlist() -> void:
 	music_tracks.clear()
 	music_track_order.clear()
 	music_track_cursor = 0
-	# Keep the playlist explicit so Godot 4.3 can load tracks reliably from
-	# the Android PCK. Add each newly uploaded track path to this list.
-	var track_paths: Array[String] = [
-		"res://assets/music/the_weight_of_granite.mp3"
-	]
-	for resource_path in track_paths:
-		if not ResourceLoader.exists(resource_path):
-			push_warning("Background music file is missing: " + resource_path)
-			continue
-		var track := ResourceLoader.load(resource_path) as AudioStream
+	# Preloaded resources are included in the exported Android PCK at build time.
+	for track in BACKGROUND_MUSIC_TRACKS:
 		if track != null:
 			music_tracks.append(track)
-		else:
-			push_warning("Background music file could not be loaded: " + resource_path)
 	if music_tracks.is_empty():
-		push_warning("No supported background music tracks found in res://assets/music.")
+		push_warning("No background music tracks were preloaded.")
 		return
 	music_track_order.resize(music_tracks.size())
 	for i in range(music_tracks.size()):
