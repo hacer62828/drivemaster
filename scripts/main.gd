@@ -2,7 +2,7 @@ extends Node3D
 
 const ARENA_SIZE := 74.0
 const VEHICLE_VISUAL_SCALE := 0.34
-const CITY_ENVIRONMENT_SCALE := 4.0
+const CITY_ENVIRONMENT_SCALE := 1.0
 const CAMERA_VIEW_NAMES := ["CHASE", "HOOD", "COCKPIT"]
 const BACKGROUND_MUSIC_TRACKS: Array[AudioStream] = [preload("res://assets/music/the_weight_of_granite.mp3")]
 const MAX_SPEED := 34.0
