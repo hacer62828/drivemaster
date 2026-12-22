@@ -1,9 +1,7 @@
-DriveMaster city asset attribution
+DriveMaster City Pack 5
 
-Title: City
-Creator: Mateusz Woliński (jeandiz)
-Source: https://sketchfab.com/3d-models/city-1f50f0d6ec5a493d8e91d7db1106b324
-License: Creative Commons Attribution 4.0 International (CC BY 4.0)
-License URL: https://creativecommons.org/licenses/by/4.0/
-
-This attribution is retained from the glTF asset metadata.
+Creator: hacer62828
+Source: Original city model created for DriveMaster
+Asset: city_pack_5_for_drivemaster_testing_important.glb
+Format: glTF Binary (GLB)
+Animation: Includes animated traffic/vehicle transforms; DriveMaster starts and loops the imported animation on each city tile.

@@ -25,19 +25,15 @@ jobs:
           test -s assets/cars/bmw_m4_gt3.glb
           echo "BMW M4 GT3 asset ready: $(stat -c '%s bytes' assets/cars/bmw_m4_gt3.glb)"
 
-      - name: Download DriveMaster cyberpunk city release asset
+      - name: Download DriveMaster City Pack 5 with animated traffic
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p assets/environment /tmp/drivemaster-city-assets
-          gh release download city-assets-v2 --repo hacer62828/drivemaster --pattern "cyberpunk_city_for_drivemaster.zip" --dir /tmp/drivemaster-city-assets
-          unzip -q /tmp/drivemaster-city-assets/cyberpunk_city_for_drivemaster.zip -d /tmp/drivemaster-city-assets/unpacked
-          test -s /tmp/drivemaster-city-assets/unpacked/source/scene.glb
-          # The GLB embeds all 12 image resources as bufferViews; the sibling
-          # textures folder is a redundant source export and is not needed at runtime.
-          install -m 644 /tmp/drivemaster-city-assets/unpacked/source/scene.glb assets/environment/city.glb
+          gh release download city-pack-5 --repo hacer62828/drivemaster --pattern "city_pack_5_for_drivemaster_testing_important.glb" --dir /tmp/drivemaster-city-assets
+          install -m 644 /tmp/drivemaster-city-assets/city_pack_5_for_drivemaster_testing_important.glb assets/environment/city.glb
           test -s assets/environment/city.glb
-          echo "Cyberpunk city asset ready: $(stat -c '%s bytes' assets/environment/city.glb)"
+          echo "City Pack 5 ready: $(stat -c '%s bytes' assets/environment/city.glb)"
 
       - name: Download SSC Ultimate Aero TT release asset
         env:

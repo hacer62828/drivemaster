@@ -1676,6 +1676,7 @@ func _build_free_drive_map() -> void:
 	first_city.name = "CityTile_1"
 	first_city.scale *= CITY_ENVIRONMENT_SCALE
 	add_child(first_city)
+	_play_city_animations(first_city)
 
 	var city_bounds := _get_city_local_bounds(first_city)
 	if city_bounds.size.x <= 0.0 or city_bounds.size.z <= 0.0:
@@ -1722,6 +1723,7 @@ func _build_free_drive_map() -> void:
 		city_copy.scale *= CITY_ENVIRONMENT_SCALE
 		city_copy.position += center_shift + tile_offsets[i]
 		add_child(city_copy)
+		_play_city_animations(city_copy)
 		_configure_city_tile_rendering(city_copy)
 		var copy_collision := _attach_city_collision(city_copy, shared_city_collision)
 		copy_collision.disabled = true
@@ -1730,9 +1732,27 @@ func _build_free_drive_map() -> void:
 		city_collision_shapes.append(copy_collision)
 		await get_tree().process_frame
 
-	# The asset is from Sketchfab by Mateusz Woliński (jeandiz), CC BY 4.0.
-	# Its attribution is also recorded in assets/environment/CITY_ASSET_CREDIT.txt.
-	print("DriveMaster loaded four city tiles; environment scale=", CITY_ENVIRONMENT_SCALE, " spacing=", tile_step, " source mesh bounds=", city_bounds)
+	# City Pack 5 is the creator's own model; traffic animations are started per tile.
+	print("DriveMaster loaded City Pack 5 with animated traffic; environment scale=", CITY_ENVIRONMENT_SCALE, " spacing=", tile_step, " source mesh bounds=", city_bounds)
+
+
+func _play_city_animations(city_root: Node3D) -> void:
+	var animation_players := city_root.find_children("*", "AnimationPlayer", true, false)
+	var started_count := 0
+	for item in animation_players:
+		var animation_player := item as AnimationPlayer
+		if animation_player == null:
+			continue
+		for animation_name in animation_player.get_animation_list():
+			var animation := animation_player.get_animation(animation_name)
+			if animation == null or animation.get_track_count() == 0:
+				continue
+			animation.loop_mode = Animation.LOOP_LINEAR
+			animation_player.play(animation_name)
+			started_count += 1
+			print("City traffic animation started: ", animation_name, " tracks=", animation.get_track_count())
+	if started_count == 0:
+		push_warning("City Pack 5 contains no playable AnimationPlayer tracks on this tile.")
 
 
 func _find_city_road_spawn(city_root: Node3D, city_bounds: AABB) -> void:
