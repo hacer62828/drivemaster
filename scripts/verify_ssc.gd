@@ -81,7 +81,7 @@ func _verify_ssc() -> void:
 		_fail("SSC has insufficient visible mesh geometry: " + str(stats))
 		return
 	var bounds: AABB = stats.bounds
-	if bounds.size.x > 1.0 or bounds.size.z > 2.0 or bounds.size.y < 0.08 or bounds.size.y > 1.0:
+	if bounds.size.x > 2.5 or bounds.size.z > 5.2 or bounds.size.y < 0.08 or bounds.size.y > 1.8:
 		_fail("SSC fitted dimensions are implausible: " + str(bounds.size))
 		return
 	var fallback_body := car.get_meta("body_mesh") as MeshInstance3D
@@ -96,8 +96,8 @@ func _verify_ssc() -> void:
 		_fail("The imported SSC did not receive its model-shaped damage lattice.")
 		return
 	var visual_root := car.get_node_or_null("VehicleVisualRoot") as Node3D
-	if visual_root == null or not is_equal_approx(visual_root.scale.x, 0.34):
-		_fail("SSC visuals were not placed under the explicit small-vehicle scale root.")
+	if visual_root == null or not is_equal_approx(visual_root.scale.x, 1.0):
+		_fail("SSC visuals were not placed under the full-size vehicle scale root.")
 		return
 	print("SSC ULTIMATE AERO RUNTIME VERIFIED: meshes=", stats.mesh_count, " visible=", stats.visible_count, " surfaces=", stats.surface_count, " bounds=", bounds.size, " damage_nodes=", structure.size())
 
