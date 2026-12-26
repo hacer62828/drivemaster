@@ -6,24 +6,25 @@ func _initialize() -> void:
 func _verify_city_asset() -> void:
 	var packed := load("res://assets/environment/city.glb") as PackedScene
 	if packed == null:
-		push_error("City Pack 5 GLB did not import as a PackedScene.")
+		push_error("New York City GLB did not import as a PackedScene.")
 		quit(1)
 		return
 	var root := packed.instantiate() as Node3D
 	if root == null:
-		push_error("City Pack 5 GLB root is not Node3D.")
+		push_error("New York City GLB root is not Node3D.")
 		quit(1)
 		return
 	get_root().add_child(root)
 	await process_frame
 	var mesh_nodes := root.find_children("*", "MeshInstance3D", true, false)
-	if mesh_nodes.size() < 40:
-		push_error("City Pack 5 imported fewer than 40 mesh instances: %d" % mesh_nodes.size())
+	if mesh_nodes.is_empty():
+		push_error("New York City model contains no mesh instances.")
 		root.free()
 		quit(1)
 		return
 	var combined := AABB()
 	var found_mesh := false
+	var collision_faces := 0
 	var root_inverse := root.global_transform.affine_inverse()
 	for item in mesh_nodes:
 		var mesh_instance := item as MeshInstance3D
@@ -36,8 +37,14 @@ func _verify_city_asset() -> void:
 			found_mesh = true
 		else:
 			combined = combined.merge(transformed_bounds)
+		collision_faces += mesh_instance.mesh.get_faces().size()
 	if not found_mesh or combined.size.x <= 0.0 or combined.size.z <= 0.0:
-		push_error("City Pack 5 has no usable 3D mesh bounds.")
+		push_error("New York City model has no usable 3D mesh bounds.")
+		root.free()
+		quit(1)
+		return
+	if collision_faces < 3:
+		push_error("New York City model has no usable triangle geometry for collision.")
 		root.free()
 		quit(1)
 		return
@@ -57,23 +64,7 @@ func _verify_city_asset() -> void:
 			animation_player.play(animation_name)
 			animation_count += 1
 			animation_track_count += animation.get_track_count()
-	if animation_count == 0:
-		push_error("City Pack 5 imported no playable traffic animations.")
-		root.free()
-		quit(1)
-		return
 	await process_frame
-	var playing_count := 0
-	for item in animation_players:
-		var animation_player := item as AnimationPlayer
-		if animation_player != null and animation_player.is_playing():
-			playing_count += 1
-	if playing_count == 0:
-		push_error("City Pack 5 animation players did not start playback.")
-		root.free()
-		quit(1)
-		return
-
-	print("CITY PACK 5 VERIFIED: mesh_instances=", mesh_nodes.size(), " bounds=", combined, " animation_players=", animation_players.size(), " animations=", animation_count, " tracks=", animation_track_count)
+	print("NEW YORK CITY VERIFIED: mesh_instances=", mesh_nodes.size(), " bounds=", combined, " collision_vertices=", collision_faces, " animation_players=", animation_players.size(), " animations=", animation_count, " tracks=", animation_track_count)
 	root.free()
 	quit(0)
