@@ -102,10 +102,10 @@ func _verify_bmw() -> void:
 
 	# These are the expected fitted chassis proportions. A giant studio floor,
 	# detached oversized object, or badly scaled root must fail this test.
-	if bounds.size.x > 1.0 or bounds.size.z > 2.0:
+	if bounds.size.x > 2.5 or bounds.size.z > 5.2:
 		_fail("Fitted model is oversized: " + str(bounds.size))
 		return
-	if bounds.size.y < 0.08 or bounds.size.y > 1.0:
+	if bounds.size.y < 0.08 or bounds.size.y > 1.8:
 		_fail("Fitted model has an implausible body height: " + str(bounds.size))
 		return
 
@@ -191,7 +191,7 @@ func _verify_bmw() -> void:
 	if gt3_mesh_count < 1 or gt3_surface_count < 1 or gt3_visible_mesh_count < 1 or not gt3_has_bounds:
 		_fail("BMW M4 GT3 contains no visible renderable mesh surfaces.")
 		return
-	if gt3_bounds.size.x > 1.0 or gt3_bounds.size.z > 2.0 or gt3_bounds.size.y < 0.08 or gt3_bounds.size.y > 1.0:
+	if gt3_bounds.size.x > 2.5 or gt3_bounds.size.z > 5.2 or gt3_bounds.size.y < 0.08 or gt3_bounds.size.y > 1.8:
 		_fail("BMW M4 GT3 fitted dimensions are implausible: " + str(gt3_bounds.size))
 		return
 	var gt3_fallback_body := gt3_car.get_meta("body_mesh") as MeshInstance3D
@@ -211,12 +211,12 @@ func _verify_bmw() -> void:
 	print("BMW M4 GT3 RUNTIME VERIFICATION PASSED: mesh_instances=", gt3_mesh_count, " surfaces=", gt3_surface_count, " visible_meshes=", gt3_visible_mesh_count, " fitted_bounds=", gt3_bounds.size, " transparent_glass_surfaces=", gt3_car.get_meta("gt3_transparent_glass_surfaces"), " damage_nodes=", gt3_structure.size())
 
 	var visual_root := car.get_node_or_null("VehicleVisualRoot") as Node3D
-	if visual_root == null or not is_equal_approx(visual_root.scale.x, 0.34):
-		_fail("BMW visuals were not placed under the explicit small-vehicle scale root.")
+	if visual_root == null or not is_equal_approx(visual_root.scale.x, 1.0):
+		_fail("BMW visuals were not placed under the full-size vehicle scale root.")
 		return
 	var gt3_visual_root := gt3_car.get_node_or_null("VehicleVisualRoot") as Node3D
-	if gt3_visual_root == null or not is_equal_approx(gt3_visual_root.scale.x, 0.34):
-		_fail("BMW M4 GT3 visuals were not placed under the explicit small-vehicle scale root.")
+	if gt3_visual_root == null or not is_equal_approx(gt3_visual_root.scale.x, 1.0):
+		_fail("BMW M4 GT3 visuals were not placed under the full-size vehicle scale root.")
 		return
 
 	# Exercise the visible three-mode camera selector and height controls.
