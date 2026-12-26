@@ -1,7 +1,7 @@
 extends Node3D
 
 const ARENA_SIZE := 74.0
-const VEHICLE_VISUAL_SCALE := 0.34
+const VEHICLE_VISUAL_SCALE := 1.0
 const CITY_ENVIRONMENT_SCALE := 1.0
 const CAMERA_VIEW_NAMES := ["CHASE", "HOOD", "COCKPIT"]
 const BACKGROUND_MUSIC_TRACKS: Array[AudioStream] = [preload("res://assets/music/the_weight_of_granite.mp3")]
@@ -69,8 +69,8 @@ var city_tiles: Array[Node3D] = []
 var city_tile_centers: Array[Vector3] = []
 var city_collision_shapes: Array[CollisionShape3D] = []
 var active_city_collision_index := -1
-var city_tile_visibility_radius := 330.0
-var city_mesh_visibility_distance := 220.0
+var city_tile_visibility_radius := INF
+var city_mesh_visibility_distance := 0.0
 var game_result_shown := false
 var derby_round_active := false
 var developer_invulnerable := false
@@ -1859,16 +1859,13 @@ func _attach_city_collision(city_root: Node3D, shared_shape: ConcavePolygonShape
 func _configure_city_tile_rendering(city_root: Node3D) -> void:
 	if not OS.has_feature("mobile"):
 		return
-	# Four city copies remain available, but only nearby pieces are rendered.
-	# Static city meshes do not need to cast shadows on the mobile renderer.
+	# Keep every imported city mesh visible at all distances. Only disable
+	# static-mesh shadows on mobile; distance culling made the map vanish.
 	for item in city_root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := item as MeshInstance3D
 		if mesh_instance == null:
 			continue
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mesh_instance.visibility_range_end = city_mesh_visibility_distance
-		mesh_instance.visibility_range_end_margin = 28.0
-		mesh_instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 
 func _update_city_runtime_visibility() -> void:
@@ -1885,8 +1882,8 @@ func _update_city_runtime_visibility() -> void:
 		if distance_squared < closest_distance:
 			closest_distance = distance_squared
 			closest_index = i
-		# Reveal the next tile before the player reaches the edge.
-		city_tiles[i].visible = distance_squared <= city_tile_visibility_radius * city_tile_visibility_radius
+		# Never hide a city tile based on distance; keep the complete map visible.
+		city_tiles[i].visible = true
 	if closest_index != active_city_collision_index:
 		for i in range(city_collision_shapes.size()):
 			var shape := city_collision_shapes[i]
@@ -2029,17 +2026,11 @@ func _make_noise_texture(frequency: float, octaves: int) -> NoiseTexture2D:
 func _build_world() -> void:
 	var world_env := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.12, 0.27, 0.43)
-	sky_material.sky_horizon_color = Color(0.72, 0.78, 0.82)
-	sky_material.ground_bottom_color = Color(0.12, 0.16, 0.13)
-	sky_material.ground_horizon_color = Color(0.48, 0.52, 0.46)
-	sky.sky_material = sky_material
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.BLACK
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_energy = 1.18
+	env.ambient_light_color = Color(0.78, 0.82, 0.90)
 	env.ambient_light_color = Color(0.82, 0.88, 1.0)
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.16
