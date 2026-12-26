@@ -1673,7 +1673,7 @@ func _build_free_drive_map() -> void:
 		push_error("DriveMaster city GLB did not instantiate as Node3D; using the legacy generated city.")
 		await _build_legacy_free_drive_map()
 		return
-	first_city.name = "CityTile_1"
+	first_city.name = "NewYorkCity"
 	first_city.scale *= CITY_ENVIRONMENT_SCALE
 	add_child(first_city)
 	_play_city_animations(first_city)
@@ -1689,9 +1689,6 @@ func _build_free_drive_map() -> void:
 	# connect edge-to-edge without assuming the previous 400 m map dimensions.
 	var center_shift := Vector3(-city_bounds.get_center().x * CITY_ENVIRONMENT_SCALE, 0.0, -city_bounds.get_center().z * CITY_ENVIRONMENT_SCALE)
 	var tile_step := Vector3(maxf(city_bounds.size.x * CITY_ENVIRONMENT_SCALE, 1.0), 0.0, maxf(city_bounds.size.z * CITY_ENVIRONMENT_SCALE, 1.0))
-	var city_scale := minf(tile_step.x, tile_step.z)
-	city_tile_visibility_radius = maxf(city_scale * 0.83, 70.0)
-	city_mesh_visibility_distance = maxf(city_scale * 0.55, 55.0)
 	first_city.position += center_shift
 	_find_city_road_spawn(first_city, city_bounds)
 	_configure_city_tile_rendering(first_city)
@@ -1708,31 +1705,7 @@ func _build_free_drive_map() -> void:
 	city_tile_centers.append(Vector3.ZERO)
 	city_collision_shapes.append(first_collision)
 
-	var tile_offsets := [
-		Vector3(tile_step.x, 0.0, 0.0),
-		Vector3(0.0, 0.0, tile_step.z),
-		Vector3(tile_step.x, 0.0, tile_step.z)
-	]
-	for i in range(tile_offsets.size()):
-		_set_loading_status("PLACING CITY TILE  ·  %d/3" % (i + 1))
-		var city_copy := city_packed.instantiate() as Node3D
-		if city_copy == null:
-			push_error("A city tile could not be instantiated.")
-			continue
-		city_copy.name = "CityTile_%d" % (i + 2)
-		city_copy.scale *= CITY_ENVIRONMENT_SCALE
-		city_copy.position += center_shift + tile_offsets[i]
-		add_child(city_copy)
-		_play_city_animations(city_copy)
-		_configure_city_tile_rendering(city_copy)
-		var copy_collision := _attach_city_collision(city_copy, shared_city_collision)
-		copy_collision.disabled = true
-		city_tiles.append(city_copy)
-		city_tile_centers.append(tile_offsets[i])
-		city_collision_shapes.append(copy_collision)
-		await get_tree().process_frame
-
-	# New York City is loaded from the dedicated GitHub Release; any included traffic animations are started per tile.
+	# New York City is loaded from the dedicated GitHub Release; included traffic animations are started on the city scene.
 	print("DriveMaster loaded New York City; environment scale=", CITY_ENVIRONMENT_SCALE, " spacing=", tile_step, " source mesh bounds=", city_bounds)
 
 
@@ -1894,7 +1867,7 @@ func _update_city_runtime_visibility() -> void:
 
 func _build_legacy_free_drive_map() -> void:
 	# Minimal safe fallback if the imported city asset cannot be loaded.
-	# The normal path still loads the four imported city tiles above.
+	# The normal path loads one imported city scene.
 	var fallback_floor := StaticBody3D.new()
 	fallback_floor.name = "LegacyFallbackFloor"
 	var floor_mesh := MeshInstance3D.new()
