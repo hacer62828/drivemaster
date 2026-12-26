@@ -1732,8 +1732,8 @@ func _build_free_drive_map() -> void:
 		city_collision_shapes.append(copy_collision)
 		await get_tree().process_frame
 
-	# City Pack 5 is the creator's own model; traffic animations are started per tile.
-	print("DriveMaster loaded City Pack 5 with animated traffic; environment scale=", CITY_ENVIRONMENT_SCALE, " spacing=", tile_step, " source mesh bounds=", city_bounds)
+	# New York City is loaded from the dedicated GitHub Release; any included traffic animations are started per tile.
+	print("DriveMaster loaded New York City; environment scale=", CITY_ENVIRONMENT_SCALE, " spacing=", tile_step, " source mesh bounds=", city_bounds)
 
 
 func _play_city_animations(city_root: Node3D) -> void:
@@ -1752,7 +1752,7 @@ func _play_city_animations(city_root: Node3D) -> void:
 			started_count += 1
 			print("City traffic animation started: ", animation_name, " tracks=", animation.get_track_count())
 	if started_count == 0:
-		push_warning("City Pack 5 contains no playable AnimationPlayer tracks on this tile.")
+		push_warning("New York City contains no playable AnimationPlayer tracks on this tile.")
 
 
 func _find_city_road_spawn(city_root: Node3D, city_bounds: AABB) -> void:
