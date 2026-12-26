@@ -28,7 +28,7 @@ These are temporary procedural models intended to be replaced or refined when cu
 
 The updated procedural city adds lit storefronts, roof structures, windows on all building faces, two-direction road markings and street lamps placed along sidewalks.
 
-The free-drive city uses a road-grid layout with lane markings in both directions, sidewalks, varied building blocks and street lighting. Procedural tree placement rejects road corridors and nearby sidewalk zones so trees do not spawn on the drivable streets.
+The free-drive mode loads the original New York City GLB from the `new-york-city` GitHub Release. The Android build workflow downloads the release ZIP, extracts its single GLB, imports it as `assets/environment/city.glb`, and validates its meshes, bounds and collision geometry before exporting. Any traffic animations included in the model are started automatically. If the release asset is missing or invalid, the game falls back to the legacy generated city.
 
 ## Developer lab
 
