@@ -25,15 +25,22 @@ jobs:
           test -s assets/cars/bmw_m4_gt3.glb
           echo "BMW M4 GT3 asset ready: $(stat -c '%s bytes' assets/cars/bmw_m4_gt3.glb)"
 
-      - name: Download DriveMaster City Pack 5 with animated traffic
+      - name: Download and install New York City release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p assets/environment /tmp/drivemaster-city-assets
-          gh release download city-pack-5 --repo hacer62828/drivemaster --pattern "city_pack_5_for_drivemaster_testing_important.glb" --dir /tmp/drivemaster-city-assets
-          install -m 644 /tmp/drivemaster-city-assets/city_pack_5_for_drivemaster_testing_important.glb assets/environment/city.glb
+          gh release download new-york-city --repo hacer62828/drivemaster --pattern "new_york_city_for_drivemaster.zip" --dir /tmp/drivemaster-city-assets
+          unzip -q /tmp/drivemaster-city-assets/new_york_city_for_drivemaster.zip -d /tmp/drivemaster-city-assets/extracted
+          mapfile -t CITY_MODELS < <(find /tmp/drivemaster-city-assets/extracted -type f -iname '*.glb' -print)
+          if [ "${#CITY_MODELS[@]}" -ne 1 ]; then
+            echo "Expected exactly one GLB in the New York City ZIP, found ${#CITY_MODELS[@]}."
+            printf '%s\\n' "${CITY_MODELS[@]}"
+            exit 1
+          fi
+          install -m 644 "${CITY_MODELS[0]}" assets/environment/city.glb
           test -s assets/environment/city.glb
-          echo "City Pack 5 ready: $(stat -c '%s bytes' assets/environment/city.glb)"
+          echo "New York City model ready: $(stat -c '%s bytes' assets/environment/city.glb)"
 
       - name: Download SSC Ultimate Aero TT release asset
         env:
