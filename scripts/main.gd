@@ -2509,7 +2509,11 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		if not ssc_model_usable:
 			push_warning("SSC Ultimate Aero TT GLB is missing or has no usable vehicle geometry. Keeping the DriveMaster fallback body visible.")
 	_apply_vehicle_world_scale(car)
-	car.body_entered.connect(_on_car_collision.bind(car))
+	PhysicsServer3D.body_set_force_integration_callback(
+		car.get_rid(),
+		Callable(self, "_on_car_integrate_forces"),
+		car
+	)
 	return car
 
 
@@ -3558,24 +3562,46 @@ func _restart_current_mode() -> void:
 	var mode := current_mode
 	_start_game(mode)
 
-func _on_car_collision(other: Node3D, car: RigidBody3D) -> void:
-	if not is_instance_valid(other) or not is_instance_valid(car):
+func _on_car_integrate_forces(state: PhysicsDirectBodyState3D, car: RigidBody3D) -> void:
+	if not is_instance_valid(car) or not is_instance_valid(crash_engine_bridge):
 		return
-	var relative_velocity := car.linear_velocity
-	if other is RigidBody3D and other != car:
-		relative_velocity -= (other as RigidBody3D).linear_velocity
-	var impact_speed := relative_velocity.length()
-	if impact_speed < 1.0:
-		return
-	_play_crash_sound(car, impact_speed)
-	var contact_point := (car.global_position + other.global_position) * 0.5
-	var contact_normal := relative_velocity.normalized()
-	if is_instance_valid(crash_engine_bridge):
+
+	var strongest_impact_speed := 0.0
+	var contact_count := state.get_contact_count()
+	for contact_index in range(contact_count):
+		var other_object: Object = state.get_contact_collider_object(contact_index)
+		if not is_instance_valid(other_object) or not other_object is Node3D:
+			continue
+
+		var other := other_object as Node3D
+		if other == car:
+			continue
+
+		# Godot reports the contact point in world coordinates. The Nexlang ABI
+		# consumes vehicle-local contact data, so convert point and velocity.
+		var world_contact_point := state.get_contact_local_position(contact_index)
+		var local_contact_point := car.global_transform.affine_inverse() * world_contact_point
+		var local_contact_normal := state.get_contact_local_normal(contact_index).normalized()
+		var relative_velocity_world := (
+			state.get_contact_local_velocity_at_position(contact_index)
+			- state.get_contact_collider_velocity_at_position(contact_index)
+		)
+		var relative_velocity_local := car.global_transform.basis.inverse() * relative_velocity_world
+		var contact_impulse := state.get_contact_impulse(contact_index).length()
+		var impact_speed := maxf(relative_velocity_local.length(), contact_impulse / maxf(car.mass, 1.0))
+		if impact_speed < 1.0:
+			continue
+
+		strongest_impact_speed = maxf(strongest_impact_speed, impact_speed)
 		crash_engine_bridge.submit_contact(
 			car.get_instance_id(),
 			other.get_instance_id(),
-			contact_point,
-			contact_normal,
-			relative_velocity,
-			elapsed
+			local_contact_point,
+			local_contact_normal,
+			relative_velocity_local,
+			elapsed,
+			contact_impulse
 		)
+
+	if strongest_impact_speed >= 1.0:
+		_play_crash_sound(car, strongest_impact_speed)
