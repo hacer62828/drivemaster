@@ -27,7 +27,7 @@ func _initialize() -> void:
 	if int(contacts[0]["vehicle_id"]) != 104:
 		_fail("Queue overflow did not discard the four oldest contacts.")
 		return
-	var retained_normal: Vector3 = contacts[0]["normal"]
+	var retained_normal: Vector3 = contacts[0]["normal_local"]
 	if not retained_normal.is_equal_approx(Vector3.UP):
 		_fail("Contact normals must be normalized before they are queued.")
 		return
