@@ -101,7 +101,7 @@ func _verify_ssc() -> void:
 	if visual_root == null or not is_equal_approx(visual_root.scale.x, 1.0):
 		_fail("SSC visuals were not placed under the full-size vehicle scale root.")
 		return
-	print("SSC ULTIMATE AERO RUNTIME VERIFIED: meshes=", stats.mesh_count, " visible=", stats.visible_count, " surfaces=", stats.surface_count, " bounds=", bounds.size, " contact_monitor=true max_contacts=", car.max_contacts_reported, " legacy_damage=removed)
+	print("SSC ULTIMATE AERO RUNTIME VERIFIED: meshes=", stats.mesh_count, " visible=", stats.visible_count, " surfaces=", stats.surface_count, " bounds=", bounds.size, " contact_monitor=true max_contacts=", car.max_contacts_reported, " legacy_damage=removed")
 
 	var preview_parent := Node3D.new()
 	host.add_child(preview_parent)
