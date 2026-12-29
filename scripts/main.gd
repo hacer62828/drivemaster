@@ -3268,7 +3268,6 @@ func _build_ui() -> void:
 	count_label.position = Vector2(32, 81)
 	count_label.add_theme_font_size_override("font_size", 16)
 	layer.add_child(count_label)
-	if current_mode == "FREE DRIVE":
 	if current_mode == "DERBY":
 		var counter_panel := ColorRect.new()
 		counter_panel.color = Color(0.025, 0.03, 0.035, 0.76)
