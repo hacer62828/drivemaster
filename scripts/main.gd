@@ -605,7 +605,6 @@ func _build_developer_lab() -> void:
 	gameplay_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
 	panel.add_child(gameplay_heading)
 	_dev_add_button(panel, "SPAWN TEST OPPONENT", Vector2(38, 174), _dev_spawn_opponent)
-	_dev_add_button(panel, "RESET PLAYER POSITION", Vector2(38, 302), _dev_reset_player)
 	_dev_add_button(panel, "ADD $10,000", Vector2(38, 366), _dev_add_cash)
 	var ai_button := Button.new()
 	ai_button.text = "AI DRIVING  ·  %s" % ("ON" if developer_ai_enabled else "OFF")
@@ -665,15 +664,6 @@ func _dev_spawn_opponent() -> void:
 	if current_mode == "DERBY":
 		derby_round_active = true
 	_update_opponent_counter()
-
-func _dev_reset_player() -> void:
-	if not is_instance_valid(player):
-		return
-	player.global_position = Vector3(0, 1.5, 20)
-	player.rotation = Vector3.ZERO
-	player.linear_velocity = Vector3.ZERO
-	player.angular_velocity = Vector3.ZERO
-	_dev_repair_player()
 
 func _dev_add_cash() -> void:
 	wallet += 10000
@@ -1403,7 +1393,6 @@ func _start_game(mode: String) -> void:
 	camera_view_mode = 0
 	camera_mode_buttons.clear()
 	node_beam_mesh = null
-	free_drive_restart_button = null
 	game_camera = null
 	current_mode = mode
 	game_started = true
@@ -2894,16 +2883,6 @@ func _configure_imported_car_glass(model_root: Node3D) -> int:
 	print("BMW M4 GT3 transparent glass surfaces configured: ", configured)
 	return configured
 
-
-func _restart_free_drive() -> void:
-	if current_mode != "FREE DRIVE" or not is_instance_valid(player): return
-	var index := int(player.get_meta("car_index", selected_car_index))
-	var profile: Dictionary = CAR_CATALOG[clampi(index, 0, CAR_CATALOG.size() - 1)]
-	var old_car := player
-	player = _make_car("PlayerCar", profile["paint"], free_drive_spawn_position, true, index)
-	player.rotation.y = free_drive_spawn_yaw
-	old_car.queue_free()
-	_end_node_grab()
 
 func _create_body_shell(width: float, length: float) -> ArrayMesh:
 	# Chunky cartoon body with a few broad flat sections and clean static geometry.
