@@ -19,7 +19,7 @@ const CAR_CATALOG = [
 ]
 
 var player: RigidBody3D
-var crash_engine_bridge: RefCounted
+var crash_engine_bridge
 var opponents: Array[RigidBody3D] = []
 var touch_points: Dictionary = {}
 var touch_accel := false
