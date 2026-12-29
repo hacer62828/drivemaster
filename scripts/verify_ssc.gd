@@ -91,15 +91,17 @@ func _verify_ssc() -> void:
 	if not car.get_meta("custom_wheels_disabled", false):
 		_fail("The old procedural wheels were not disabled for the imported SSC.")
 		return
-	var structure: Array = car.get_meta("structure_nodes", [])
-	if structure.size() < 500 or not car.get_meta("bmw_structure_from_model", false):
-		_fail("The imported SSC did not receive its model-shaped damage lattice.")
+	if not car.contact_monitor or car.max_contacts_reported < 1:
+		_fail("SSC is not configured to report physics contact manifolds.")
+		return
+	if car.has_meta("structure_nodes") or car.has_meta("bmw_structure_from_model"):
+		_fail("Legacy GDScript damage structures must not be generated for SSC.")
 		return
 	var visual_root := car.get_node_or_null("VehicleVisualRoot") as Node3D
 	if visual_root == null or not is_equal_approx(visual_root.scale.x, 1.0):
 		_fail("SSC visuals were not placed under the full-size vehicle scale root.")
 		return
-	print("SSC ULTIMATE AERO RUNTIME VERIFIED: meshes=", stats.mesh_count, " visible=", stats.visible_count, " surfaces=", stats.surface_count, " bounds=", bounds.size, " damage_nodes=", structure.size())
+	print("SSC ULTIMATE AERO RUNTIME VERIFIED: meshes=", stats.mesh_count, " visible=", stats.visible_count, " surfaces=", stats.surface_count, " bounds=", bounds.size, " contact_monitor=true max_contacts=", car.max_contacts_reported, " legacy_damage=removed)
 
 	var preview_parent := Node3D.new()
 	host.add_child(preview_parent)
