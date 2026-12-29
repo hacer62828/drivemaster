@@ -81,7 +81,7 @@ func _initialize() -> void:
 		_fail("Forwarded contact argument order or IDs are incorrect.")
 		return
 	var first_forwarded_point: Vector3 = first_forwarded[3]
-	if not first_forwarded_point.is_equal_approx(Vector3.ZERO):
+	if not first_forwarded_point.is_equal_approx(Vector3(0.0, 1.0, 0.0)):
 		_fail("Forwarded contact point was not passed in the correct argument slot.")
 		return
 	if not is_equal_approx(float(first_forwarded[7]), 12.5):
