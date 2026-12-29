@@ -1396,7 +1396,6 @@ func _start_game(mode: String) -> void:
 	cockpit_view = false
 	camera_view_mode = 0
 	camera_mode_buttons.clear()
-	node_beam_mesh = null
 	game_camera = null
 	current_mode = mode
 	game_started = true
@@ -2146,7 +2145,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	# Raised wheel-arch shoulders and lower sill pieces add volume without Blender meshes.
 	for side in [-1.0, 1.0]:
 		for wheel_z in [-car_length * 0.32, car_length * 0.32]:
-			_add_ellipsoid_panel(car, Vector3(side * car_width * 0.43, 0.76, wheel_z), Vector3(0.17, 0.22, 0.58), paint.lightened(0.035), 0.48, true)
+			_add_ellipsoid_panel(car, Vector3(side * car_width * 0.43, 0.76, wheel_z), Vector3(0.17, 0.22, 0.58), paint.lightened(0.035), 0.48)
 		_add_car_panel(car, Vector3(side * car_width * 0.49, 0.51, 0.02), Vector3(0.12, 0.13, car_length * 0.56), paint.darkened(0.18), 0.45)
 	# Open cabin frame: transparent panes stay visible instead of being hidden by a solid cabin block.
 	for side in [-1.0, 1.0]:
@@ -2178,8 +2177,8 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 				_add_car_panel(car, Vector3(side * (cabin_width * 0.51 + 0.012), 0.91, door_z), Vector3(0.035, 0.035, 0.20), Color(0.12, 0.14, 0.16), 0.78)
 	# Front fascia: paired glassy lamps, grille slats and rear light bars.
 	for side in [-1.0, 1.0]:
-		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.34, 0.76, -car_length * 0.515), Vector3(0.23, 0.14, 0.075), Color(0.78, 0.88, 1.0), 0.28, false, true)
-		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.34, 0.76, car_length * 0.515), Vector3(0.22, 0.105, 0.07), Color(0.95, 0.035, 0.018), 0.18, true, true)
+		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.34, 0.76, -car_length * 0.515), Vector3(0.23, 0.14, 0.075), Color(0.78, 0.88, 1.0), 0.28, true)
+		_add_ellipsoid_panel(car, Vector3(side * car_width * 0.34, 0.76, car_length * 0.515), Vector3(0.22, 0.105, 0.07), Color(0.95, 0.035, 0.018), 0.18, true)
 	for grille_line in range(4):
 		_add_car_panel(car, Vector3(0, 0.56 + grille_line * 0.045, -car_length * 0.532), Vector3(car_width * 0.43, 0.018, 0.035), Color(0.30, 0.34, 0.38), 0.82)
 	# Four separate wheel assemblies allow visible steering and rotation.
@@ -2385,7 +2384,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	# Rear trunk lid seam, latch and plate recess.
 	_add_car_panel(car, Vector3(0, 0.895, car_length * 0.385), Vector3(car_width * 0.66, 0.018, 0.025), Color(0.075, 0.082, 0.09), 0.58)
 	_add_car_panel(car, Vector3(0, 0.72, car_length * 0.505), Vector3(0.32, 0.10, 0.025), Color(0.12, 0.14, 0.16), 0.72)
-	# Reinforced front and rear bumper skins are deformable with the body.
+	# Reinforced front and rear bumper skins.
 	_add_car_panel(car, Vector3(0, 0.47, -car_length * 0.535), Vector3(car_width * 0.90, 0.15, 0.16), paint.darkened(0.12), 0.52)
 	_add_car_panel(car, Vector3(0, 0.47, car_length * 0.535), Vector3(car_width * 0.90, 0.15, 0.16), paint.darkened(0.12), 0.52)
 
@@ -2413,7 +2412,6 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 				imported_model_usable = _fit_imported_car_model(bmw_model, car_length, car_width)
 				if imported_model_usable:
 					car.set_meta("custom_model", bmw_model)
-					_generate_bmw_structure_from_model(car, bmw_model)
 					# The imported BMW already contains its own wheels and exterior.
 					# Hide the old procedural shell, interior and wheel assemblies.
 					for visual in car.get_children():
@@ -2456,7 +2454,6 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 				if gt3_model_usable:
 					car.set_meta("custom_model", gt3_model)
 					car.set_meta("gt3_model", true)
-					_generate_bmw_structure_from_model(car, gt3_model, 80)
 					# The GT3 GLB includes its own body, cockpit and wheel assemblies.
 					# Keep DriveMaster's chassis/physics but hide duplicate procedural visuals.
 					for visual in car.get_children():
@@ -2491,7 +2488,6 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 				if ssc_model_usable:
 					car.set_meta("custom_model", ssc_model)
 					car.set_meta("ssc_model", true)
-					_generate_bmw_structure_from_model(car, ssc_model, 80)
 					for visual in car.get_children():
 						if visual is MeshInstance3D and visual != ssc_model:
 							visual.visible = false
@@ -2921,7 +2917,7 @@ func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) 
 	st.add_vertex(c)
 	st.add_vertex(d)
 
-func _add_ellipsoid_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, color: Color, metallic: float, deformable: bool = false, emissive: bool = false) -> void:
+func _add_ellipsoid_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, color: Color, metallic: float, emissive: bool = false) -> void:
 	var part := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radial_segments = 24
@@ -2929,8 +2925,6 @@ func _add_ellipsoid_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, co
 	part.mesh = sphere
 	part.position = at
 	part.scale = dimensions
-	part.set_meta("rest_position", at)
-	part.set_meta("rest_scale", dimensions)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.metallic = metallic
@@ -2941,7 +2935,6 @@ func _add_ellipsoid_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, co
 		material.emission_energy_multiplier = 1.1
 	part.material_override = material
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	part.set_meta("deformable", deformable)
 	car.add_child(part)
 
 func _toggle_player_headlights() -> void:
@@ -3452,9 +3445,6 @@ func _add_car_panel(car: RigidBody3D, at: Vector3, dimensions: Vector3, color: C
 		material.emission_energy_multiplier = 0.7
 	part.material_override = material
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	part.set_meta("deformable", true)
-	part.set_meta("rest_position", at)
-	part.set_meta("rest_scale", part.scale)
 	car.add_child(part)
 
 func _build_race_route() -> void:
