@@ -89,9 +89,9 @@ func _forward_contact(event: Dictionary) -> void:
 		event["contact_id"],
 		event["vehicle_id"],
 		event["other_id"],
-		event["point"],
-		event["normal"],
-		event["relative_velocity"],
+		event["point_local"],
+		event["normal_local"],
+		event["relative_velocity_local"],
 		event["simulation_time"],
 		event["impulse_estimate"]
 	)
