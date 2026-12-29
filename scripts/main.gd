@@ -1,5 +1,6 @@
 extends Node3D
 
+const CrashEngineBridgeScript = preload("res://scripts/crash_engine_bridge.gd")
 const ARENA_SIZE := 74.0
 const VEHICLE_VISUAL_SCALE := 1.0
 const CITY_ENVIRONMENT_SCALE := 1.0
@@ -18,7 +19,7 @@ const CAR_CATALOG = [
 ]
 
 var player: RigidBody3D
-var crash_engine_bridge: DriveMasterCrashEngineBridge
+var crash_engine_bridge: RefCounted
 var opponents: Array[RigidBody3D] = []
 var touch_points: Dictionary = {}
 var touch_accel := false
@@ -128,7 +129,7 @@ func _ready() -> void:
 	_load_progress()
 	_build_intro()
 	_setup_audio()
-	crash_engine_bridge = DriveMasterCrashEngineBridge.new()
+	crash_engine_bridge = CrashEngineBridgeScript.new()
 	crash_engine_bridge.initialize()
 
 func _process(delta: float) -> void:
