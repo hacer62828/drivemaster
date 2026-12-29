@@ -47,6 +47,7 @@ var camera_orbit_pitch := 24.0
 var view_button: Button
 var music_player: AudioStreamPlayer
 var crash_player: AudioStreamPlayer3D
+var crash_audio_cooldown := 0.0
 var engine_stream: AudioStreamWAV
 var music_tracks: Array[AudioStream] = []
 var music_track_order: Array[int] = []
@@ -1441,6 +1442,7 @@ func _physics_process(delta: float) -> void:
 	if not game_started or not is_instance_valid(player):
 		return
 	elapsed += delta
+	crash_audio_cooldown = maxf(0.0, crash_audio_cooldown - delta)
 	_drive_player(delta)
 	if current_mode == "FREE DRIVE":
 		_update_city_runtime_visibility()
@@ -3603,5 +3605,6 @@ func _on_car_integrate_forces(state: PhysicsDirectBodyState3D, car: RigidBody3D)
 			contact_impulse
 		)
 
-	if strongest_impact_speed >= 1.0:
+	if strongest_impact_speed >= 6.0 and crash_audio_cooldown <= 0.0:
 		_play_crash_sound(car, strongest_impact_speed)
+		crash_audio_cooldown = 0.12
