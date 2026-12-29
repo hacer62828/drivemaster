@@ -13,7 +13,8 @@ func _initialize() -> void:
 			Vector3(index, 1.0, 0.0),
 			Vector3(0.0, 4.0, 0.0),
 			Vector3(10.0, 0.0, 0.0),
-			float(index) / 60.0
+			float(index) / 60.0,
+			12.5
 		)
 
 	var contacts: Array[Dictionary] = bridge.drain_contacts()
@@ -29,6 +30,9 @@ func _initialize() -> void:
 	var retained_normal: Vector3 = contacts[0]["normal"]
 	if not retained_normal.is_equal_approx(Vector3.UP):
 		_fail("Contact normals must be normalized before they are queued.")
+		return
+	if not is_equal_approx(float(contacts[0]["impulse_estimate"]), 12.5):
+		_fail("Contact impulse estimate was not retained.")
 		return
 	if int(bridge.get_diagnostics()["contacts_dropped_from_queue"]) != 4:
 		_fail("Dropped-contact diagnostics are incorrect.")
