@@ -3581,14 +3581,15 @@ func _on_car_integrate_forces(state: PhysicsDirectBodyState3D, car: RigidBody3D)
 
 		# Godot reports the contact point in world coordinates. The Nexlang ABI
 		# consumes vehicle-local contact data, so convert point and velocity.
+		var body_transform := state.transform
 		var world_contact_point := state.get_contact_local_position(contact_index)
-		var local_contact_point := car.global_transform.affine_inverse() * world_contact_point
+		var local_contact_point := body_transform.affine_inverse() * world_contact_point
 		var local_contact_normal := state.get_contact_local_normal(contact_index).normalized()
 		var relative_velocity_world := (
 			state.get_contact_local_velocity_at_position(contact_index)
 			- state.get_contact_collider_velocity_at_position(contact_index)
 		)
-		var relative_velocity_local := car.global_transform.basis.inverse() * relative_velocity_world
+		var relative_velocity_local := body_transform.basis.inverse() * relative_velocity_world
 		var contact_impulse := state.get_contact_impulse(contact_index).length()
 		var impact_speed := maxf(relative_velocity_local.length(), contact_impulse / maxf(car.mass, 1.0))
 		if impact_speed < 1.0:
