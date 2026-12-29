@@ -18,13 +18,13 @@ The game retains ordinary Godot rigid-body collision response and crash audio. I
 
 ## Target runtime flow
 
-1. Godot collects collision telemetry.
-2. The production adapter converts real contact-manifold data into the versioned engine contact format and vehicle-local coordinates.
+1. Godot's force-integration callback reads reported collision contacts and impulses from `PhysicsDirectBodyState3D`.
+2. The DriveMaster callback converts the contact point and relative velocity into vehicle-local coordinates; the body-local contact normal is retained.
 3. The Nexlang engine consumes contacts during its fixed-step simulation.
 4. The engine returns node transforms, part states and structural events.
 5. DriveMaster maps snapshots to imported vehicle mesh regions and detached part nodes.
 
-The current Godot callback only estimates the contact point from the midpoint of the two body origins and uses relative velocity as a provisional normal direction. It is not yet a production narrow-phase contact collector.
+The contact data comes from Godot's reported rigid-body contact manifold. The reported contact count remains subject to each vehicle's configured `max_contacts_reported` cap; this limit and the contact impulse threshold must be profiled and tuned.
 
 ## Current limitation
 
