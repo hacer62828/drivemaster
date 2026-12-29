@@ -1,21 +1,24 @@
 extends RefCounted
 class_name DriveMasterCrashEngineBridge
 
-## Temporary contact adapter for the future Nexlang native crash engine.
-## This script deliberately does not calculate damage or deform vehicles.
-## It buffers collision telemetry until the Nexlang GDExtension is available.
+## Godot-side adapter for the future Nexlang native crash engine.
+## No damage or deformation is calculated in this GDScript adapter.
 
+const EXTENSION_PATH := "res://bin/drivemaster_crash_engine.gdextension"
 const MAX_QUEUED_CONTACTS := 256
-const EXPECTED_ABI_VERSION := 1
 
 var queued_contacts: Array[Dictionary] = []
-var engine_available := false
-var engine_status := "NEXLANG ENGINE NOT BUILT"
+var engine_instance: Object
+var engine_status := "NEXLANG ENGINE NOT BUILT — CONTACTS BUFFERED ONLY"
 
 func initialize() -> void:
-	engine_available = ClassDB.class_exists("DriveMasterCrashEngine")
-	if engine_available:
-		engine_status = "NEXLANG ENGINE CLASS FOUND"
+	if FileAccess.file_exists(EXTENSION_PATH):
+		var load_status = GDExtensionManager.load_extension(EXTENSION_PATH)
+		if load_status == GDExtensionManager.LOAD_STATUS_OK and ClassDB.class_exists("DriveMasterCrashEngine"):
+			engine_instance = ClassDB.instantiate("DriveMasterCrashEngine")
+			engine_status = "NEXLANG CRASH ENGINE LOADED"
+			return
+		engine_status = "CRASH ENGINE EXTENSION FOUND BUT FAILED TO LOAD"
 	else:
 		engine_status = "NEXLANG ENGINE NOT BUILT — CONTACTS BUFFERED ONLY"
 
@@ -39,8 +42,17 @@ func submit_contact(
 	queued_contacts.append(event)
 	if queued_contacts.size() > MAX_QUEUED_CONTACTS:
 		queued_contacts.pop_front()
-	# Future: forward event to the native Nexlang engine here.
-	# Until the engine exists, this adapter intentionally performs no damage.
+
+	if is_instance_valid(engine_instance):
+		engine_instance.call(
+			"submit_contact",
+			vehicle_id,
+			other_id,
+			contact_point,
+			contact_normal.normalized(),
+			relative_velocity,
+			simulation_time
+		)
 
 func get_status() -> String:
 	return engine_status
