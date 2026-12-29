@@ -3590,6 +3590,9 @@ func _on_car_integrate_forces(state: PhysicsDirectBodyState3D, car: RigidBody3D)
 			- state.get_contact_collider_velocity_at_position(contact_index)
 		)
 		var relative_velocity_local := body_transform.basis.inverse() * relative_velocity_world
+		# The solver's normal points in the direction of the impulse applied to this car.
+		if local_contact_normal.dot(relative_velocity_local) > 0.0:
+			local_contact_normal = -local_contact_normal
 		var contact_impulse := state.get_contact_impulse(contact_index).length()
 		var impact_speed := maxf(relative_velocity_local.length(), contact_impulse / maxf(car.mass, 1.0))
 		if impact_speed < 1.0:
