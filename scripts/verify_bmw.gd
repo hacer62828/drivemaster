@@ -34,6 +34,9 @@ func _verify_bmw() -> void:
 		_fail("DriveMaster's car factory did not return a RigidBody3D.")
 		return
 	car.freeze = true
+	if not car.contact_monitor or car.max_contacts_reported < 1:
+		_fail("BMW does not report physics contact manifolds.")
+		return
 
 	if not car.has_meta("custom_model"):
 		_fail("The custom GLB was rejected; DriveMaster kept its fallback body.")
@@ -204,11 +207,13 @@ func _verify_bmw() -> void:
 	if int(gt3_car.get_meta("gt3_transparent_glass_surfaces", 0)) < 1:
 		_fail("BMW M4 GT3 window material was not detected.")
 		return
-	var gt3_structure: Array = gt3_car.get_meta("structure_nodes", [])
-	if gt3_structure.size() < 100:
-		_fail("BMW M4 GT3 damage structure was not generated from the imported model.")
+	if not gt3_car.contact_monitor or gt3_car.max_contacts_reported < 1:
+		_fail("BMW M4 GT3 is not configured to report physics contact manifolds.")
 		return
-	print("BMW M4 GT3 RUNTIME VERIFICATION PASSED: mesh_instances=", gt3_mesh_count, " surfaces=", gt3_surface_count, " visible_meshes=", gt3_visible_mesh_count, " fitted_bounds=", gt3_bounds.size, " transparent_glass_surfaces=", gt3_car.get_meta("gt3_transparent_glass_surfaces"), " damage_nodes=", gt3_structure.size())
+	if gt3_car.has_meta("structure_nodes") or gt3_car.has_meta("bmw_structure_from_model"):
+		_fail("Legacy GDScript damage structures must not be generated.")
+		return
+	print("BMW M4 GT3 RUNTIME VERIFICATION PASSED: mesh_instances=", gt3_mesh_count, " surfaces=", gt3_surface_count, " visible_meshes=", gt3_visible_mesh_count, " fitted_bounds=", gt3_bounds.size, " transparent_glass_surfaces=", gt3_car.get_meta("gt3_transparent_glass_surfaces"), " contact_monitor=true max_contacts=", gt3_car.max_contacts_reported, " legacy_damage=removed")
 
 	var visual_root := car.get_node_or_null("VehicleVisualRoot") as Node3D
 	if visual_root == null or not is_equal_approx(visual_root.scale.x, 1.0):
