@@ -23,12 +23,10 @@ var touch_points: Dictionary = {}
 var touch_accel := false
 var touch_reverse := false
 var steer_axis := 0.0
-var health := 100.0
 var hits := 0
 var elapsed := 0.0
 var hud: Label
 var speed_label: Label
-var health_label: Label
 var headlight_button: Button
 var count_label: Label
 var camera_rig: Node3D
@@ -1507,12 +1505,6 @@ func _physics_process(delta: float) -> void:
 	if not game_started or not is_instance_valid(player):
 		return
 	elapsed += delta
-	if player.get_meta("wrecked", false):
-		if current_mode == "FREE DRIVE":
-			if is_instance_valid(free_drive_restart_button): free_drive_restart_button.visible = true
-			return
-		_show_game_result("YOU LOST!", "Your car has been wrecked.")
-		return
 	_drive_player(delta)
 	if current_mode == "FREE DRIVE":
 		_update_city_runtime_visibility()
@@ -1521,14 +1513,13 @@ func _physics_process(delta: float) -> void:
 	_update_node_debug_visuals()
 	if developer_ai_enabled:
 		for rival in opponents.duplicate():
-			if is_instance_valid(rival) and not rival.get_meta("wrecked", false):
+			if is_instance_valid(rival):
 				_drive_ai(rival, delta)
 	if not game_started:
 		return
 	if current_mode == "RACE" and not race_finished:
 		_update_race_progress()
-	elif current_mode == "DERBY" and derby_round_active and opponents.size() > 0 and _count_live_opponents() == 0:
-		_show_game_result("YOU WIN!", "Every opponent has been eliminated.")
+	
 
 func _build_scenery() -> void:
 	# Large terrain backdrop gives the arena a horizon instead of an empty void.
@@ -2167,8 +2158,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		_build_garage_preview_visual(car, profile_index, car_length, car_width, cabin_width, cabin_length)
 		_apply_vehicle_world_scale(car)
 		return car
-	# Give every driven car a guaranteed chassis collider before adding visual or soft-body parts.
-	# The deformation zones are supplementary; they must never be the only collision.
+	# One stable chassis collider remains for ordinary vehicle/world collision detection.
 	var chassis_collision := CollisionShape3D.new()
 	var chassis_shape := BoxShape3D.new()
 	chassis_shape.size = Vector3(car_width + 0.10, 0.82, car_length + 0.10)
@@ -2204,31 +2194,14 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	body_mesh.material_override = paint_material
 	body_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	car.add_child(body_mesh)
-	var shell_vertices := PackedVector3Array()
-	if body_mesh.mesh != null and body_mesh.mesh.get_surface_count() > 0:
-		var shell_arrays: Array = body_mesh.mesh.surface_get_arrays(0)
-		shell_vertices = shell_arrays[Mesh.ARRAY_VERTEX]
 	car.set_meta("body_mesh", body_mesh)
 	var upgrade_levels := _get_upgrade_levels(profile_index) if is_player else {"engine": 0, "handling": 0, "armor": 0}
 	var engine_level := int(upgrade_levels.get("engine", 0))
 	var handling_level := int(upgrade_levels.get("handling", 0))
-	var armor_level := int(upgrade_levels.get("armor", 0))
-	var upgraded_durability := float(profile["durability"]) * (1.0 + float(armor_level) * 0.14)
-	car.set_meta("durability", upgraded_durability)
-	car.set_meta("max_durability", upgraded_durability)
-	car.set_meta("last_hit_time", -10.0)
-	car.set_meta("wrecked", false)
 	car.set_meta("top_speed", float(profile["max_speed"]) + float(engine_level) * 1.5)
 	car.set_meta("acceleration", float(profile["acceleration"]) + float(engine_level) * 1.25)
 	car.set_meta("handling", float(profile["handling"]) + float(handling_level) * 0.20)
 	car.set_meta("car_index", profile_index)
-	car.set_meta("shell_vertices", shell_vertices.duplicate())
-	car.set_meta("shell_base_vertices", shell_vertices.duplicate())
-	var shell_damage_offsets: Array[Vector3] = []
-	for vertex_index in shell_vertices.size(): shell_damage_offsets.append(Vector3.ZERO)
-	car.set_meta("shell_damage_offsets", shell_damage_offsets)
-	car.set_meta("smoke_created", false)
-	car.set_meta("fire_created", false)
 
 	# Sculpted upper body panels give each procedural car a more finished silhouette.
 	var vehicle_class := str(profile.get("class", "")).to_upper()
@@ -2481,21 +2454,6 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	_add_car_panel(car, Vector3(0, 0.47, -car_length * 0.535), Vector3(car_width * 0.90, 0.15, 0.16), paint.darkened(0.12), 0.52)
 	_add_car_panel(car, Vector3(0, 0.47, car_length * 0.535), Vector3(car_width * 0.90, 0.15, 0.16), paint.darkened(0.12), 0.52)
 
-	# A lightweight procedural chassis lattice is generated for every catalog car.
-	# Nodes are structural sample points; beams define the connections used by later
-	# soft-body simulation and are also deformed alongside the visible shell.
-	_generate_car_structure(car, car_width, car_length, cabin_width, cabin_length, cabin_height)
-	# Three overlapping crumple zones let the physical collision volume shorten on impact.
-	var crumple_zones: Array[CollisionShape3D] = []
-	for zone_index in range(3):
-		var collision := CollisionShape3D.new()
-		var zone_shape := BoxShape3D.new()
-		zone_shape.size = Vector3(car_width + 0.12, 0.92, car_length * 0.40)
-		collision.shape = zone_shape
-		collision.position = Vector3(0, 0.68, (zone_index - 1) * car_length * 0.30)
-		car.add_child(collision)
-		crumple_zones.append(collision)
-	car.set_meta("crumple_zones", crumple_zones)
 	_add_car_panel(car, Vector3(0, 0.44, -car_length * 0.51), Vector3(car_width + 0.18, 0.16, 0.20), Color(0.16, 0.18, 0.20), 0.82)
 	_add_car_panel(car, Vector3(0, 0.44, car_length * 0.51), Vector3(car_width + 0.18, 0.16, 0.20), Color(0.16, 0.18, 0.20), 0.82)
 	var engine_audio := AudioStreamPlayer3D.new()
@@ -3457,7 +3415,7 @@ func _build_opponents() -> void:
 	derby_total_opponents = opponents.size()
 
 func _drive_player(delta: float) -> void:
-	if not is_instance_valid(player) or player.get_meta("wrecked", false):
+	if not is_instance_valid(player):
 		return
 	var forward := -player.global_transform.basis.z
 	var speed := player.linear_velocity.dot(forward)
@@ -3491,7 +3449,7 @@ func _drive_player(delta: float) -> void:
 		player.angular_velocity = Vector3.ZERO
 
 func _drive_ai(car: RigidBody3D, delta: float) -> void:
-	if car.get_meta("wrecked", false) or not is_instance_valid(player):
+	if not is_instance_valid(player):
 		return
 	var target: Vector3
 	if current_mode == "RACE":
@@ -3658,7 +3616,7 @@ func _update_camera(delta: float) -> void:
 func _count_live_opponents() -> int:
 	var active := 0
 	for rival in opponents:
-		if is_instance_valid(rival) and not rival.get_meta("wrecked", false):
+		if is_instance_valid(rival):
 			active += 1
 	return active
 
@@ -3676,12 +3634,12 @@ func _build_ui() -> void:
 	var panel := ColorRect.new()
 	panel.color = Color(0.012, 0.022, 0.028, 0.88)
 	panel.position = Vector2(18, 18)
-	panel.size = Vector2(310, 154)
+	panel.size = Vector2(310, 126)
 	layer.add_child(panel)
 	var accent := ColorRect.new()
 	accent.color = Color(0.25, 0.82, 0.56)
 	accent.position = Vector2(18, 18)
-	accent.size = Vector2(5, 154)
+	accent.size = Vector2(5, 126)
 	layer.add_child(accent)
 
 	hud = Label.new()
@@ -3693,12 +3651,8 @@ func _build_ui() -> void:
 	speed_label.position = Vector2(32, 53)
 	speed_label.add_theme_font_size_override("font_size", 20)
 	layer.add_child(speed_label)
-	health_label = Label.new()
-	health_label.position = Vector2(32, 81)
-	health_label.add_theme_font_size_override("font_size", 17)
-	layer.add_child(health_label)
 	count_label = Label.new()
-	count_label.position = Vector2(32, 108)
+	count_label.position = Vector2(32, 81)
 	count_label.add_theme_font_size_override("font_size", 16)
 	layer.add_child(count_label)
 	if current_mode == "FREE DRIVE":
@@ -3871,9 +3825,6 @@ func _add_pedal(parent: CanvasLayer, caption: String, arrow: String, pos: Vector
 func _update_hud() -> void:
 	var speed := int(absf(player.linear_velocity.dot(-player.global_transform.basis.z)) * 3.6)
 	speed_label.text = "SPEED   %d km/h" % speed
-	health = float(player.get_meta("durability", 100.0))
-	var max_health := maxf(1.0, float(player.get_meta("max_durability", 100.0)))
-	health_label.text = "DURABILITY   %d%%" % int(health / max_health * 100.0)
 	if current_mode == "RACE":
 		count_label.text = "LAP   %d / %d   CHECKPOINT %d/%d" % [race_lap, race_total_laps, race_checkpoint + 1, race_points.size()]
 	else:
@@ -4021,553 +3972,26 @@ func _restart_current_mode() -> void:
 	_start_game(mode)
 
 func _on_car_collision(other: Node, car: RigidBody3D) -> void:
-	if car.get_meta("wrecked", false) or not is_instance_valid(other):
+	if not is_instance_valid(other) or not is_instance_valid(car):
 		return
-	var now := elapsed
-	if other is RigidBody3D and other != car and other.has_meta("durability"):
-		var rival := other as RigidBody3D
-		var relative_speed: float = (car.linear_velocity - rival.linear_velocity).length()
-		if relative_speed < 4.0:
-			return
-		_play_crash_sound(car, relative_speed)
-		if now - float(car.get_meta("last_hit_time", -10.0)) > 0.38:
-			car.set_meta("last_hit_time", now)
-			var hit_point := _get_car_contact_point(car, rival.global_position)
-			_apply_car_damage(car, _impact_damage(relative_speed, 4.2), hit_point)
-			_spawn_collision_sparks(car, hit_point, (car.linear_velocity - rival.linear_velocity).normalized(), relative_speed)
-		if not rival.get_meta("wrecked", false) and now - float(rival.get_meta("last_hit_time", -10.0)) > 0.38:
-			rival.set_meta("last_hit_time", now)
-			var rival_hit_point := _get_car_contact_point(rival, car.global_position)
-			_apply_car_damage(rival, _impact_damage(relative_speed, 4.2), rival_hit_point)
-			_spawn_collision_sparks(rival, rival_hit_point, (rival.linear_velocity - car.linear_velocity).normalized(), relative_speed)
-	else:
-		var impact_speed := car.linear_velocity.length()
-		if impact_speed < 5.0 or now - float(car.get_meta("last_hit_time", -10.0)) < 0.30:
-			return
-		car.set_meta("last_hit_time", now)
-		var impact_point := _get_car_velocity_contact_point(car)
-		_play_crash_sound(car, impact_speed)
-		_apply_car_damage(car, _impact_damage(impact_speed, 4.0), impact_point)
-		_spawn_collision_sparks(car, impact_point, car.linear_velocity.normalized(), impact_speed)
-		if impact_speed > 17.0:
-			car.apply_central_impulse(Vector3.UP * minf(impact_speed * car.mass * 0.035, car.mass * 2.5))
-
-func _get_car_contact_point(car: RigidBody3D, other_position: Vector3) -> Vector3:
-	var profile: Dictionary = CAR_CATALOG[clampi(int(car.get_meta("car_index", 0)), 0, CAR_CATALOG.size() - 1)]
-	var half_width := float(profile["width"]) * 0.5
-	var half_length := float(profile["length"]) * 0.5
-	var local_other := car.to_local(other_position)
-	var x_ratio := absf(local_other.x) / maxf(half_width, 0.01)
-	var z_ratio := absf(local_other.z) / maxf(half_length, 0.01)
-	var local_hit := Vector3.ZERO
-	if x_ratio > z_ratio:
-		local_hit = Vector3(signf(local_other.x) * half_width, 0.70, clampf(local_other.z, -half_length * 0.72, half_length * 0.72))
-	else:
-		local_hit = Vector3(clampf(local_other.x, -half_width * 0.82, half_width * 0.82), 0.70, signf(local_other.z) * half_length)
-	return car.to_global(local_hit)
-
-func _get_car_velocity_contact_point(car: RigidBody3D) -> Vector3:
-	var profile: Dictionary = CAR_CATALOG[clampi(int(car.get_meta("car_index", 0)), 0, CAR_CATALOG.size() - 1)]
-	var half_width := float(profile["width"]) * 0.5
-	var half_length := float(profile["length"]) * 0.5
-	var local_velocity := car.global_basis.inverse() * car.linear_velocity
-	var direction := local_velocity.normalized()
-	var local_hit := Vector3.ZERO
-	if absf(direction.x) > absf(direction.z):
-		local_hit = Vector3(signf(direction.x) * half_width, 0.70, direction.z * half_length * 0.55)
-	else:
-		local_hit = Vector3(direction.x * half_width * 0.55, 0.70, signf(direction.z) * half_length)
-	return car.to_global(local_hit)
-
-func _impact_damage(speed: float, threshold: float) -> float:
-	return clampf(pow(maxf(0.0, speed - threshold), 1.28) * 0.82, 0.0, 42.0)
-
-func _apply_car_damage(car: RigidBody3D, amount: float, impact_from: Vector3) -> void:
-	if car == player and developer_invulnerable: return
-	var durability := maxf(0.0, float(car.get_meta("durability", 100.0)) - amount)
-	car.set_meta("durability", durability)
-	var body_mesh := car.get_meta("body_mesh") as MeshInstance3D
-	var profile: Dictionary = CAR_CATALOG[clampi(int(car.get_meta("car_index", 0)), 0, CAR_CATALOG.size() - 1)]
-	var half_width := float(profile["width"]) * 0.5
-	var half_length := float(profile["length"]) * 0.5
-	var local_hit := car.to_local(impact_from)
-	# Choose the nearest body face so the dent is pushed inward from the actual impact side.
-	var x_ratio := absf(local_hit.x) / maxf(half_width, 0.01)
-	var z_ratio := absf(local_hit.z) / maxf(half_length, 0.01)
-	var impact_direction := Vector3.ZERO
-	var hit_center := Vector3.ZERO
-	if x_ratio > z_ratio:
-		impact_direction = Vector3(signf(local_hit.x), 0.0, 0.0)
-		hit_center = Vector3(signf(local_hit.x) * half_width, 0.70, clampf(local_hit.z, -half_length * 0.72, half_length * 0.72))
-	else:
-		impact_direction = Vector3(0.0, 0.0, signf(local_hit.z))
-		hit_center = Vector3(clampf(local_hit.x, -half_width * 0.82, half_width * 0.82), 0.70, signf(local_hit.z) * half_length)
-	if impact_direction.length_squared() < 0.5:
-		impact_direction = Vector3(0, 0, -1)
-	# Even moderate impacts leave a visible crease; harder hits create deeper crumpling.
-	var dent_depth := clampf(0.13 + amount * 0.045, 0.13, 0.92)
-	var nodes: Array = car.get_meta("structure_nodes", [])
-	var rest_nodes: Array = car.get_meta("structure_rest_nodes", [])
-	for i in range(mini(nodes.size(), rest_nodes.size())):
-		var rest: Vector3 = rest_nodes[i]
-		var influence := exp(-rest.distance_squared_to(hit_center) / 1.05)
-		var displacement := -impact_direction * dent_depth * influence
-		# Nearby structure points buckle slightly downward to form a shallow crumple pocket.
-		displacement.y -= dent_depth * influence * 0.18
-		nodes[i] = (nodes[i] as Vector3) + displacement
-	car.set_meta("structure_nodes", nodes)
-	_solve_structure_beams(car, 1)
-	# Deform the painted shell vertices directly as well as the soft-body lattice.
-	_apply_shell_impact_dent(car, hit_center, impact_direction, dent_depth)
-	var imported_model := car.get_meta("custom_model") as Node3D
-	if imported_model != null and is_instance_valid(imported_model):
-		_deform_imported_bmw(imported_model, impact_from, impact_direction, dent_depth)
-		if amount >= 12.0:
-			_damage_bmw_glass(imported_model, impact_from, amount)
-		if amount >= 15.0:
-			_try_detach_bmw_part(car, imported_model, impact_from, impact_direction)
-	for child in car.get_children():
-		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
-			var panel: MeshInstance3D = child
-			var rest_position: Vector3 = panel.get_meta("rest_position", panel.position)
-			var influence := exp(-rest_position.distance_squared_to(hit_center) / 2.0)
-			if influence > 0.05:
-				panel.position -= impact_direction * dent_depth * influence * 0.70
-				panel.position.y -= dent_depth * influence * 0.16
-				panel.scale *= Vector3(1.0 - dent_depth * influence * 0.10, 1.0 - dent_depth * influence * 0.07, 1.0 - dent_depth * influence * 0.10)
-	var zones: Array = car.get_meta("crumple_zones", [])
-	if zones.size() == 3:
-		var zone_index := 0 if local_hit.z < -half_length * 0.18 else (2 if local_hit.z > half_length * 0.18 else 1)
-		var zone := zones[zone_index] as CollisionShape3D
-		var zone_box := zone.shape as BoxShape3D
-		zone_box.size.z = maxf(0.65, zone_box.size.z - minf(amount * 0.0028, zone_box.size.z * 0.28))
-	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.62 and not car.get_meta("smoke_created", false): _create_engine_smoke(car)
-	if durability <= float(car.get_meta("max_durability", 100.0)) * 0.28 and not car.get_meta("fire_created", false): _create_engine_fire(car)
-	if durability <= 0.0: _destroy_car(car)
-
-
-func _damage_bmw_glass(model_root: Node3D, impact_from: Vector3, amount: float) -> void:
-	if amount < 12.0: return
-	var best: MeshInstance3D
-	var best_distance := INF
-	var stack: Array[Node] = [model_root]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children(): stack.append(child)
-		if not (node is MeshInstance3D): continue
-		var mesh_node := node as MeshInstance3D
-		if mesh_node.get_meta("bmw_glass_broken", false) or mesh_node.mesh == null: continue
-		var glass_match := str(mesh_node.name).to_lower().contains("glass") or str(mesh_node.name).to_lower().contains("window") or str(mesh_node.name).to_lower().contains("windshield")
-		for surface_index in mesh_node.mesh.get_surface_count():
-			var mat := mesh_node.get_active_material(surface_index)
-			if mat != null:
-				var mat_name := mat.resource_name.to_lower()
-				glass_match = glass_match or mat_name.contains("window") or mat_name.contains("glass") or mat_name.contains("two light gains darker")
-		if not glass_match: continue
-		var bounds := mesh_node.get_aabb()
-		var center := mesh_node.to_global(bounds.get_center())
-		var distance := center.distance_squared_to(impact_from)
-		if distance < best_distance:
-			best = mesh_node
-			best_distance = distance
-	if best == null: return
-	best.set_meta("bmw_glass_broken", true)
-	# Break the nearest pane out of the view rather than leaving an intact opaque window.
-	best.visible = false
-	print("BMW glass broken at impact: ", best.name)
-
-func _deform_imported_bmw(model_root: Node3D, impact_from: Vector3, impact_direction: Vector3, depth: float) -> void:
-	var stack: Array[Node] = [model_root]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children(): stack.append(child)
-		if not (node is MeshInstance3D): continue
-		var mesh_node := node as MeshInstance3D
-		if not (mesh_node.mesh is ArrayMesh): continue
-		var base_mesh := mesh_node.get_meta("bmw_damage_base_mesh") as ArrayMesh
-		if base_mesh == null:
-			base_mesh = (mesh_node.mesh as ArrayMesh).duplicate(true) as ArrayMesh
-			mesh_node.set_meta("bmw_damage_base_mesh", base_mesh)
-			var initial_offsets: Array = []
-			for surface_index in base_mesh.get_surface_count():
-				var source_arrays: Array = base_mesh.surface_get_arrays(surface_index)
-				var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
-				var zero_offsets := PackedVector3Array()
-				zero_offsets.resize(source_vertices.size())
-				for vertex_index in zero_offsets.size(): zero_offsets[vertex_index] = Vector3.ZERO
-				initial_offsets.append(zero_offsets)
-			mesh_node.set_meta("bmw_damage_offsets", initial_offsets)
-		var offsets_by_surface: Array = mesh_node.get_meta("bmw_damage_offsets", [])
-		if offsets_by_surface.size() != base_mesh.get_surface_count(): continue
-		var rebuilt := ArrayMesh.new()
-		var local_hit := mesh_node.to_local(impact_from)
-		var local_direction := (mesh_node.global_basis.inverse() * impact_direction).normalized()
-		for surface_index in base_mesh.get_surface_count():
-			var arrays: Array = base_mesh.surface_get_arrays(surface_index).duplicate(true)
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var offsets: PackedVector3Array = offsets_by_surface[surface_index]
-			for vertex_index in vertices.size():
-				var influence := exp(-vertices[vertex_index].distance_squared_to(local_hit) / 0.95)
-				if influence < 0.025: continue
-				var dent := -local_direction * depth * 1.65 * influence
-				dent.y -= depth * influence * 0.10
-				offsets[vertex_index] += dent
-				vertices[vertex_index] += offsets[vertex_index]
-			arrays[Mesh.ARRAY_VERTEX] = vertices
-			var normals := PackedVector3Array()
-			normals.resize(vertices.size())
-			for vertex_index in normals.size(): normals[vertex_index] = Vector3.ZERO
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			if indices.is_empty():
-				for triangle in range(0, vertices.size() - 2, 3):
-					var normal := (vertices[triangle + 1] - vertices[triangle]).cross(vertices[triangle + 2] - vertices[triangle]).normalized()
-					normals[triangle] += normal
-					normals[triangle + 1] += normal
-					normals[triangle + 2] += normal
-			else:
-				for triangle in range(0, indices.size() - 2, 3):
-					var a := indices[triangle]
-					var b := indices[triangle + 1]
-					var c := indices[triangle + 2]
-					var normal := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a]).normalized()
-					normals[a] += normal
-					normals[b] += normal
-					normals[c] += normal
-			for vertex_index in normals.size(): normals[vertex_index] = normals[vertex_index].normalized()
-			arrays[Mesh.ARRAY_NORMAL] = normals
-			rebuilt.add_surface_from_arrays(base_mesh.surface_get_primitive_type(surface_index), arrays)
-			var surface_material := base_mesh.surface_get_material(surface_index)
-			if surface_material != null: rebuilt.surface_set_material(surface_index, surface_material)
-			offsets_by_surface[surface_index] = offsets
-		mesh_node.mesh = rebuilt
-		mesh_node.set_meta("bmw_damage_offsets", offsets_by_surface)
-
-
-func _try_detach_bmw_part(car: RigidBody3D, model_root: Node3D, impact_from: Vector3, impact_direction: Vector3) -> void:
-	var candidates: Array[MeshInstance3D] = []
-	var stack: Array[Node] = [model_root]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children(): stack.append(child)
-		if not (node is MeshInstance3D): continue
-		var mesh_node := node as MeshInstance3D
-		if mesh_node.get_meta("bmw_part_detached", false): continue
-		var part_name := mesh_node.name.to_lower()
-		if part_name.contains("door") or part_name.contains("hood") or part_name.contains("bonnet") or part_name.contains("trunk") or part_name.contains("boot") or part_name.contains("bumper") or part_name.contains("mirror") or part_name.contains("front") and part_name.contains("fascia"):
-			candidates.append(mesh_node)
-	if candidates.is_empty(): return
-	var chosen: MeshInstance3D = candidates[0]
-	var chosen_bounds := chosen.get_aabb()
-	var closest_point := chosen.to_global(chosen_bounds.get_center())
-	var closest_distance := closest_point.distance_squared_to(impact_from)
-	for candidate in candidates:
-		var candidate_bounds := candidate.get_aabb()
-		var candidate_center := candidate.to_global(candidate_bounds.get_center())
-		var distance := candidate_center.distance_squared_to(impact_from)
-		if distance < closest_distance:
-			chosen = candidate
-			closest_distance = distance
-	chosen.set_meta("bmw_part_detached", true)
-	var original_transform := chosen.global_transform
-	var bounds := chosen.get_aabb()
-	var part := RigidBody3D.new()
-	part.name = "Detached_" + chosen.name
-	part.mass = 28.0
-	part.gravity_scale = 1.0
-	part.linear_damp = 0.08
-	part.angular_damp = 0.18
-	part.continuous_cd = true
-	part.collision_layer = 1
-	part.collision_mask = 1
-	var collider := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(maxf(bounds.size.x, 0.12), maxf(bounds.size.y, 0.12), maxf(bounds.size.z, 0.12))
-	collider.shape = shape
-	collider.position = bounds.position + bounds.size * 0.5
-	part.add_child(collider)
-	var scene_root := get_tree().current_scene
-	if scene_root == null: return
-	scene_root.add_child(part)
-	part.global_transform = original_transform
-	chosen.reparent(part, true)
-	part.linear_velocity = car.linear_velocity + impact_direction.normalized() * 5.5 + Vector3.UP * 3.5
-	part.angular_velocity = car.angular_velocity + Vector3(1.8, 2.4, 1.2)
-	print("BMW detachable part released: ", chosen.name)
-
-
-func _spawn_collision_sparks(car: RigidBody3D, impact_point: Vector3, impact_direction: Vector3, impact_speed: float) -> void:
-	if impact_speed < 7.0: return
-	var sparks := CPUParticles3D.new()
-	sparks.name = "CollisionSparks"
-	sparks.amount = 26
-	sparks.one_shot = true
-	sparks.explosiveness = 1.0
-	sparks.lifetime = 0.48
-	sparks.direction = (impact_direction + Vector3.UP * 0.35).normalized()
-	sparks.spread = 58.0
-	sparks.gravity = Vector3(0, -9.8, 0)
-	sparks.initial_velocity_min = 5.0
-	sparks.initial_velocity_max = 12.0
-	sparks.scale_amount_min = 0.035
-	sparks.scale_amount_max = 0.085
-	sparks.color = Color(1.0, 0.58, 0.12, 1.0)
-	var spark_mesh := BoxMesh.new()
-	spark_mesh.size = Vector3(0.025, 0.025, 0.12)
-	sparks.mesh = spark_mesh
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Color(1.0, 0.62, 0.16)
-	material.emission_enabled = true
-	material.emission = Color(1.0, 0.42, 0.06)
-	material.emission_energy_multiplier = 2.0
-	sparks.material_override = material
-	var scene_root := get_tree().current_scene
-	if scene_root == null: return
-	scene_root.add_child(sparks)
-	sparks.global_position = impact_point
-	sparks.emitting = true
-	sparks.finished.connect(sparks.queue_free)
-
-
-func _apply_shell_impact_dent(car: RigidBody3D, hit_center: Vector3, impact_direction: Vector3, depth: float) -> void:
-	var base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
-	if base.is_empty():
+	var relative_velocity := car.linear_velocity
+	if other is RigidBody3D and other != car:
+		relative_velocity -= (other as RigidBody3D).linear_velocity
+	var impact_speed := relative_velocity.length()
+	if impact_speed < 1.0:
 		return
-	var offsets: Array = car.get_meta("shell_damage_offsets", [])
-	if offsets.size() != base.size():
-		offsets.clear()
-		for vertex_index in base.size():
-			offsets.append(Vector3.ZERO)
-	# Push the actual painted perimeter vertices inward around the impact point.
-	for vertex_index in base.size():
-		var distance_squared := base[vertex_index].distance_squared_to(hit_center)
-		var influence := exp(-distance_squared / 0.34)
-		if influence < 0.025:
-			continue
-		var dent := -impact_direction * depth * influence
-		dent.y -= depth * influence * 0.10
-		offsets[vertex_index] = (offsets[vertex_index] as Vector3) + dent
-	car.set_meta("shell_damage_offsets", offsets)
-	_refresh_shell_from_nodes(car)
+	_play_crash_sound(car, impact_speed)
+	# Preserve raw contact telemetry for the future Nexlang engine adapter.
+	# No durability, deformation, detachment, destruction or damage effects run here.
+	var contacts: Array = car.get_meta("pending_crash_contacts", [])
+	contacts.append({
+		"relative_velocity": relative_velocity,
+		"impact_speed": impact_speed,
+		"other_id": other.get_instance_id(),
+		"other_position": other.global_position,
+		"timestamp": elapsed
+	})
+	if contacts.size() > 16:
+		contacts.pop_front()
+	car.set_meta("pending_crash_contacts", contacts)
 
-
-func _refresh_shell_from_nodes(car: RigidBody3D) -> void:
-	var body_mesh := car.get_meta("body_mesh") as MeshInstance3D
-	if not is_instance_valid(body_mesh): return
-	var base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
-	var nodes: Array = car.get_meta("structure_nodes", [])
-	var weights: Array = car.get_meta("shell_node_weights", [])
-	if base.is_empty() or weights.size() != base.size(): return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for vertex_index in base.size():
-		var mapping: Array = weights[vertex_index]
-		var indices: PackedInt32Array = mapping[0]
-		var factors: PackedFloat32Array = mapping[1]
-		var offset := Vector3.ZERO
-		for k in indices.size():
-			var node_index := indices[k]
-			if node_index >= 0 and node_index < nodes.size():
-				offset += ((nodes[node_index] as Vector3) - (car.get_meta("structure_rest_nodes")[node_index] as Vector3)) * factors[k]
-		var shell_offsets: Array = car.get_meta("shell_damage_offsets", [])
-		if shell_offsets.size() == base.size():
-			offset += shell_offsets[vertex_index] as Vector3
-		st.add_vertex(base[vertex_index] + offset)
-	st.generate_normals()
-	body_mesh.mesh = st.commit()
-	for child in car.get_children():
-		if child is MeshInstance3D and child != body_mesh and child.get_meta("deformable", false):
-			var panel := child as MeshInstance3D
-			var rest_position: Vector3 = panel.get_meta("rest_position", panel.position)
-			var rest_scale: Vector3 = panel.get_meta("rest_scale", panel.scale)
-			var panel_delta := _sample_node_deformation(nodes, car.get_meta("structure_rest_nodes", []), rest_position)
-			panel.position = rest_position + panel_delta
-			panel.scale = rest_scale * Vector3(
-				clampf(1.0 - absf(panel_delta.x) * 0.045, 0.72, 1.0),
-				clampf(1.0 - absf(panel_delta.y) * 0.045, 0.72, 1.0),
-				clampf(1.0 - absf(panel_delta.z) * 0.045, 0.72, 1.0)
-			)
-
-func _sample_node_deformation(nodes: Array, rest_nodes: Array, vertex: Vector3) -> Vector3:
-	var weighted := Vector3.ZERO
-	var total := 0.0
-	for i in range(mini(nodes.size(), rest_nodes.size())):
-		var rest: Vector3 = rest_nodes[i]
-		var d2 := rest.distance_squared_to(vertex)
-		if d2 > 1.2: continue
-		var weight := exp(-d2 * 3.2)
-		weighted += ((nodes[i] as Vector3) - rest) * weight
-		total += weight
-	return weighted / total if total > 0.0 else Vector3.ZERO
-
-func _create_engine_smoke(car: RigidBody3D) -> void:
-	car.set_meta("smoke_created", true)
-	var smoke := CPUParticles3D.new()
-	smoke.name = "EngineSmoke"
-	smoke.amount = 42
-	smoke.lifetime = 3.6
-	smoke.emitting = true
-	smoke.direction = Vector3.UP
-	smoke.spread = 18.0
-	smoke.gravity = Vector3(0, 0.8, 0)
-	smoke.initial_velocity_min = 0.25
-	smoke.initial_velocity_max = 1.4
-	smoke.scale_amount_min = 0.25
-	smoke.scale_amount_max = 0.9
-	smoke.color = Color(0.13, 0.14, 0.15, 0.66)
-	var puff := SphereMesh.new()
-	puff.radius = 0.22
-	puff.height = 0.44
-	smoke.mesh = puff
-	var smoke_material := StandardMaterial3D.new()
-	smoke_material.albedo_color = Color(0.13, 0.14, 0.15, 0.72)
-	smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smoke_material.roughness = 1.0
-	smoke.material_override = smoke_material
-	smoke.position = Vector3(0, 1.02, 0.62)
-	car.add_child(smoke)
-
-func _create_engine_fire(car: RigidBody3D) -> void:
-	car.set_meta("fire_created", true)
-	var flame := CPUParticles3D.new()
-	flame.name = "EngineFlames"
-	flame.amount = 24
-	flame.lifetime = 0.72
-	flame.emitting = true
-	flame.direction = Vector3.UP
-	flame.spread = 22.0
-	flame.gravity = Vector3(0, 1.4, 0)
-	flame.initial_velocity_min = 0.35
-	flame.initial_velocity_max = 2.3
-	flame.scale_amount_min = 0.13
-	flame.scale_amount_max = 0.42
-	flame.color = Color(1.0, 0.22, 0.025, 0.88)
-	var flame_mesh := SphereMesh.new()
-	flame_mesh.radius = 0.18
-	flame_mesh.height = 0.36
-	flame.mesh = flame_mesh
-	var flame_material := StandardMaterial3D.new()
-	flame_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flame_material.albedo_color = Color(1.0, 0.20, 0.015)
-	flame_material.emission_enabled = true
-	flame_material.emission = Color(1.0, 0.12, 0.005)
-	flame_material.emission_energy_multiplier = 2.2
-	flame.material_override = flame_material
-	flame.position = Vector3(0, 0.90, 0.62)
-	car.add_child(flame)
-	var fire_light := OmniLight3D.new()
-	fire_light.light_color = Color(1.0, 0.24, 0.035)
-	fire_light.light_energy = 1.2
-	fire_light.omni_range = 5.0
-	fire_light.position = Vector3(0, 1.0, 0.55)
-	car.add_child(fire_light)
-
-func _destroy_car(car: RigidBody3D) -> void:
-	if car.get_meta("wrecked", false):
-		return
-	car.set_meta("wrecked", true)
-	car.set_meta("durability", 0.0)
-	car.freeze = true
-	var wreck_mat := StandardMaterial3D.new()
-	wreck_mat.albedo_color = Color(0.075, 0.068, 0.062)
-	wreck_mat.metallic = 0.12
-	wreck_mat.roughness = 0.98
-	for child in car.get_children():
-		if child is MeshInstance3D:
-			child.material_override = wreck_mat
-	var smoke_burst := CPUParticles3D.new()
-	smoke_burst.name = "WreckSmoke"
-	smoke_burst.amount = 58
-	smoke_burst.one_shot = true
-	smoke_burst.explosiveness = 0.92
-	smoke_burst.lifetime = 4.6
-	smoke_burst.emitting = true
-	smoke_burst.direction = Vector3.UP
-	smoke_burst.spread = 28.0
-	smoke_burst.gravity = Vector3(0, 1.2, 0)
-	smoke_burst.initial_velocity_min = 1.0
-	smoke_burst.initial_velocity_max = 3.6
-	smoke_burst.scale_amount_min = 0.65
-	smoke_burst.scale_amount_max = 1.65
-	smoke_burst.color = Color(0.105, 0.095, 0.085, 0.82)
-	var smoke_mesh := SphereMesh.new()
-	smoke_mesh.radius = 0.42
-	smoke_mesh.height = 0.84
-	smoke_burst.mesh = smoke_mesh
-	var wreck_smoke_material := StandardMaterial3D.new()
-	wreck_smoke_material.albedo_color = Color(0.11, 0.10, 0.09, 0.78)
-	wreck_smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wreck_smoke_material.roughness = 1.0
-	smoke_burst.material_override = wreck_smoke_material
-	smoke_burst.position = Vector3(0, 0.85, 0)
-	car.add_child(smoke_burst)
-	var fire_burst := CPUParticles3D.new()
-	fire_burst.name = "WreckFireBurst"
-	fire_burst.amount = 34
-	fire_burst.one_shot = true
-	fire_burst.explosiveness = 1.0
-	fire_burst.lifetime = 0.72
-	fire_burst.emitting = true
-	fire_burst.direction = Vector3.UP
-	fire_burst.spread = 180.0
-	fire_burst.gravity = Vector3(0, -5.0, 0)
-	fire_burst.initial_velocity_min = 3.5
-	fire_burst.initial_velocity_max = 9.0
-	fire_burst.scale_amount_min = 0.15
-	fire_burst.scale_amount_max = 0.46
-	fire_burst.color = Color(1.0, 0.25, 0.025, 0.92)
-	var fire_mesh := SphereMesh.new()
-	fire_mesh.radius = 0.13
-	fire_mesh.height = 0.26
-	fire_burst.mesh = fire_mesh
-	var wreck_fire_material := StandardMaterial3D.new()
-	wreck_fire_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	wreck_fire_material.albedo_color = Color(1.0, 0.16, 0.01)
-	wreck_fire_material.emission_enabled = true
-	wreck_fire_material.emission = Color(1.0, 0.12, 0.005)
-	wreck_fire_material.emission_energy_multiplier = 2.6
-	fire_burst.material_override = wreck_fire_material
-	fire_burst.position.y = 0.65
-	car.add_child(fire_burst)
-	var sparks := CPUParticles3D.new()
-	sparks.name = "WreckSparks"
-	sparks.amount = 22
-	sparks.one_shot = true
-	sparks.explosiveness = 1.0
-	sparks.lifetime = 0.68
-	sparks.emitting = true
-	sparks.direction = Vector3.UP
-	sparks.spread = 180.0
-	sparks.gravity = Vector3(0, -10.0, 0)
-	sparks.initial_velocity_min = 7.0
-	sparks.initial_velocity_max = 15.0
-	sparks.scale_amount_min = 0.45
-	sparks.scale_amount_max = 0.95
-	sparks.color = Color(1.0, 0.65, 0.16, 1.0)
-	var spark_mesh := BoxMesh.new()
-	spark_mesh.size = Vector3(0.045, 0.045, 0.20)
-	sparks.mesh = spark_mesh
-	var spark_material := StandardMaterial3D.new()
-	spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	spark_material.albedo_color = Color(1.0, 0.64, 0.12)
-	spark_material.emission_enabled = true
-	spark_material.emission = Color(1.0, 0.42, 0.05)
-	spark_material.emission_energy_multiplier = 1.8
-	sparks.material_override = spark_material
-	sparks.position.y = 0.65
-	car.add_child(sparks)
-	var flash := OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.20, 0.025)
-	flash.light_energy = 7.0
-	flash.omni_range = 12.0
-	flash.position.y = 1.0
-	car.add_child(flash)
-	var tween := create_tween()
-	tween.tween_property(flash, "light_energy", 0.0, 0.72)
-	tween.tween_callback(flash.queue_free)
-	if car == player and current_mode == "FREE DRIVE":
-		if is_instance_valid(free_drive_restart_button): free_drive_restart_button.visible = true
-		return
-	if car in opponents:
-		opponents.erase(car)
-		_update_opponent_counter()
