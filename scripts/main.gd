@@ -3565,7 +3565,7 @@ func _restart_current_mode() -> void:
 	_start_game(mode)
 
 func _on_car_integrate_forces(state: PhysicsDirectBodyState3D, car: RigidBody3D) -> void:
-	if not is_instance_valid(car) or not is_instance_valid(crash_engine_bridge):
+	if not is_instance_valid(car):
 		return
 
 	var strongest_impact_speed := 0.0
@@ -3596,15 +3596,16 @@ func _on_car_integrate_forces(state: PhysicsDirectBodyState3D, car: RigidBody3D)
 			continue
 
 		strongest_impact_speed = maxf(strongest_impact_speed, impact_speed)
-		crash_engine_bridge.submit_contact(
-			car.get_instance_id(),
-			other.get_instance_id(),
-			local_contact_point,
-			local_contact_normal,
-			relative_velocity_local,
-			elapsed,
-			contact_impulse
-		)
+		if is_instance_valid(crash_engine_bridge):
+			crash_engine_bridge.submit_contact(
+				car.get_instance_id(),
+				other.get_instance_id(),
+				local_contact_point,
+				local_contact_normal,
+				relative_velocity_local,
+				elapsed,
+				contact_impulse
+			)
 
 	if strongest_impact_speed >= 6.0 and crash_audio_cooldown <= 0.0:
 		_play_crash_sound(car, strongest_impact_speed)
