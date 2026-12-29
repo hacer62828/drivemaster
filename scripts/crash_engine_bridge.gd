@@ -52,7 +52,8 @@ func submit_contact(
 	contact_point: Vector3,
 	contact_normal: Vector3,
 	relative_velocity: Vector3,
-	simulation_time: float
+	simulation_time: float,
+	impulse_estimate: float = 0.0
 ) -> void:
 	var normalized_normal := Vector3.ZERO
 	if contact_normal.length_squared() > NORMAL_EPSILON_SQUARED:
@@ -66,6 +67,7 @@ func submit_contact(
 		"normal": normalized_normal,
 		"relative_velocity": relative_velocity,
 		"relative_speed": relative_velocity.length(),
+		"impulse_estimate": maxf(impulse_estimate, 0.0),
 		"simulation_time": simulation_time
 	}
 	next_contact_id += 1
@@ -90,7 +92,8 @@ func _forward_contact(event: Dictionary) -> void:
 		event["point"],
 		event["normal"],
 		event["relative_velocity"],
-		event["simulation_time"]
+		event["simulation_time"],
+		event["impulse_estimate"]
 	)
 	native_contacts_forwarded += 1
 
