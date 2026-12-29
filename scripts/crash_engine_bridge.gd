@@ -1,26 +1,50 @@
 extends RefCounted
 class_name DriveMasterCrashEngineBridge
 
-## Godot-side adapter for the future Nexlang native crash engine.
-## No damage or deformation is calculated in this GDScript adapter.
+## Godot-side transport and diagnostics adapter for the Nexlang crash engine.
+## This script does not calculate impact response, damage, deformation or detachment.
 
 const EXTENSION_PATH := "res://bin/drivemaster_crash_engine.gdextension"
 const MAX_QUEUED_CONTACTS := 256
+const NORMAL_EPSILON_SQUARED := 0.000001
 
 var queued_contacts: Array[Dictionary] = []
 var engine_instance: Object
 var engine_status := "NEXLANG ENGINE NOT BUILT — CONTACTS BUFFERED ONLY"
+var next_contact_id: int = 1
+var total_contacts_submitted: int = 0
+var native_contacts_forwarded: int = 0
+var contacts_dropped_from_queue: int = 0
 
 func initialize() -> void:
-	if FileAccess.file_exists(EXTENSION_PATH):
-		var load_status = GDExtensionManager.load_extension(EXTENSION_PATH)
-		if load_status == GDExtensionManager.LOAD_STATUS_OK and ClassDB.class_exists("DriveMasterCrashEngine"):
-			engine_instance = ClassDB.instantiate("DriveMasterCrashEngine")
-			engine_status = "NEXLANG CRASH ENGINE LOADED"
-			return
-		engine_status = "CRASH ENGINE EXTENSION FOUND BUT FAILED TO LOAD"
-	else:
+	if not FileAccess.file_exists(EXTENSION_PATH):
+		engine_instance = null
 		engine_status = "NEXLANG ENGINE NOT BUILT — CONTACTS BUFFERED ONLY"
+		return
+
+	var load_status: int = GDExtensionManager.load_extension(EXTENSION_PATH)
+	if load_status != GDExtensionManager.LOAD_STATUS_OK:
+		engine_instance = null
+		engine_status = "CRASH ENGINE EXTENSION FAILED TO LOAD"
+		push_warning(engine_status)
+		return
+
+	if not ClassDB.class_exists("DriveMasterCrashEngine"):
+		engine_instance = null
+		engine_status = "EXTENSION LOADED WITHOUT DriveMasterCrashEngine CLASS"
+		push_warning(engine_status)
+		return
+
+	var candidate: Object = ClassDB.instantiate("DriveMasterCrashEngine")
+	if candidate == null or not candidate.has_method("submit_contact"):
+		engine_instance = null
+		engine_status = "CRASH ENGINE CLASS DOES NOT EXPOSE submit_contact"
+		push_warning(engine_status)
+		return
+
+	engine_instance = candidate
+	engine_status = "NEXLANG CRASH ENGINE LOADED"
+	_forward_buffered_contacts()
 
 func submit_contact(
 	vehicle_id: int,
@@ -30,34 +54,66 @@ func submit_contact(
 	relative_velocity: Vector3,
 	simulation_time: float
 ) -> void:
+	var normalized_normal := Vector3.ZERO
+	if contact_normal.length_squared() > NORMAL_EPSILON_SQUARED:
+		normalized_normal = contact_normal.normalized()
+
 	var event := {
+		"contact_id": next_contact_id,
 		"vehicle_id": vehicle_id,
 		"other_id": other_id,
 		"point": contact_point,
-		"normal": contact_normal.normalized(),
+		"normal": normalized_normal,
 		"relative_velocity": relative_velocity,
 		"relative_speed": relative_velocity.length(),
 		"simulation_time": simulation_time
 	}
+	next_contact_id += 1
+	total_contacts_submitted += 1
 	queued_contacts.append(event)
+
 	if queued_contacts.size() > MAX_QUEUED_CONTACTS:
 		queued_contacts.pop_front()
+		contacts_dropped_from_queue += 1
 
 	if is_instance_valid(engine_instance):
-		engine_instance.call(
-			"submit_contact",
-			vehicle_id,
-			other_id,
-			contact_point,
-			contact_normal.normalized(),
-			relative_velocity,
-			simulation_time
-		)
+		_forward_contact(event)
+
+func _forward_contact(event: Dictionary) -> void:
+	if not is_instance_valid(engine_instance) or not engine_instance.has_method("submit_contact"):
+		return
+	engine_instance.call(
+		"submit_contact",
+		event["contact_id"],
+		event["vehicle_id"],
+		event["other_id"],
+		event["point"],
+		event["normal"],
+		event["relative_velocity"],
+		event["simulation_time"]
+	)
+	native_contacts_forwarded += 1
+
+func _forward_buffered_contacts() -> void:
+	if not is_instance_valid(engine_instance):
+		return
+	for event in queued_contacts:
+		_forward_contact(event)
 
 func get_status() -> String:
 	return engine_status
 
+func get_diagnostics() -> Dictionary:
+	return {
+		"status": engine_status,
+		"native_loaded": is_instance_valid(engine_instance),
+		"contacts_submitted": total_contacts_submitted,
+		"contacts_forwarded": native_contacts_forwarded,
+		"contacts_dropped_from_queue": contacts_dropped_from_queue,
+		"queued_contacts": queued_contacts.size()
+	}
+
 func drain_contacts() -> Array[Dictionary]:
-	var result := queued_contacts.duplicate()
+	var result := queued_contacts.duplicate(true)
 	queued_contacts.clear()
 	return result
