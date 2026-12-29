@@ -18,6 +18,7 @@ const CAR_CATALOG = [
 ]
 
 var player: RigidBody3D
+var crash_engine_bridge: DriveMasterCrashEngineBridge
 var opponents: Array[RigidBody3D] = []
 var touch_points: Dictionary = {}
 var touch_accel := false
@@ -127,6 +128,8 @@ func _ready() -> void:
 	_load_progress()
 	_build_intro()
 	_setup_audio()
+	crash_engine_bridge = DriveMasterCrashEngineBridge.new()
+	crash_engine_bridge.initialize()
 
 func _process(delta: float) -> void:
 	if not game_started and is_instance_valid(preview_car):
