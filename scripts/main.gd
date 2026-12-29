@@ -71,18 +71,7 @@ var city_tile_visibility_radius := INF
 var city_mesh_visibility_distance := 0.0
 var game_result_shown := false
 var derby_round_active := false
-var developer_invulnerable := false
 var developer_ai_enabled := true
-var node_tools_enabled := false
-var grabbed_node_index := -1
-var grabbed_node_car: RigidBody3D
-var grab_plane := Plane()
-var grabbed_node_velocity := Vector3.ZERO
-var grabbed_node_last_tick_ms := 0
-var node_debug_update_timer := 0.0
-var node_debug_mesh: MultiMeshInstance3D
-var node_beam_mesh: MeshInstance3D
-var free_drive_restart_button: Button
 var game_ui_layer: CanvasLayer
 var wallet := 0
 var owned_cars: Array = [0]
@@ -616,7 +605,6 @@ func _build_developer_lab() -> void:
 	gameplay_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
 	panel.add_child(gameplay_heading)
 	_dev_add_button(panel, "SPAWN TEST OPPONENT", Vector2(38, 174), _dev_spawn_opponent)
-	_dev_add_button(panel, "REPAIR PLAYER CAR", Vector2(38, 238), _dev_repair_player)
 	_dev_add_button(panel, "RESET PLAYER POSITION", Vector2(38, 302), _dev_reset_player)
 	_dev_add_button(panel, "ADD $10,000", Vector2(38, 366), _dev_add_cash)
 	var ai_button := Button.new()
@@ -1181,9 +1169,9 @@ func _build_garage() -> void:
 	kit_button.disabled = not is_owned
 	kit_button.pressed.connect(_cycle_garage_custom.bind("kit", 1))
 	panel.add_child(kit_button)
-	var upgrade_names := ["ENGINE", "HANDLING", "ARMOR"]
+	var upgrade_names := ["ENGINE", "HANDLING"]
 	var upgrade_kinds := ["engine", "handling"]
-	var upgrade_x := [18.0, 278.0, 538.0]
+	var upgrade_x := [18.0, 278.0]
 	for i in range(upgrade_kinds.size()):
 		var kind: String = upgrade_kinds[i]
 		var level := int(levels[kind])
@@ -1293,8 +1281,6 @@ func _upgrade_cost(kind: String, level: int) -> int:
 	var base := 3500
 	if kind == "handling":
 		base = 3000
-	elif kind == "armor":
-		base = 4000
 	return base * (level + 1)
 
 func _get_paint_index(index: int) -> int:
@@ -2917,7 +2903,6 @@ func _restart_free_drive() -> void:
 	player = _make_car("PlayerCar", profile["paint"], free_drive_spawn_position, true, index)
 	player.rotation.y = free_drive_spawn_yaw
 	old_car.queue_free()
-	if is_instance_valid(free_drive_restart_button): free_drive_restart_button.visible = false
 	_end_node_grab()
 
 func _create_body_shell(width: float, length: float) -> ArrayMesh:
@@ -3301,21 +3286,6 @@ func _build_ui() -> void:
 	count_label.add_theme_font_size_override("font_size", 16)
 	layer.add_child(count_label)
 	if current_mode == "FREE DRIVE":
-		var nodes_button := Button.new()
-		nodes_button.text = "NODES  ·  OFF"
-		nodes_button.position = Vector2(665, 22)
-		nodes_button.size = Vector2(150, 44)
-		nodes_button.pressed.connect(_toggle_node_tools)
-		layer.add_child(nodes_button)
-		var restart := Button.new()
-		restart.text = "RESTART DRIVE"
-		restart.position = Vector2(475, 280)
-		restart.size = Vector2(330, 76)
-		restart.visible = false
-		restart.add_theme_font_size_override("font_size", 26)
-		restart.pressed.connect(_restart_free_drive)
-		layer.add_child(restart)
-		free_drive_restart_button = restart
 	if current_mode == "DERBY":
 		var counter_panel := ColorRect.new()
 		counter_panel.color = Color(0.025, 0.03, 0.035, 0.76)
@@ -3627,7 +3597,7 @@ func _on_car_collision(other: Node, car: RigidBody3D) -> void:
 		return
 	_play_crash_sound(car, impact_speed)
 	# Preserve raw contact telemetry for the future Nexlang engine adapter.
-	# No durability, deformation, detachment, destruction or damage effects run here.
+	# Raw collision telemetry is queued for the future Nexlang engine adapter.
 	var contacts: Array = car.get_meta("pending_crash_contacts", [])
 	contacts.append({
 		"relative_velocity": relative_velocity,
