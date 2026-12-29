@@ -54,3 +54,8 @@ The following public pages/videos were reviewed for high-level visual and featur
 - Recent gameplay: https://www.youtube.com/watch?v=rmlnCyt_26Q
 
 This is an independent prototype and does not include proprietary source code or extracted assets from Demolition Derby 2.
+
+
+## Crash physics engine
+
+The advanced crash simulation is being developed in the separate [DriveMaster Crash Engine](https://github.com/hacer62828/drivemaster-crash-engine) repository, with its simulation core planned in Nexlang. See [the integration plan](docs/crash-engine-integration.md). The current GDScript damage system remains active until a compiled Nexlang engine and Godot adapter are available and verified.
