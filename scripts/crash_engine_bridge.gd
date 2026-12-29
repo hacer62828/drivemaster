@@ -63,9 +63,9 @@ func submit_contact(
 		"contact_id": next_contact_id,
 		"vehicle_id": vehicle_id,
 		"other_id": other_id,
-		"point": contact_point,
-		"normal": normalized_normal,
-		"relative_velocity": relative_velocity,
+		"point_local": contact_point,
+		"normal_local": normalized_normal,
+		"relative_velocity_local": relative_velocity,
 		"relative_speed": relative_velocity.length(),
 		"impulse_estimate": maxf(impulse_estimate, 0.0),
 		"simulation_time": simulation_time
