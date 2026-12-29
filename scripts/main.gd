@@ -12,9 +12,9 @@ const STEER_ACCEL := 11.5
 const AI_STEER_RATE := 2.05
 const AI_STEER_ACCEL := 8.5
 const CAR_CATALOG = [
-	{"name":"BMW M4 (CUSTOM)","price":45000,"tier":"SPECIAL / CUSTOM","class":"CUSTOM BMW COUPE","paint":Color(0.12,0.16,0.22),"width":1.98,"length":4.78,"cabin_width":1.50,"cabin_length":1.62,"cabin_height":0.52,"max_speed":42.0,"acceleration":29.0,"handling":2.85,"durability":460.0,"mass":1580.0},
-	{"name":"BMW M4 GT3","price":85000,"tier":"GT3 / TRACK","class":"BMW M4 GT3 RACE CAR","paint":Color(0.82,0.84,0.88),"width":2.04,"length":4.92,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.50,"max_speed":49.0,"acceleration":33.0,"handling":3.35,"durability":430.0,"mass":1250.0},
-	{"name":"2009 SSC ULTIMATE AERO TT","price":120000,"tier":"HYPERCAR / 2009","class":"SSC ULTIMATE AERO HYPERCAR","paint":Color(0.66,0.69,0.73),"width":1.99,"length":4.47,"cabin_width":1.50,"cabin_length":1.68,"cabin_height":0.48,"max_speed":56.0,"acceleration":36.0,"handling":3.25,"durability":420.0,"mass":1247.0}
+	{"name":"BMW M4 (CUSTOM)","price":45000,"tier":"SPECIAL / CUSTOM","class":"CUSTOM BMW COUPE","paint":Color(0.12,0.16,0.22),"width":1.98,"length":4.78,"cabin_width":1.50,"cabin_length":1.62,"cabin_height":0.52,"max_speed":42.0,"acceleration":29.0,"handling":2.85,"mass":1580.0},
+	{"name":"BMW M4 GT3","price":85000,"tier":"GT3 / TRACK","class":"BMW M4 GT3 RACE CAR","paint":Color(0.82,0.84,0.88),"width":2.04,"length":4.92,"cabin_width":1.52,"cabin_length":1.72,"cabin_height":0.50,"max_speed":49.0,"acceleration":33.0,"handling":3.35,"mass":1250.0},
+	{"name":"2009 SSC ULTIMATE AERO TT","price":120000,"tier":"HYPERCAR / 2009","class":"SSC ULTIMATE AERO HYPERCAR","paint":Color(0.66,0.69,0.73),"width":1.99,"length":4.47,"cabin_width":1.50,"cabin_length":1.68,"cabin_height":0.48,"max_speed":56.0,"acceleration":36.0,"handling":3.25,"mass":1247.0}
 ]
 
 var player: RigidBody3D
@@ -191,26 +191,6 @@ func _input(event: InputEvent) -> void:
 			return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and game_started:
 		_toggle_player_headlights()
-	if node_tools_enabled and current_mode == "FREE DRIVE":
-		var upper_limit := get_viewport().get_visible_rect().size.y * 0.68
-		if event is InputEventScreenTouch and event.pressed and event.position.y < upper_limit:
-			_begin_node_grab(event.position)
-			return
-		elif event is InputEventScreenTouch and not event.pressed and grabbed_node_index >= 0:
-			_end_node_grab()
-			return
-		elif event is InputEventScreenDrag and grabbed_node_index >= 0:
-			_drag_grabbed_node(event.position)
-			return
-		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.position.y < upper_limit:
-			_begin_node_grab(event.position)
-			return
-		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and grabbed_node_index >= 0:
-			_end_node_grab()
-			return
-		elif event is InputEventMouseMotion and grabbed_node_index >= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			_drag_grabbed_node(event.position)
-			return
 	if vr_preview_active:
 		if event is InputEventScreenDrag and bool(vr_preview_settings.get("head_look", true)):
 			vr_preview_yaw = clampf(vr_preview_yaw - event.relative.x * 0.12, -65.0, 65.0)
@@ -407,7 +387,7 @@ func _build_intro() -> void:
 	center.add_child(logo)
 
 	var intro := Label.new()
-	intro.text = "A super-realistic derby game. Beautiful scenery, lots of cars, races and derbies. A free-drive mode where you can explore beautiful cities and landscapes while still being able to collide. Satisfying vehicle damage and soft-body-inspired physics.\n\nCars must be unlocked with event winnings. Win races and derbies to earn money, then spend it upgrading your cars.\n\nDrive against intelligent AI when you want company, or race and play with friends in online multiplayer. Chat with other players in-game and play together across Windows, Android and Linux. Multiplayer requires an internet connection. macOS is not supported."
+	intro.text = "A super-realistic derby game. Beautiful scenery, lots of cars, races and derbies. A free-drive mode where you can explore beautiful cities and landscapes while still being able to collide. Real-time vehicle collisions.\n\nCars must be unlocked with event winnings. Win races and derbies to earn money, then spend it upgrading your cars.\n\nDrive against intelligent AI when you want company, or race and play with friends in online multiplayer. Chat with other players in-game and play together across Windows, Android and Linux. Multiplayer requires an internet connection. macOS is not supported."
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	intro.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -648,15 +628,6 @@ func _build_developer_lab() -> void:
 		ai_button.text = "AI DRIVING  ·  %s" % ("ON" if developer_ai_enabled else "OFF")
 	)
 	panel.add_child(ai_button)
-	var damage_button := Button.new()
-	damage_button.text = "PLAYER DAMAGE  ·  %s" % ("OFF" if developer_invulnerable else "ON")
-	damage_button.position = Vector2(38, 494)
-	damage_button.size = Vector2(490, 52)
-	damage_button.pressed.connect(func():
-		developer_invulnerable = not developer_invulnerable
-		damage_button.text = "PLAYER DAMAGE  ·  %s" % ("OFF" if developer_invulnerable else "ON")
-	)
-	panel.add_child(damage_button)
 	var debug_heading := Label.new()
 	debug_heading.text = "LIVE DIAGNOSTICS"
 	debug_heading.position = Vector2(590, 124)
@@ -706,15 +677,6 @@ func _dev_spawn_opponent() -> void:
 	if current_mode == "DERBY":
 		derby_round_active = true
 	_update_opponent_counter()
-
-func _dev_repair_player() -> void:
-	if not is_instance_valid(player):
-		return
-	player.set_meta("durability", player.get_meta("max_durability", 100.0))
-	player.set_meta("wrecked", false)
-	for child in player.get_children():
-		if child.name in ["EngineSmoke", "EngineFlames", "WreckSmoke", "WreckFireBurst", "WreckSparks"]:
-			child.queue_free()
 
 func _dev_reset_player() -> void:
 	if not is_instance_valid(player):
@@ -1163,7 +1125,7 @@ func _build_garage() -> void:
 		chosen["class"],
 		int((float(chosen["max_speed"]) + int(levels["engine"]) * 1.5) * 3.6),
 		float(chosen["handling"]) + int(levels["handling"]) * 0.20,
-		int(float(chosen["durability"]) * (1.0 + int(levels["armor"]) * 0.14))
+		0
 	]
 	stats.position = Vector2(18, 344)
 	stats.size = Vector2(760, 28)
@@ -1220,7 +1182,7 @@ func _build_garage() -> void:
 	kit_button.pressed.connect(_cycle_garage_custom.bind("kit", 1))
 	panel.add_child(kit_button)
 	var upgrade_names := ["ENGINE", "HANDLING", "ARMOR"]
-	var upgrade_kinds := ["engine", "handling", "armor"]
+	var upgrade_kinds := ["engine", "handling"]
 	var upgrade_x := [18.0, 278.0, 538.0]
 	for i in range(upgrade_kinds.size()):
 		var kind: String = upgrade_kinds[i]
@@ -1320,7 +1282,7 @@ func _format_cash(amount: int) -> String:
 	return formatted
 
 func _get_upgrade_levels(index: int) -> Dictionary:
-	var defaults := {"engine": 0, "handling": 0, "armor": 0}
+	var defaults := {"engine": 0, "handling": 0}
 	var raw: Variant = car_upgrades.get(str(index), {})
 	if raw is Dictionary:
 		for kind in defaults.keys():
@@ -1454,9 +1416,6 @@ func _start_game(mode: String) -> void:
 	cockpit_view = false
 	camera_view_mode = 0
 	camera_mode_buttons.clear()
-	node_tools_enabled = false
-	grabbed_node_index = -1
-	node_debug_mesh = null
 	node_beam_mesh = null
 	free_drive_restart_button = null
 	game_camera = null
@@ -1495,7 +1454,6 @@ func _start_game(mode: String) -> void:
 	_set_loading_status("STARTING CAMERA AND CONTROLS")
 	_build_camera()
 	_build_ui()
-	if current_mode == "FREE DRIVE": _create_node_debug_visuals()
 	await get_tree().process_frame
 	var loading_screen := screen_layer.get_node_or_null("LoadingScreen")
 	if is_instance_valid(loading_screen):
@@ -1510,7 +1468,6 @@ func _physics_process(delta: float) -> void:
 		_update_city_runtime_visibility()
 	_update_camera(delta)
 	_update_hud()
-	_update_node_debug_visuals()
 	if developer_ai_enabled:
 		for rival in opponents.duplicate():
 			if is_instance_valid(rival):
@@ -2144,8 +2101,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	car.max_contacts_reported = 12
 	car.collision_layer = 1
 	car.collision_mask = 1
-	# Garage previews are visual-only: do not build a damage lattice, chassis
-	# colliders, or the hundreds of procedural parts used by driven vehicles.
+	# Garage previews are visual-only and do not create physics colliders.
 	if parent != null:
 		car.freeze = true
 		car.gravity_scale = 0.0
@@ -2195,7 +2151,7 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 	body_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	car.add_child(body_mesh)
 	car.set_meta("body_mesh", body_mesh)
-	var upgrade_levels := _get_upgrade_levels(profile_index) if is_player else {"engine": 0, "handling": 0, "armor": 0}
+	var upgrade_levels := _get_upgrade_levels(profile_index) if is_player else {"engine": 0, "handling": 0}
 	var engine_level := int(upgrade_levels.get("engine", 0))
 	var handling_level := int(upgrade_levels.get("handling", 0))
 	car.set_meta("top_speed", float(profile["max_speed"]) + float(engine_level) * 1.5)
@@ -2953,316 +2909,6 @@ func _configure_imported_car_glass(model_root: Node3D) -> int:
 	return configured
 
 
-func _generate_car_structure(car: RigidBody3D, width: float, length: float, cabin_width: float, cabin_length: float, cabin_height: float) -> void:
-	var nodes: Array[Vector3] = []
-	var beams: Array[Vector2i] = []
-	var longitudinal_steps := 16
-	var lateral_steps := 7
-	var vertical_steps := 5
-	var plane_size := lateral_steps * vertical_steps
-	var roof_y := 1.12 + cabin_height * 0.88
-	for z_index in range(longitudinal_steps):
-		var t := float(z_index) / float(longitudinal_steps - 1)
-		var z := lerpf(-length * 0.48, length * 0.48, t)
-		var end_taper := 0.91 + 0.09 * sin(PI * t)
-		var body_half := width * 0.5 * end_taper
-		var inside_cabin := absf(z) <= cabin_length * 0.53
-		for x_index in range(lateral_steps):
-			var side := lerpf(-1.0, 1.0, float(x_index) / float(lateral_steps - 1))
-			for y_index in range(vertical_steps):
-				var half_span := body_half
-				var y := 0.0
-				match y_index:
-					0:
-						half_span = body_half * 0.82
-						y = 0.43
-					1:
-						half_span = body_half * 0.96
-						y = 0.59
-					2:
-						half_span = body_half
-						y = 0.80
-					3:
-						half_span = cabin_width * 0.50 if inside_cabin else body_half * 0.70
-						y = 1.12 if inside_cabin else 0.85
-					4:
-						half_span = cabin_width * 0.46 if inside_cabin else body_half * 0.52
-						y = roof_y if inside_cabin else 0.88
-				nodes.append(Vector3(side * half_span, y, z))
-	# Connect the lattice in all three axes and brace each cell diagonally.
-	# This keeps the roof, cabin sides, sills and front/rear crumple sections linked.
-	for z_index in range(longitudinal_steps):
-		for x_index in range(lateral_steps):
-			for y_index in range(vertical_steps):
-				var index := z_index * plane_size + x_index * vertical_steps + y_index
-				if z_index + 1 < longitudinal_steps:
-					beams.append(Vector2i(index, index + plane_size))
-				if x_index + 1 < lateral_steps:
-					beams.append(Vector2i(index, index + vertical_steps))
-				if y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + 1))
-				if x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + vertical_steps + 1))
-				if z_index + 1 < longitudinal_steps and y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + plane_size + 1))
-				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps:
-					beams.append(Vector2i(index, index + plane_size + vertical_steps))
-				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + plane_size + vertical_steps + 1))
-	car.set_meta("structure_rest_nodes", nodes.duplicate())
-	car.set_meta("structure_nodes", nodes)
-	car.set_meta("structure_beams", beams)
-	car.set_meta("structure_beam_lengths", _measure_structure_beams(nodes, beams))
-	var shell_base: PackedVector3Array = car.get_meta("shell_base_vertices", PackedVector3Array())
-	car.set_meta("shell_node_weights", _build_shell_node_weights(nodes, shell_base))
-
-
-
-func _generate_bmw_structure_from_model(car: RigidBody3D, model_root: Node3D, max_samples_per_surface: int = 1400) -> void:
-	# Place structural sample nodes on the imported BMW's actual mesh silhouette.
-	var surface_points: Array[Vector3] = []
-	var stack: Array[Node] = [model_root]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children(): stack.append(child)
-		if not (node is MeshInstance3D): continue
-		var mesh_node := node as MeshInstance3D
-		if mesh_node.mesh == null: continue
-		for surface_index in mesh_node.mesh.get_surface_count():
-			var arrays: Array = mesh_node.mesh.surface_get_arrays(surface_index)
-			if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null: continue
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var stride := maxi(1, int(ceil(float(vertices.size()) / float(maxi(1, max_samples_per_surface)))))
-			for vertex_index in range(0, vertices.size(), stride):
-				surface_points.append(car.to_local(mesh_node.to_global(vertices[vertex_index])))
-	if surface_points.size() < 30:
-		push_warning("BMW geometry did not provide enough vertices for a model-shaped damage lattice.")
-		return
-	var bounds := AABB(surface_points[0], Vector3.ZERO)
-	for point in surface_points: bounds = bounds.expand(point)
-	var nodes: Array[Vector3] = []
-	var longitudinal_steps := 16
-	var lateral_steps := 7
-	var vertical_steps := 5
-	var plane_size := lateral_steps * vertical_steps
-	for z_index in longitudinal_steps:
-		var z := lerpf(bounds.position.z, bounds.end.z, float(z_index) / float(longitudinal_steps - 1))
-		for x_index in lateral_steps:
-			var x := lerpf(bounds.position.x, bounds.end.x, float(x_index) / float(lateral_steps - 1))
-			for y_index in vertical_steps:
-				var y := lerpf(bounds.position.y, bounds.end.y, float(y_index) / float(vertical_steps - 1))
-				var target := Vector3(x, y, z)
-				var nearest := surface_points[0]
-				var nearest_distance := target.distance_squared_to(nearest)
-				for point_index in range(1, surface_points.size()):
-					var distance := target.distance_squared_to(surface_points[point_index])
-					if distance < nearest_distance:
-						nearest = surface_points[point_index]
-						nearest_distance = distance
-				nodes.append(nearest)
-	var beams: Array[Vector2i] = []
-	for z_index in longitudinal_steps:
-		for x_index in lateral_steps:
-			for y_index in vertical_steps:
-				var index := z_index * plane_size + x_index * vertical_steps + y_index
-				if z_index + 1 < longitudinal_steps: beams.append(Vector2i(index, index + plane_size))
-				if x_index + 1 < lateral_steps: beams.append(Vector2i(index, index + vertical_steps))
-				if y_index + 1 < vertical_steps: beams.append(Vector2i(index, index + 1))
-				if x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + vertical_steps + 1))
-				if z_index + 1 < longitudinal_steps and y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + plane_size + 1))
-				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps:
-					beams.append(Vector2i(index, index + plane_size + vertical_steps))
-				if z_index + 1 < longitudinal_steps and x_index + 1 < lateral_steps and y_index + 1 < vertical_steps:
-					beams.append(Vector2i(index, index + plane_size + vertical_steps + 1))
-	car.set_meta("structure_rest_nodes", nodes.duplicate())
-	car.set_meta("structure_nodes", nodes)
-	car.set_meta("structure_beams", beams)
-	car.set_meta("structure_beam_lengths", _measure_structure_beams(nodes, beams))
-	car.set_meta("bmw_structure_from_model", true)
-	print("BMW-shaped damage lattice generated: nodes=", nodes.size(), " source_vertices=", surface_points.size())
-
-
-func _build_shell_node_weights(rest_nodes: Array, vertices: PackedVector3Array) -> Array:
-	# Precompute each shell vertex's influence once. Runtime deformation then touches
-	# only its nearest 6 lattice nodes instead of scanning all 560 nodes per vertex.
-	var result: Array = []
-	for vertex in vertices:
-		var nearest_indices := PackedInt32Array([-1, -1, -1, -1, -1, -1])
-		var nearest_distances := PackedFloat32Array([INF, INF, INF, INF, INF, INF])
-		for i in rest_nodes.size():
-			var d2: float = (rest_nodes[i] as Vector3).distance_squared_to(vertex)
-			if d2 > 2.8: continue
-			for slot in 6:
-				if d2 < nearest_distances[slot]:
-					for shift in range(5, slot, -1):
-						nearest_distances[shift] = nearest_distances[shift - 1]
-						nearest_indices[shift] = nearest_indices[shift - 1]
-					nearest_distances[slot] = d2
-					nearest_indices[slot] = i
-					break
-		var weight_sum := 0.0
-		var weights := PackedFloat32Array()
-		for d2 in nearest_distances:
-			var weight := exp(-d2 * 3.2) if d2 < INF else 0.0
-			weights.append(weight)
-			weight_sum += weight
-		if weight_sum > 0.0:
-			for k in weights.size(): weights[k] /= weight_sum
-		result.append([nearest_indices, weights])
-	return result
-
-func _measure_structure_beams(nodes: Array[Vector3], beams: Array[Vector2i]) -> Array[float]:
-	var lengths: Array[float] = []
-	for beam in beams: lengths.append(nodes[beam.x].distance_to(nodes[beam.y]))
-	return lengths
-
-func _solve_structure_beams(car: RigidBody3D, iterations: int) -> void:
-	var nodes: Array = car.get_meta("structure_nodes", [])
-	var beams: Array = car.get_meta("structure_beams", [])
-	var lengths: Array = car.get_meta("structure_beam_lengths", [])
-	for pass_index in iterations:
-		for i in range(mini(beams.size(), lengths.size())):
-			var beam: Vector2i = beams[i]
-			var delta: Vector3 = nodes[beam.y] - nodes[beam.x]
-			var distance := delta.length()
-			if distance < 0.0001: continue
-			var correction: Vector3 = delta * ((distance - lengths[i]) / distance) * 0.18
-			nodes[beam.x] += correction * 0.5
-			nodes[beam.y] -= correction * 0.5
-	car.set_meta("structure_nodes", nodes)
-
-func _toggle_node_tools() -> void:
-	if current_mode != "FREE DRIVE": return
-	node_tools_enabled = not node_tools_enabled
-	_end_node_grab()
-	if is_instance_valid(node_debug_mesh): node_debug_mesh.visible = node_tools_enabled
-	if is_instance_valid(node_beam_mesh): node_beam_mesh.visible = node_tools_enabled
-	for child in game_ui_layer.get_children():
-		if child is Button and child.text.begins_with("NODES"):
-			child.text = "NODES  ·  ON" if node_tools_enabled else "NODES  ·  OFF"
-
-func _create_node_debug_visuals() -> void:
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.105
-	sphere.height = 0.21
-	sphere.radial_segments = 6
-	sphere.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.20, 0.95, 0.60)
-	mat.emission_enabled = true
-	mat.emission = Color(0.08, 0.62, 0.30)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = sphere
-	multi.instance_count = 560
-	node_debug_mesh = MultiMeshInstance3D.new()
-	node_debug_mesh.multimesh = multi
-	node_debug_mesh.visible = false
-	add_child(node_debug_mesh)
-	var immediate := ImmediateMesh.new()
-	node_beam_mesh = MeshInstance3D.new()
-	node_beam_mesh.mesh = immediate
-	var line_mat := StandardMaterial3D.new()
-	line_mat.albedo_color = Color(0.12, 0.62, 0.92)
-	line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	node_beam_mesh.material_override = line_mat
-	node_beam_mesh.visible = false
-	add_child(node_beam_mesh)
-
-func _update_node_debug_visuals() -> void:
-	if not node_tools_enabled or current_mode != "FREE DRIVE" or not is_instance_valid(player) or not is_instance_valid(node_debug_mesh): return
-	node_debug_update_timer -= get_physics_process_delta_time()
-	if node_debug_update_timer > 0.0: return
-	node_debug_update_timer = 0.075
-	var nodes: Array = player.get_meta("structure_nodes", [])
-	var beams: Array = player.get_meta("structure_beams", [])
-	var multi := node_debug_mesh.multimesh
-	if multi.instance_count != nodes.size(): multi.instance_count = nodes.size()
-	for i in nodes.size(): multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, player.to_global(nodes[i])))
-	var immediate := node_beam_mesh.mesh as ImmediateMesh
-	immediate.clear_surfaces()
-	immediate.surface_begin(Mesh.PRIMITIVE_LINES)
-	for beam in beams:
-		immediate.surface_add_vertex(player.to_global(nodes[beam.x]))
-		immediate.surface_add_vertex(player.to_global(nodes[beam.y]))
-	immediate.surface_end()
-
-func _begin_node_grab(screen_position: Vector2) -> void:
-	if not is_instance_valid(player) or not is_instance_valid(game_camera): return
-	var origin := game_camera.project_ray_origin(screen_position)
-	var direction := game_camera.project_ray_normal(screen_position)
-	var nodes: Array = player.get_meta("structure_nodes", [])
-	var chosen := -1
-	var best := 1.15
-	for i in nodes.size():
-		var point: Vector3 = player.to_global(nodes[i])
-		var along := (point - origin).dot(direction)
-		if along < 0.0: continue
-		var distance := (origin + direction * along).distance_to(point)
-		if distance < best:
-			best = distance
-			chosen = i
-	if chosen >= 0:
-		grabbed_node_index = chosen
-		grabbed_node_car = player
-		grab_plane = Plane(direction, player.to_global(nodes[chosen]))
-		grabbed_node_velocity = Vector3.ZERO
-		grabbed_node_last_tick_ms = Time.get_ticks_msec()
-
-func _drag_grabbed_node(screen_position: Vector2) -> void:
-	if grabbed_node_index < 0 or not is_instance_valid(grabbed_node_car) or not is_instance_valid(game_camera): return
-	var hit: Variant = grab_plane.intersects_ray(game_camera.project_ray_origin(screen_position), game_camera.project_ray_normal(screen_position))
-	if hit == null: return
-	var nodes: Array = grabbed_node_car.get_meta("structure_nodes", [])
-	var rest: Array = grabbed_node_car.get_meta("structure_rest_nodes", [])
-	if grabbed_node_index >= nodes.size() or grabbed_node_index >= rest.size():
-		_end_node_grab()
-		return
-	var original: Vector3 = rest[grabbed_node_index]
-	var current: Vector3 = nodes[grabbed_node_index]
-	var local_target := grabbed_node_car.to_local(hit)
-	var displacement := local_target - original
-	var target := original + Vector3(clampf(displacement.x, -2.24, 2.24), clampf(displacement.y, -1.82, 1.82), clampf(displacement.z, -2.24, 2.24))
-	var local_delta: Vector3 = target - current
-	if local_delta.length_squared() < 0.000001: return
-	var now_ms := Time.get_ticks_msec()
-	var drag_seconds := clampf(float(now_ms - grabbed_node_last_tick_ms) / 1000.0, 0.012, 0.12)
-	var world_delta: Vector3 = grabbed_node_car.global_basis * local_delta
-	grabbed_node_velocity = (world_delta / drag_seconds).limit_length(19.6)
-	grabbed_node_last_tick_ms = now_ms
-	var anchor: Vector3 = rest[grabbed_node_index]
-	# Pull nearby structural nodes with the selected node so the body bends as a connected lattice.
-	for i in range(mini(nodes.size(), rest.size())):
-		var distance_squared: float = (rest[i] as Vector3).distance_squared_to(anchor)
-		var influence := exp(-distance_squared * 1.15)
-		if i == grabbed_node_index:
-			nodes[i] = target
-		else:
-			nodes[i] = (nodes[i] as Vector3) + local_delta * influence * 0.504
-	grabbed_node_car.set_meta("structure_nodes", nodes)
-	_refresh_shell_from_nodes(grabbed_node_car)
-	# Apply the hand movement to the rigid body at the selected node's offset.
-	# Off-center impulses naturally add rotation, allowing the car to be pulled or flung.
-	var impulse := world_delta * grabbed_node_car.mass * 0.875
-	var offset := grabbed_node_car.global_basis * current
-	grabbed_node_car.apply_impulse(impulse, offset)
-
-func _end_node_grab() -> void:
-	if grabbed_node_index >= 0 and is_instance_valid(grabbed_node_car):
-		var nodes: Array = grabbed_node_car.get_meta("structure_nodes", [])
-		if grabbed_node_index < nodes.size():
-			var local_node: Vector3 = nodes[grabbed_node_index]
-			var offset := grabbed_node_car.global_basis * local_node
-			var fling_impulse := grabbed_node_velocity * grabbed_node_car.mass * 0.294
-			grabbed_node_car.apply_impulse(fling_impulse, offset)
-	grabbed_node_index = -1
-	grabbed_node_car = null
-	grabbed_node_velocity = Vector3.ZERO
-	grabbed_node_last_tick_ms = 0
-
 func _restart_free_drive() -> void:
 	if current_mode != "FREE DRIVE" or not is_instance_valid(player): return
 	var index := int(player.get_meta("car_index", selected_car_index))
@@ -3275,8 +2921,7 @@ func _restart_free_drive() -> void:
 	_end_node_grab()
 
 func _create_body_shell(width: float, length: float) -> ArrayMesh:
-	# Chunky cartoon body with a few broad flat sections; extra lengthwise rings
-	# remain so the existing collision-damage system can still deform the shell.
+	# Chunky cartoon body with a few broad flat sections and clean static geometry.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var longitudinal := 18
