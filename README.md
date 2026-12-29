@@ -6,7 +6,7 @@ A mobile-first 3D driving, racing and demolition prototype built in Godot 4.3. T
 - 3D dirt arena with perimeter barriers and concrete obstacles
 - Player car with keyboard and touch driving controls
 - Five AI opponents that pursue the player
-- Collision-based damage counter
+- Collision detection and crash-audio feedback; deformation is temporarily disabled pending the Nexlang engine
 - Follow camera and mobile HUD
 - Android APK build workflow through GitHub Actions
 
@@ -58,4 +58,4 @@ This is an independent prototype and does not include proprietary source code or
 
 ## Crash physics engine
 
-The advanced crash simulation is being developed in the separate [DriveMaster Crash Engine](https://github.com/hacer62828/drivemaster-crash-engine) repository, with its simulation core planned in Nexlang. See [the integration plan](docs/crash-engine-integration.md). The current GDScript damage system remains active until a compiled Nexlang engine and Godot adapter are available and verified.
+The advanced crash simulation is being developed in the separate [DriveMaster Crash Engine](https://github.com/hacer62828/drivemaster-crash-engine) repository, with its simulation core planned in Nexlang. See [the integration plan](docs/crash-engine-integration.md). The previous GDScript durability, deformation, glass-break, detachment, smoke/fire and wrecking systems have been removed. DriveMaster currently records collision telemetry through a temporary bridge; no crash damage is applied until the Nexlang engine is available.
