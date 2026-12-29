@@ -26,7 +26,8 @@ func _initialize() -> void:
 	if int(contacts[0]["vehicle_id"]) != 104:
 		_fail("Queue overflow did not discard the four oldest contacts.")
 		return
-	if not (contacts[0]["normal"] as Vector3).is_equal_approx(Vector3.UP):
+	var retained_normal: Vector3 = contacts[0]["normal"]
+	if not retained_normal.is_equal_approx(Vector3.UP):
 		_fail("Contact normals must be normalized before they are queued.")
 		return
 	if int(bridge.get_diagnostics()["contacts_dropped_from_queue"]) != 4:
