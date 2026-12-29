@@ -3569,7 +3569,7 @@ func _restart_current_mode() -> void:
 	var mode := current_mode
 	_start_game(mode)
 
-func _on_car_collision(other: Node, car: RigidBody3D) -> void:
+func _on_car_collision(other: Node3D, car: RigidBody3D) -> void:
 	if not is_instance_valid(other) or not is_instance_valid(car):
 		return
 	var relative_velocity := car.linear_velocity
