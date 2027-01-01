@@ -31,7 +31,7 @@ func _run_tests() -> void:
 	if int(rig.get("status", -1)) != 0:
 		_fail("Native auto-rig failed: " + str(rig.get("error", "unknown error")))
 		return
-	if int(rig["node_count"]) != 67 or int(rig["beam_count"]) != 194:
+	if int(rig["node_count"]) != 67 or int(rig["beam_count"]) != 192:
 		_fail("Native bridge returned incorrect node/beam counts.")
 		return
 	if rig["nodes"].size() != 67 * 16 or rig["beams"].size() != 192 * 40:
@@ -45,7 +45,7 @@ func _run_tests() -> void:
 		rig["nodes"], velocities, 67, rig["beams"], 192,
 		PackedByteArray(), 0, 1.0 / 60.0, 4, Vector3(0.0, -9.81, 0.0)
 	)
-	if int(step.get("status", -1)) != 190:
+	if int(step.get("status", -1)) != 192:
 		_fail("Native fixed-step call failed: " + str(step.get("error", "unknown error")))
 		return
 	if step["nodes"].size() != 67 * 16 or step["velocities"].size() != 67 * 12:
