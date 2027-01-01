@@ -1,4 +1,4 @@
-name: Build Android Crash Engine APK
+name: Build Android Crash Engine APK # host-test fix
 
 on:
   workflow_dispatch:
