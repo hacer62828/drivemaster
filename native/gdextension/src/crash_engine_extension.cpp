@@ -16,7 +16,7 @@ constexpr int64_t VELOCITY_STRIDE = 12;
 constexpr int64_t BEAM_STRIDE = 40;
 constexpr int64_t CONTACT_STRIDE = 44;
 constexpr int64_t NODE_CAPACITY = 67;
-constexpr int64_t BEAM_CAPACITY = 190;
+constexpr int64_t BEAM_CAPACITY = 192;
 
 bool has_bytes(const PackedByteArray &array, int64_t required) {
     return required >= 0 && static_cast<int64_t>(array.size()) >= required;
