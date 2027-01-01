@@ -8,7 +8,7 @@ DriveMaster now has an experimental in-game integration path for the separate [D
 - scripts/vehicle_crash_simulation.gd creates a structural definition for each vehicle, runs a 60 Hz fixed-step loop and maps solver output back to the render meshes.
 - scripts/main.gd attaches the component to game vehicles, forwards vehicle-local contacts from the existing force-integration callback and forwards steering input.
 - native/gdextension contains the Godot 4.3 GDExtension that calls the NexLang shared library.
-- The NexLang engine generates the 67-node/190-record base structure, solves the beam/suspension/contact response, and adds one anchor node plus one breakable beam for each classified mesh part.
+- The NexLang engine generates the 67-node/192-record base structure, solves the beam/suspension/contact response, and adds one anchor node plus one breakable beam for each classified mesh part.
 
 The Linux x86-64 native integration workflow builds the compiler, shared engine library and debug/release GDExtension, then calls the extension from headless Godot.
 
@@ -20,7 +20,7 @@ GLB/glTF are loaded through Godot's glTF API. OBJ, ASCII/binary STL and ASCII/bi
 
 1. Collect and transform mesh surface vertices into root-local coordinates.
 2. Infer canonical width, height and length axes from model bounds.
-3. Generate the 67-node chassis/hub structure and 190 base beam/suspension records in NexLang.
+3. Generate the 67-node chassis/hub structure and 192 base beam/suspension/anti-roll records in NexLang.
 4. Classify separate wheel/glass/door/bumper/panel mesh groups and pass their canonical centers and five-value material profiles to dme_attach_parts_f32.
 5. Store attachment node and beam indices in each mesh binding.
 6. Feed contact records to the NexLang world step; apply beam damage, breakage and per-part attachment failure.
