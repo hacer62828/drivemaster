@@ -40,6 +40,7 @@ func initialize_from_model(path: String) -> Dictionary:
 
 
 func initialize_for_vehicle(vehicle_root: Node3D) -> Dictionary:
+	_ready_for_simulation = false
 	if not is_instance_valid(vehicle_root):
 		return {"ok": false, "error": "A valid vehicle Node3D is required."}
 	if not ClassDB.class_exists("DriveMasterCrashEngine"):
