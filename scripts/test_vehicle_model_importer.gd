@@ -21,6 +21,8 @@ func _initialize() -> void:
 	if geometry["vertex_bytes"].size() != int(geometry["vertex_count"]) * 12:
 		_fail("Packed vertex buffer has the wrong byte length.")
 		return
+	if geometry["canonical_axes"] != PackedInt32Array([2, 1, 0]):
+		_fail("The importer did not infer the long-X, short-Y, width-Z vehicle axes.")
 
 	var buffers: Dictionary = importer.create_auto_rig_buffers(geometry)
 	if not buffers.get("ok", false):
@@ -58,8 +60,8 @@ func _initialize() -> void:
 	var instance: MeshInstance3D = bindings[0]["instance"]
 	var deformed_arrays: Array = instance.mesh.surface_get_arrays(0)
 	var deformed_vertices: PackedVector3Array = deformed_arrays[Mesh.ARRAY_VERTEX]
-	if deformed_vertices.is_empty() or not is_equal_approx(deformed_vertices[0].x, 0.0):
-		_fail("Weighted node displacement was not applied to the mesh vertex.")
+	if deformed_vertices.is_empty() or not is_equal_approx(deformed_vertices[0].z, 0.0):
+		_fail("Weighted canonical-axis displacement was not mapped back to the original mesh axis.")
 		return
 
 	var unsupported: Dictionary = importer.load_vehicle_model("res://tests/assets/not_a_vehicle.xyz")
