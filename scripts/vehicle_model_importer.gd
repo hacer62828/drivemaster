@@ -952,11 +952,3 @@ func _axis_vector(axis_index: int) -> Vector3:
 	var value := Vector3.ZERO
 	value[axis_index] = 1.0
 	return value
-
-
-func _from_canonical(value: Vector3, axes: PackedInt32Array) -> Vector3:
-	var root_components := [0.0, 0.0, 0.0]
-	root_components[axes[0]] = value.x
-	root_components[axes[1]] = value.y
-	root_components[axes[2]] = value.z
-	return Vector3(root_components[0], root_components[1], root_components[2])
