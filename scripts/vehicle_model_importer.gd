@@ -236,6 +236,13 @@ func _load_obj_scene(path: String) -> Node3D:
 					var definition: Dictionary = material_definitions[tags[0]]
 					material.albedo_color = definition.get("color", Color.WHITE)
 					material.roughness = float(definition.get("roughness", 0.65))
+					var texture_path := str(definition.get("texture_path", ""))
+					if not texture_path.is_empty():
+						var texture_image := Image.load(texture_path)
+						if texture_image != null and not texture_image.is_empty():
+							material.albedo_texture = ImageTexture.create_from_image(texture_image)
+						else:
+							push_warning("OBJ MTL diffuse texture could not be loaded: " + texture_path)
 					if float(definition.get("alpha", 1.0)) < 0.999:
 						material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				elif tags[0].to_lower().contains("glass") or tags[0].to_lower().contains("window"):
@@ -1129,6 +1136,7 @@ func _read_obj_material_library(path: String) -> Dictionary:
 	var current_color := Color(0.8, 0.8, 0.8, 1.0)
 	var current_alpha := 1.0
 	var current_shininess := 32.0
+	var current_texture_path := ""
 	while not file.eof_reached():
 		var raw_line := file.get_line()
 		var comment_start := raw_line.find("#")
@@ -1146,12 +1154,18 @@ func _read_obj_material_library(path: String) -> Dictionary:
 					materials[current_name] = {
 						"color": Color(current_color.r, current_color.g, current_color.b, current_alpha),
 						"alpha": current_alpha,
-						"roughness": sqrt(2.0 / (current_shininess + 2.0))
+						"roughness": sqrt(2.0 / (current_shininess + 2.0)),
+						"texture_path": current_texture_path
 					}
 				current_name = line.substr("newmtl".length()).strip_edges()
 				current_color = Color(0.8, 0.8, 0.8, 1.0)
 				current_alpha = 1.0
 				current_shininess = 32.0
+				current_texture_path = ""
+			"map_Kd":
+				var texture_name := line.substr("map_Kd".length()).strip_edges()
+				if not texture_name.is_empty():
+					current_texture_path = path.get_base_dir().path_join(texture_name)
 			"Kd":
 				if tokens.size() >= 4 and tokens[1].is_valid_float() and tokens[2].is_valid_float() and tokens[3].is_valid_float():
 					current_color = Color(
@@ -1173,6 +1187,7 @@ func _read_obj_material_library(path: String) -> Dictionary:
 		materials[current_name] = {
 			"color": Color(current_color.r, current_color.g, current_color.b, current_alpha),
 			"alpha": current_alpha,
-			"roughness": sqrt(2.0 / (current_shininess + 2.0))
+			"roughness": sqrt(2.0 / (current_shininess + 2.0)),
+			"texture_path": current_texture_path
 		}
 	return materials
