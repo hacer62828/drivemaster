@@ -320,6 +320,8 @@ func _create_wheel_contact_shapes() -> void:
 	_wheel_colliders.clear()
 	if not (_vehicle_root is RigidBody3D):
 		return
+	if (_geometry.get("wheel_bindings", []) as Array).size() != 4:
+		return
 
 	var bounds: Dictionary = _geometry.get("canonical_bounds", {})
 	var minimum: Vector3 = bounds.get("minimum", Vector3.ZERO)
