@@ -17,7 +17,7 @@ if env["platform"] == "windows":
     import_library = engine_library + ".a"
     if not os.path.isfile(import_library):
         raise Exception("NexLang Windows import library is missing: " + import_library)
-    env.Append(LINKFLAGS=[os.path.abspath(import_library)])
+    env.Append(LIBS=[env.File(os.path.abspath(import_library))])
     engine_link_dependency = import_library
 else:
     env.Append(LIBS=["dme_nexlang"])
