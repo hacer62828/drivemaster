@@ -1,0 +1,22 @@
+import os
+
+godot_cpp_path = ARGUMENTS.get("godot_cpp_path", "godot-cpp")
+engine_library = ARGUMENTS.get("dme_nexlang_library", "../../bin/libdme_nexlang.so")
+
+if not os.path.isdir(godot_cpp_path):
+    raise Exception("godot-cpp 4.3 checkout is missing: " + godot_cpp_path)
+if not os.path.isfile(engine_library):
+    raise Exception("NexLang engine library is missing: " + engine_library)
+
+env = SConscript(os.path.join(godot_cpp_path, "SConstruct"))
+env.Append(CPPPATH=["src"])
+env.Append(LIBPATH=[os.path.abspath(os.path.dirname(engine_library))])
+env.Append(LIBS=["dme_nexlang"])
+if env["platform"] == "linux":
+    env.Append(LINKFLAGS=["-Wl,-rpath,$ORIGIN"])
+
+sources = Glob("src/*.cpp")
+target = "bin/libdrivemaster_crash_engine" + env["suffix"] + env["SHLIBSUFFIX"]
+extension = env.SharedLibrary(target, source=sources)
+env.Depends(extension, env.File(os.path.abspath(engine_library)))
+Default(extension)
