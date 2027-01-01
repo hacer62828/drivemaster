@@ -1,0 +1,149 @@
+#include "crash_engine_extension.h"
+#include "nexlang_buffer_abi.h"
+
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
+
+#include <cstdint>
+#include <limits>
+
+using namespace godot;
+
+namespace {
+constexpr int64_t ABI_VERSION = 1;
+constexpr int64_t NODE_STRIDE = 16;
+constexpr int64_t VELOCITY_STRIDE = 12;
+constexpr int64_t BEAM_STRIDE = 40;
+constexpr int64_t CONTACT_STRIDE = 44;
+constexpr int64_t NODE_CAPACITY = 45;
+constexpr int64_t BEAM_CAPACITY = 128;
+
+bool has_bytes(const PackedByteArray &array, int64_t required) {
+    return required >= 0 && static_cast<int64_t>(array.size()) >= required;
+}
+
+nexlang_buffer borrowed_buffer(PackedByteArray &array) {
+    return {array.is_empty() ? nullptr : static_cast<void *>(array.ptrw()),
+            static_cast<uint64_t>(array.size())};
+}
+
+nexlang_buffer readonly_buffer(const PackedByteArray &array) {
+    return {array.is_empty() ? nullptr : const_cast<uint8_t *>(array.ptr()),
+            static_cast<uint64_t>(array.size())};
+}
+}
+
+void DriveMasterCrashEngine::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("abi_version"), &DriveMasterCrashEngine::abi_version);
+    ClassDB::bind_method(D_METHOD("kernel_version"), &DriveMasterCrashEngine::kernel_version);
+    ClassDB::bind_method(D_METHOD("auto_rig_f32", "vertices", "vertex_count"),
+                         &DriveMasterCrashEngine::auto_rig_f32);
+    ClassDB::bind_method(
+        D_METHOD("step_world_f32", "nodes", "velocities", "node_count", "beams",
+                 "beam_count", "contacts", "contact_count", "delta_seconds",
+                 "iterations", "gravity"),
+        &DriveMasterCrashEngine::step_world_f32
+    );
+}
+
+int64_t DriveMasterCrashEngine::abi_version() const {
+    return dme_kernel_abi_version();
+}
+
+int64_t DriveMasterCrashEngine::kernel_version() const {
+    return dme_kernel_version();
+}
+
+Dictionary DriveMasterCrashEngine::auto_rig_f32(PackedByteArray vertices, int64_t vertex_count) const {
+    Dictionary result;
+    result["status"] = int64_t(-1);
+    if (vertex_count < 4 || vertex_count > 100000 ||
+        !has_bytes(vertices, vertex_count * 12)) {
+        result["error"] = "Vertex count or source buffer length is invalid.";
+        return result;
+    }
+
+    PackedByteArray nodes;
+    PackedByteArray beams;
+    PackedByteArray vertex_map;
+    PackedByteArray summary;
+    nodes.resize(static_cast<int64_t>(NODE_CAPACITY * NODE_STRIDE));
+    beams.resize(static_cast<int64_t>(BEAM_CAPACITY * BEAM_STRIDE));
+    vertex_map.resize(static_cast<int64_t>(vertex_count * 32));
+    summary.resize(8);
+
+    nexlang_buffer input_span = readonly_buffer(vertices);
+    nexlang_buffer node_span = borrowed_buffer(nodes);
+    nexlang_buffer beam_span = borrowed_buffer(beams);
+    nexlang_buffer map_span = borrowed_buffer(vertex_map);
+    nexlang_buffer summary_span = borrowed_buffer(summary);
+
+    const int64_t status = dme_auto_rig_f32(
+        &input_span, vertex_count, &node_span, &beam_span, &map_span, &summary_span
+    );
+    result["status"] = status;
+    if (status != 0) {
+        result["error"] = "NexLang auto-rig rejected the supplied geometry.";
+        return result;
+    }
+
+    result["nodes"] = nodes;
+    result["beams"] = beams;
+    result["vertex_map"] = vertex_map;
+    result["summary"] = summary;
+    result["node_count"] = static_cast<int64_t>(summary.decode_u32(0));
+    result["beam_count"] = static_cast<int64_t>(summary.decode_u32(4));
+    return result;
+}
+
+Dictionary DriveMasterCrashEngine::step_world_f32(
+    PackedByteArray nodes,
+    PackedByteArray velocities,
+    int64_t node_count,
+    PackedByteArray beams,
+    int64_t beam_count,
+    PackedByteArray contacts,
+    int64_t contact_count,
+    double delta_seconds,
+    int64_t iterations,
+    Vector3 gravity
+) const {
+    Dictionary result;
+    result["status"] = int64_t(-1);
+
+    if (node_count < 0 || node_count > 100000 || beam_count < 0 ||
+        beam_count > 200000 || contact_count < 0 || contact_count > 256) {
+        result["error"] = "A count is outside the engine's supported range.";
+        return result;
+    }
+    if (!has_bytes(nodes, node_count * NODE_STRIDE) ||
+        !has_bytes(velocities, node_count * VELOCITY_STRIDE) ||
+        !has_bytes(beams, beam_count * BEAM_STRIDE) ||
+        !has_bytes(contacts, contact_count * CONTACT_STRIDE)) {
+        result["error"] = "A packed array is smaller than its declared record count.";
+        return result;
+    }
+
+    nexlang_buffer node_span = borrowed_buffer(nodes);
+    nexlang_buffer velocity_span = borrowed_buffer(velocities);
+    nexlang_buffer beam_span = borrowed_buffer(beams);
+    nexlang_buffer contact_span = readonly_buffer(contacts);
+
+    const int64_t status = dme_step_world_f32(
+        &node_span, &velocity_span, node_count,
+        &beam_span, beam_count,
+        &contact_span, contact_count,
+        delta_seconds, iterations,
+        gravity.x, gravity.y, gravity.z
+    );
+    result["status"] = status;
+    if (status < 0) {
+        result["error"] = "NexLang world step rejected the supplied state.";
+        return result;
+    }
+
+    result["nodes"] = nodes;
+    result["velocities"] = velocities;
+    result["beams"] = beams;
+    return result;
+}
