@@ -8,15 +8,13 @@ const MAX_MODEL_VERTICES := 100000
 const NODE_CAPACITY := 45
 const BEAM_CAPACITY := 128
 const VERTEX_MAP_STRIDE := 32
-const SUPPORTED_EXTENSIONS := PackedStringArray([
-	"glb", "gltf", "obj", "fbx", "dae", "blend"
-])
-const RUNTIME_GLT_FORMATS := PackedStringArray(["glb", "gltf"])
-const IMPORTED_SCENE_FORMATS := PackedStringArray(["fbx", "dae", "blend"])
+const SUPPORTED_EXTENSIONS := ["glb", "gltf", "obj", "fbx", "dae", "blend"]
+const RUNTIME_GLT_FORMATS := ["glb", "gltf"]
+const IMPORTED_SCENE_FORMATS := ["fbx", "dae", "blend"]
 
 
 func get_supported_formats() -> PackedStringArray:
-	return SUPPORTED_EXTENSIONS.duplicate()
+	return PackedStringArray(SUPPORTED_EXTENSIONS)
 
 
 func load_vehicle_model(path: String) -> Dictionary:
@@ -26,7 +24,7 @@ func load_vehicle_model(path: String) -> Dictionary:
 			"ok": false,
 			"error": "Unsupported model format '.%s'. Supported formats: %s" % [
 				extension,
-				", ".join(SUPPORTED_EXTENSIONS)
+				", ".join(PackedStringArray(SUPPORTED_EXTENSIONS))
 			]
 		}
 
@@ -81,17 +79,17 @@ func _load_imported_scene(path: String) -> Node3D:
 	# This path expects the source asset to be inside the project and imported.
 	var resource := ResourceLoader.load(path)
 	if resource is PackedScene:
-		var instance := resource.instantiate()
-		if instance is Node3D:
-			return instance
+		var scene_instance: Node = resource.instantiate()
+		if scene_instance is Node3D:
+			return scene_instance as Node3D
 		var wrapper := Node3D.new()
-		wrapper.add_child(instance)
+		wrapper.add_child(scene_instance)
 		return wrapper
 	if resource is Mesh:
-		var instance := MeshInstance3D.new()
-		instance.mesh = resource
+		var mesh_instance := MeshInstance3D.new()
+		mesh_instance.mesh = resource
 		var wrapper := Node3D.new()
-		wrapper.add_child(instance)
+		wrapper.add_child(mesh_instance)
 		return wrapper
 	push_warning("DriveMaster expects an imported PackedScene or Mesh at: " + path)
 	return null
