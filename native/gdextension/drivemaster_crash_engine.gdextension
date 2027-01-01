@@ -12,16 +12,16 @@ android.debug.arm64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.
 android.release.arm64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.android.template_release.arm64.so"
 
 [dependencies]
-linux.debug = {
+linux.debug.x86_64 = {
 	"res://native/gdextension/bin/libdme_nexlang.so": ""
 }
-linux.release = {
+linux.release.x86_64 = {
 	"res://native/gdextension/bin/libdme_nexlang.so": ""
 }
-windows.debug = {
+windows.debug.x86_64 = {
 	"res://native/gdextension/bin/libdme_nexlang.dll": ""
 }
-windows.release = {
+windows.release.x86_64 = {
 	"res://native/gdextension/bin/libdme_nexlang.dll": ""
 }
 android.debug.arm64 = {
