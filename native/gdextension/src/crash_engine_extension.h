@@ -21,6 +21,14 @@ public:
     int64_t kernel_version() const;
 
     Dictionary auto_rig_f32(PackedByteArray vertices, int64_t vertex_count) const;
+    Dictionary attach_parts_f32(
+        PackedByteArray nodes,
+        int64_t base_node_count,
+        PackedByteArray beams,
+        int64_t base_beam_count,
+        PackedByteArray part_centers,
+        PackedByteArray part_profiles
+    ) const;
 
     Dictionary step_world_f32(
         PackedByteArray nodes,
