@@ -31,21 +31,21 @@ func _run_tests() -> void:
 	if int(rig.get("status", -1)) != 0:
 		_fail("Native auto-rig failed: " + str(rig.get("error", "unknown error")))
 		return
-	if int(rig["node_count"]) != 45 or int(rig["beam_count"]) != 128:
+	if int(rig["node_count"]) != 49 or int(rig["beam_count"]) != 132:
 		_fail("Native bridge returned incorrect node/beam counts.")
 		return
-	if rig["nodes"].size() != 45 * 16 or rig["beams"].size() != 128 * 40:
+	if rig["nodes"].size() != 49 * 16 or rig["beams"].size() != 132 * 40:
 		_fail("Native bridge returned buffers with incorrect sizes.")
 		return
 
 	var velocities := PackedByteArray()
-	velocities.resize(45 * 12)
+	velocities.resize(49 * 12)
 	var step: Dictionary = engine.call(
 		"step_world_f32",
-		rig["nodes"], velocities, 45, rig["beams"], 128,
+		rig["nodes"], velocities, 49, rig["beams"], 132,
 		PackedByteArray(), 0, 1.0 / 60.0, 4, Vector3(0.0, -9.81, 0.0)
 	)
-	if int(step.get("status", -1)) != 128:
+	if int(step.get("status", -1)) != 132:
 		_fail("Native fixed-step call failed: " + str(step.get("error", "unknown error")))
 		return
 	if step["nodes"].size() != 45 * 16 or step["velocities"].size() != 45 * 12:
