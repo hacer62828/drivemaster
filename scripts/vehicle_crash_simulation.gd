@@ -7,8 +7,8 @@ class_name DriveMasterVehicleCrashSimulation
 const Importer = preload("res://scripts/vehicle_model_importer.gd")
 const FIXED_STEP := 1.0 / 60.0
 const MAX_CATCH_UP_STEPS := 4
-const NODE_COUNT := 45
-const BEAM_COUNT := 128
+const NODE_COUNT := 49
+const BEAM_COUNT := 132
 const CONTACT_STRIDE := 44
 const MAX_CONTACTS_PER_STEP := 256
 const INTERNAL_GRAVITY := Vector3.ZERO
