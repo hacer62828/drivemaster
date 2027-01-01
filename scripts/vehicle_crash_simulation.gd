@@ -81,6 +81,22 @@ func initialize_for_vehicle(vehicle_root: Node3D) -> Dictionary:
 	var beams: PackedByteArray = rig["beams"]
 	_node_count = int(rig.get("node_count", BASE_NODE_COUNT))
 	_beam_count = int(rig.get("beam_count", BASE_BEAM_COUNT))
+
+	# If the imported asset exposes four wheel meshes, use their actual centers
+	# to fit the NexLang wheel hubs and rebuild suspension/anti-roll rest lengths.
+	var detected_wheel_centers := _build_detected_wheel_center_buffer()
+	if not detected_wheel_centers.is_empty():
+		var fitted: Dictionary = _native_engine.call(
+			"fit_wheel_hubs_f32", nodes, beams, detected_wheel_centers
+		)
+		if int(fitted.get("status", -1)) != 4:
+			return {
+				"ok": false,
+				"error": str(fitted.get("error", "NexLang wheel geometry fitting failed."))
+			}
+		nodes = fitted["nodes"]
+		beams = fitted["beams"]
+
 	var deformable_part_count := int(_geometry.get("deformable_part_count", 0))
 	if deformable_part_count > 0:
 		var attached: Dictionary = _native_engine.call(
@@ -272,6 +288,28 @@ func _run_fixed_step() -> bool:
 		push_warning("DriveMaster could not apply the NexLang vertex deformation map.")
 		return false
 	return true
+
+
+func _build_detected_wheel_center_buffer() -> PackedByteArray:
+	var wheels: Array = _geometry.get("wheel_bindings", [])
+	if wheels.size() != 4:
+		return PackedByteArray()
+	var ordered := wheels.duplicate()
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ac: Vector3 = a["canonical_center"]
+		var bc: Vector3 = b["canonical_center"]
+		if not is_equal_approx(ac.z, bc.z):
+			return ac.z > bc.z
+		return ac.x < bc.x
+	)
+	var centers := PackedByteArray()
+	centers.resize(4 * 12)
+	for index in range(4):
+		var center: Vector3 = ordered[index]["canonical_center"]
+		centers.encode_float(index * 12, center.x)
+		centers.encode_float(index * 12 + 4, center.y)
+		centers.encode_float(index * 12 + 8, center.z)
+	return centers
 
 
 func _create_wheel_contact_shapes() -> void:
