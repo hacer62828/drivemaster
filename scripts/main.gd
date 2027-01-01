@@ -3112,6 +3112,9 @@ func _animate_car_visuals(delta: float) -> void:
 		else:
 			steer_amount = clampf(-car.angular_velocity.y * 0.18, -0.42, 0.42)
 		steer_amount = clampf(steer_amount, -1.0, 1.0)
+		var crash_simulation := car.get_node_or_null("DriveMasterVehicleCrashSimulation")
+		if is_instance_valid(crash_simulation):
+			crash_simulation.set_steering_input(steer_amount)
 		for wheel_index in range(mini(wheel_pivots.size(), wheel_spinners.size())):
 			var pivot := wheel_pivots[wheel_index] as Node3D
 			var spinner := wheel_spinners[wheel_index] as Node3D
