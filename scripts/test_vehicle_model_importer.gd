@@ -121,12 +121,99 @@ func _initialize() -> void:
 		_fail("The importer format registry is incomplete.")
 		return
 
+	# Separate mesh objects are classified as wheels, doors and glass without
+	# a per-vehicle definition file.
+	var parts_body := RigidBody3D.new()
+	parts_body.name = "PartsClassificationTestBody"
+	root.add_child(parts_body)
+	var parts_root := Node3D.new()
+	parts_body.add_child(parts_root)
+	for wheel_index in range(4):
+		var wheel := MeshInstance3D.new()
+		wheel.name = [
+			"Wheel_Front_Left", "Wheel_Front_Right",
+			"Wheel_Rear_Left", "Wheel_Rear_Right"
+		][wheel_index]
+		var wheel_mesh := CylinderMesh.new()
+		wheel_mesh.top_radius = 0.34
+		wheel_mesh.bottom_radius = 0.34
+		wheel_mesh.height = 0.22
+		wheel.mesh = wheel_mesh
+		wheel.rotation.z = PI * 0.5
+		wheel.position = Vector3(
+			-1.0 if wheel_index % 2 == 0 else 1.0,
+			0.2,
+			1.5 if wheel_index < 2 else -1.5
+		)
+		parts_root.add_child(wheel)
+
+	var door := MeshInstance3D.new()
+	door.name = "Door_Left"
+	var door_mesh := BoxMesh.new()
+	door_mesh.size = Vector3(0.18, 0.8, 1.0)
+	door.mesh = door_mesh
+	door.position = Vector3(-1.0, 0.75, 0.0)
+	parts_root.add_child(door)
+
+	var glass := MeshInstance3D.new()
+	glass.name = "Windshield_Glass"
+	var glass_mesh := BoxMesh.new()
+	glass_mesh.size = Vector3(1.3, 0.5, 0.08)
+	glass.mesh = glass_mesh
+	glass.position = Vector3(0.0, 1.2, 0.9)
+	parts_root.add_child(glass)
+
+	var parts_geometry: Dictionary = importer.collect_vehicle_geometry(parts_body)
+	if not parts_geometry.get("ok", false):
+		_fail("Separate vehicle part geometry failed to collect.")
+		return
+	var part_counts: Dictionary = parts_geometry["part_counts"]
+	if int(part_counts.get("wheel", 0)) != 4:
+		_fail("Automatic wheel classification did not find four named wheel meshes: %s" % str(part_counts))
+		return
+	if int(part_counts.get("door", 0)) != 1 or int(part_counts.get("glass", 0)) != 1:
+		_fail("Automatic door/glass classification failed: %s" % str(part_counts))
+		return
+
+	var wheel_bindings: Array = parts_geometry["wheel_bindings"]
+	var front_wheel: MeshInstance3D = wheel_bindings[0]["instance"]
+	var original_front_basis := front_wheel.transform.basis
+	importer.animate_wheels(parts_geometry, Vector3.ZERO, 0.7, 1.0 / 60.0)
+	if front_wheel.transform.basis.is_equal_approx(original_front_basis):
+		_fail("Front wheel steering did not update a detected wheel mesh.")
+		return
+
+	# A deliberately exaggerated test deformation checks that named parts
+	# become independent rigid-body debris and stop receiving mesh updates.
+	var damage_nodes := PackedByteArray()
+	damage_nodes.resize(49 * 16)
+	var rest_nodes := PackedByteArray()
+	rest_nodes.resize(49 * 16)
+	var damage_beams := PackedByteArray()
+	damage_beams.resize(132 * 40)
+	for node_index in range(49):
+		damage_nodes.encode_float(node_index * 16, 1.0)
+	var detached_count := importer.detach_damaged_parts(
+		parts_geometry,
+		{"nodes": damage_nodes, "rest_nodes": rest_nodes, "beams": damage_beams},
+		parts_body
+	)
+	if detached_count < 6:
+		_fail("Expected four wheels, a door and glass to detach under extreme test deformation; got %d." % detached_count)
+		return
+	for binding in parts_geometry["mesh_bindings"]:
+		if str(binding["part_kind"]) != "body" and not bool(binding.get("detached", false)):
+			_fail("A classified detachable mesh did not enter the detached state.")
+			return
 	var unsupported: Dictionary = importer.load_vehicle_model("res://tests/assets/not_a_vehicle.xyz")
 	if unsupported.get("ok", false):
 		_fail("Unsupported file extensions must be rejected.")
 		return
 
 	print("DriveMaster OBJ import: passed")
+	print("Automatic wheel/door/glass classification: passed")
+	print("Imported wheel steering animation: passed")
+	print("Damage-triggered mesh-part detachment: passed")
 	print("DriveMaster ASCII STL import: passed")
 	print("DriveMaster ASCII PLY import: passed")
 	print("DriveMaster binary STL import: passed")
