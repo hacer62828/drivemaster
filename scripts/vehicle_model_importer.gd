@@ -495,6 +495,7 @@ func collect_vehicle_geometry(root: Node3D) -> Dictionary:
 	var canonical_max := Vector3(maximum[width_axis], maximum[height_axis], maximum[length_axis])
 	var canonical_extents := canonical_max - canonical_min
 	var wheel_bindings: Array[Dictionary] = []
+	var deformable_part_bindings: Array[Dictionary] = []
 	var part_counts := {"body": 0, "wheel": 0, "glass": 0, "door": 0, "panel": 0, "bumper": 0}
 	for binding in bindings:
 		var bounds_min: Vector3 = binding["bounds_min_root"]
@@ -523,6 +524,25 @@ func collect_vehicle_geometry(root: Node3D) -> Dictionary:
 		part_counts[part_kind] = int(part_counts.get(part_kind, 0)) + 1
 		if part_kind == "wheel":
 			wheel_bindings.append(binding)
+		if ["wheel", "glass", "door", "panel", "bumper"].has(part_kind):
+			binding["part_index"] = deformable_part_bindings.size()
+			deformable_part_bindings.append(binding)
+
+	var part_centers := PackedByteArray()
+	part_centers.resize(deformable_part_bindings.size() * 12)
+	var part_profiles := PackedByteArray()
+	part_profiles.resize(deformable_part_bindings.size() * 20)
+	for part_index in range(deformable_part_bindings.size()):
+		var part_binding: Dictionary = deformable_part_bindings[part_index]
+		var part_center: Vector3 = part_binding["canonical_center"]
+		var profile: PackedFloat32Array = _part_attachment_profile(str(part_binding["part_kind"]))
+		var center_offset := part_index * 12
+		part_centers.encode_float(center_offset, part_center.x)
+		part_centers.encode_float(center_offset + 4, part_center.y)
+		part_centers.encode_float(center_offset + 8, part_center.z)
+		var profile_offset := part_index * 20
+		for profile_index in range(5):
+			part_profiles.encode_float(profile_offset + profile_index * 4, profile[profile_index])
 
 	var vertex_bytes := PackedByteArray()
 	vertex_bytes.resize(vertex_count * 12)
@@ -542,6 +562,10 @@ func collect_vehicle_geometry(root: Node3D) -> Dictionary:
 		"canonical_bounds": {"minimum": canonical_min, "maximum": canonical_max},
 		"part_counts": part_counts,
 		"wheel_bindings": wheel_bindings,
+		"deformable_part_count": deformable_part_bindings.size(),
+		"part_centers": part_centers,
+		"part_profiles": part_profiles,
+		"deformable_part_bindings": deformable_part_bindings,
 		"mesh_bindings": bindings,
 		"vertex_bytes": vertex_bytes
 	}
@@ -782,6 +806,24 @@ func _classify_mesh_part(mesh_name: String, material_names: PackedStringArray) -
 	if label.contains("hood") or label.contains("bonnet") or label.contains("trunk") or label.contains("boot") or label.contains("fender") or label.contains("panel"):
 		return "panel"
 	return "body"
+
+
+func _part_attachment_profile(part_kind: String) -> PackedFloat32Array:
+	# Profile fields: stiffness, yield strain, break strain, damage rate,
+	# inverse mass. They are defaults inferred from the component category.
+	match part_kind:
+		"wheel":
+			return PackedFloat32Array([240.0, 0.34, 1.35, 2.8, 0.42])
+		"glass":
+			return PackedFloat32Array([0.22, 0.08, 0.24, 10.0, 0.95])
+		"door":
+			return PackedFloat32Array([125.0, 0.18, 0.62, 4.8, 0.55])
+		"bumper":
+			return PackedFloat32Array([72.0, 0.16, 0.48, 6.0, 0.72])
+		"panel":
+			return PackedFloat32Array([92.0, 0.20, 0.68, 4.2, 0.66])
+		_:
+			return PackedFloat32Array([100.0, 0.20, 0.70, 4.0, 0.60])
 
 
 func _looks_like_wheel(
