@@ -11,7 +11,7 @@ const NODE_COUNT := 45
 const BEAM_COUNT := 128
 const CONTACT_STRIDE := 44
 const MAX_CONTACTS_PER_STEP := 256
-const GRAVITY := Vector3(0.0, -9.81, 0.0)
+const INTERNAL_GRAVITY := Vector3.ZERO
 
 var _importer = Importer.new()
 var _native_engine: Object
@@ -157,8 +157,10 @@ func _physics_process(delta: float) -> void:
 
 func _run_fixed_step() -> bool:
 	var contact_count := _pending_contacts.size() / CONTACT_STRIDE
-	var local_gravity := _vehicle_root.global_transform.basis.inverse() * GRAVITY
-	local_gravity = _to_canonical(local_gravity, _geometry["canonical_axes"])
+	# The parent RigidBody3D already integrates world gravity. Deformation nodes
+	# use body-local coordinates, so a second gravity integration would make the
+	# visible body sag away from its rigid-body transform even without a hit.
+	var local_gravity := INTERNAL_GRAVITY
 	var step: Dictionary = _native_engine.call(
 		"step_world_f32",
 		_buffers["nodes"],
