@@ -5,6 +5,7 @@
 #include <godot_cpp/variant/utility_functions.hpp>
 
 #include <cstdint>
+#include <cmath>
 #include <limits>
 
 using namespace godot;
@@ -175,6 +176,14 @@ Dictionary DriveMasterCrashEngine::fit_wheel_hubs_f32(
         wheel_centers.size() != 4 * 12) {
         result["error"] = "Wheel fitting requires 67 nodes, 192 beams and exactly four wheel centers.";
         return result;
+    }
+
+    for (int64_t index = 0; index < 12; ++index) {
+        const float value = wheel_centers.decode_float(static_cast<int32_t>(index * 4));
+        if (!std::isfinite(value) || std::abs(value) > 10000.0f) {
+            result["error"] = "Wheel center coordinates must be finite and within the supported model range.";
+            return result;
+        }
     }
 
     nexlang_buffer node_span = borrowed_buffer(nodes);
