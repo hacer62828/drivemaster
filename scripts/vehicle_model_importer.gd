@@ -256,7 +256,10 @@ func _load_ply_scene(path: String) -> Node3D:
 	var format_name := ""
 	var vertex_count := -1
 	var face_count := -1
-	var vertex_properties := PackedStringArray()
+	var vertex_property_types := PackedStringArray()
+	var vertex_property_names := PackedStringArray()
+	var face_count_type := "uchar"
+	var face_index_type := "int"
 	var current_element := ""
 	var header_finished := false
 
@@ -281,54 +284,89 @@ func _load_ply_scene(path: String) -> Node3D:
 						face_count = int(tokens[2])
 			"property":
 				if current_element == "vertex" and tokens.size() == 3:
-					vertex_properties.append(tokens[2])
+					vertex_property_types.append(tokens[1])
+					vertex_property_names.append(tokens[2])
+				elif current_element == "face" and tokens.size() >= 5 and tokens[1] == "list":
+					face_count_type = tokens[2]
+					face_index_type = tokens[3]
 
-	if not header_finished or format_name != "ascii" or vertex_count < 4 or vertex_count > MAX_MODEL_VERTICES:
-		push_warning("PLY must be an ASCII PLY 1.0 file with a bounded vertex count: " + path)
+	if not header_finished or not ["ascii", "binary_little_endian"].has(format_name):
+		push_warning("PLY must use ASCII or binary_little_endian encoding: " + path)
+		return null
+	if vertex_count < 4 or vertex_count > MAX_MODEL_VERTICES:
+		push_warning("PLY has an invalid vertex count: " + path)
 		return null
 	if face_count < 1 or face_count > MAX_MODEL_VERTICES:
 		push_warning("PLY has an invalid face count: " + path)
 		return null
 
-	var x_index := vertex_properties.find("x")
-	var y_index := vertex_properties.find("y")
-	var z_index := vertex_properties.find("z")
+	var x_index := vertex_property_names.find("x")
+	var y_index := vertex_property_names.find("y")
+	var z_index := vertex_property_names.find("z")
 	if x_index < 0 or y_index < 0 or z_index < 0:
 		push_warning("PLY vertex properties must include x, y and z.")
 		return null
 
 	var positions := PackedVector3Array()
-	for vertex_index in range(vertex_count):
-		if file.eof_reached():
-			return null
-		var tokens := file.get_line().strip_edges().split(" ", false)
-		if tokens.size() <= max(x_index, max(y_index, z_index)):
-			return null
-		if not tokens[x_index].is_valid_float() or not tokens[y_index].is_valid_float() or not tokens[z_index].is_valid_float():
-			return null
-		var point := Vector3(float(tokens[x_index]), float(tokens[y_index]), float(tokens[z_index]))
-		if not _is_finite_vector3(point):
-			return null
-		positions.append(point)
+	if format_name == "ascii":
+		for vertex_index in range(vertex_count):
+			if file.eof_reached():
+				return null
+			var tokens := file.get_line().strip_edges().split(" ", false)
+			if tokens.size() < vertex_property_names.size():
+				return null
+			if not tokens[x_index].is_valid_float() or not tokens[y_index].is_valid_float() or not tokens[z_index].is_valid_float():
+				return null
+			var point := Vector3(float(tokens[x_index]), float(tokens[y_index]), float(tokens[z_index]))
+			if not _is_finite_vector3(point):
+				return null
+			positions.append(point)
+	else:
+		file.big_endian = false
+		for vertex_index in range(vertex_count):
+			var coordinates := PackedFloat64Array()
+			coordinates.resize(3)
+			for property_index in range(vertex_property_names.size()):
+				var value := _read_ply_scalar(file, vertex_property_types[property_index])
+				if file.get_error() != OK and file.get_position() > file.get_length():
+					return null
+				match vertex_property_names[property_index]:
+					"x":
+						coordinates[0] = value
+					"y":
+						coordinates[1] = value
+					"z":
+						coordinates[2] = value
+			var point := Vector3(coordinates[0], coordinates[1], coordinates[2])
+			if not _is_finite_vector3(point):
+				return null
+			positions.append(point)
 
 	var triangle_vertices := PackedVector3Array()
 	for face_index in range(face_count):
-		if file.eof_reached():
-			return null
-		var tokens := file.get_line().strip_edges().split(" ", false)
-		if tokens.is_empty() or not tokens[0].is_valid_int():
-			return null
-		var polygon_size := int(tokens[0])
-		if polygon_size < 3 or tokens.size() < polygon_size + 1:
-			return null
 		var indices := PackedInt32Array()
-		for index in range(polygon_size):
-			if not tokens[index + 1].is_valid_int():
+		if format_name == "ascii":
+			if file.eof_reached():
 				return null
-			var vertex_id := int(tokens[index + 1])
+			var tokens := file.get_line().strip_edges().split(" ", false)
+			if tokens.is_empty() or not tokens[0].is_valid_int():
+				return null
+			var polygon_size := int(tokens[0])
+			if polygon_size < 3 or tokens.size() < polygon_size + 1:
+				return null
+			for index in range(polygon_size):
+				if not tokens[index + 1].is_valid_int():
+					return null
+				indices.append(int(tokens[index + 1]))
+		else:
+			var polygon_size := int(_read_ply_scalar(file, face_count_type))
+			if polygon_size < 3 or polygon_size > 10000:
+				return null
+			for index in range(polygon_size):
+				indices.append(int(_read_ply_scalar(file, face_index_type)))
+		for vertex_id in indices:
 			if vertex_id < 0 or vertex_id >= positions.size():
 				return null
-			indices.append(vertex_id)
 		for corner in range(1, indices.size() - 1):
 			triangle_vertices.append(positions[indices[0]])
 			triangle_vertices.append(positions[indices[corner]])
@@ -336,6 +374,29 @@ func _load_ply_scene(path: String) -> Node3D:
 	if triangle_vertices.is_empty() or triangle_vertices.size() > MAX_MODEL_VERTICES:
 		return null
 	return _create_triangle_mesh_scene(triangle_vertices, "PLYMesh")
+
+
+func _read_ply_scalar(file: FileAccess, type_name: String) -> float:
+	match type_name:
+		"char", "int8":
+			return float(file.get_8())
+		"uchar", "uint8":
+			return float(file.get_8() & 0xff)
+		"short", "int16":
+			return float(file.get_16())
+		"ushort", "uint16":
+			return float(file.get_16() & 0xffff)
+		"int", "int32":
+			return float(file.get_32())
+		"uint", "uint32":
+			return float(file.get_32() & 0xffffffff)
+		"float", "float32":
+			return file.get_float()
+		"double", "float64":
+			return file.get_double()
+		_:
+			push_warning("Unsupported PLY scalar property type: " + type_name)
+			return NAN
 
 
 func _create_triangle_mesh_scene(vertices: PackedVector3Array, mesh_name: String) -> Node3D:
