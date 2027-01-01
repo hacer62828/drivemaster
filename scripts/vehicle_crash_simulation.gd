@@ -122,6 +122,7 @@ func initialize_for_vehicle(vehicle_root: Node3D) -> Dictionary:
 	_accumulator = 0.0
 	_create_wheel_contact_shapes()
 	_sync_wheel_contact_shapes()
+	_sync_chassis_collision()
 	_ready_for_simulation = true
 	return {
 		"ok": true,
@@ -266,6 +267,7 @@ func _run_fixed_step() -> bool:
 	_pending_contacts.clear()
 	_detached_parts += _importer.detach_damaged_parts(_geometry, _buffers, _vehicle_root)
 	_sync_wheel_contact_shapes()
+	_sync_chassis_collision()
 	if not _importer.apply_deformation(_geometry, _buffers):
 		push_warning("DriveMaster could not apply the NexLang vertex deformation map.")
 		return false
@@ -315,6 +317,47 @@ func _sync_wheel_contact_shapes() -> void:
 		)
 
 
+func _sync_chassis_collision() -> void:
+	if not is_instance_valid(_vehicle_root):
+		return
+	var collision_variant: Variant = _vehicle_root.get_meta("chassis_collision", null)
+	if not (collision_variant is CollisionShape3D):
+		return
+	var collision := collision_variant as CollisionShape3D
+	if not (collision.shape is BoxShape3D):
+		return
+	var nodes: PackedByteArray = _buffers.get("nodes", PackedByteArray())
+	if nodes.size() < BASE_NODE_COUNT * 16:
+		return
+
+	var minimum := Vector3(INF, INF, INF)
+	var maximum := Vector3(-INF, -INF, -INF)
+	# Only the 63 chassis lattice nodes define the body collision bounds.
+	# Wheel hubs and detachable-part anchors remain separate from this proxy.
+	for node_index in range(63):
+		var offset := node_index * 16
+		var point := Vector3(
+			nodes.decode_float(offset),
+			nodes.decode_float(offset + 4),
+			nodes.decode_float(offset + 8)
+		)
+		minimum = minimum.min(point)
+		maximum = maximum.max(point)
+
+	var canonical_extents := maximum - minimum
+	var canonical_center := (minimum + maximum) * 0.5
+	var axes: PackedInt32Array = _geometry["canonical_axes"]
+	var root_extents := _from_canonical(canonical_extents, axes)
+	var root_center := _from_canonical(canonical_center, axes)
+	var box := collision.shape as BoxShape3D
+	box.size = Vector3(
+		maxf(root_extents.x + 0.10, 0.20),
+		maxf(root_extents.y + 0.10, 0.20),
+		maxf(root_extents.z + 0.10, 0.20)
+	)
+	collision.position = root_center
+
+
 func reset_simulation() -> void:
 	if not _ready_for_simulation:
 		return
@@ -327,6 +370,7 @@ func reset_simulation() -> void:
 	_detached_parts = 0
 	_deduplicated_contact_count = 0
 	_sync_wheel_contact_shapes()
+	_sync_chassis_collision()
 	_importer.apply_deformation(_geometry, _buffers)
 
 
