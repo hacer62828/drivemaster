@@ -225,7 +225,9 @@ func _collect_node_geometry(
 	position_values: PackedFloat32Array,
 	bindings: Array[Dictionary]
 ) -> void:
-	var local_to_root := parent_transform * node.transform
+	var local_to_root := parent_transform
+	if node is Node3D:
+		local_to_root = parent_transform * (node as Node3D).transform
 	if node is MeshInstance3D and node.mesh != null:
 		var instance := node as MeshInstance3D
 		var mesh := instance.mesh
