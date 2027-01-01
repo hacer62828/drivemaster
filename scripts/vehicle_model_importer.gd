@@ -6,7 +6,7 @@ class_name DriveMasterVehicleModelImporter
 
 const MAX_MODEL_VERTICES := 100000
 const NODE_CAPACITY := 67
-const BEAM_CAPACITY := 190
+const BEAM_CAPACITY := 192
 const VERTEX_MAP_STRIDE := 32
 const SUPPORTED_EXTENSIONS := ["glb", "gltf", "obj", "stl", "ply", "fbx", "dae", "blend"]
 const RUNTIME_GLT_FORMATS := ["glb", "gltf"]
