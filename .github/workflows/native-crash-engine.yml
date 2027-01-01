@@ -18,6 +18,10 @@ on:
       - ".github/workflows/native-crash-engine.yml"
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   native-godot-bridge:
     runs-on: ubuntu-24.04
