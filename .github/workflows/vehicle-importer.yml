@@ -16,6 +16,10 @@ on:
       - ".github/workflows/vehicle-importer.yml"
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   godot-importer:
     runs-on: ubuntu-24.04
