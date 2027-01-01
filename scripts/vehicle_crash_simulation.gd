@@ -197,6 +197,7 @@ func _run_fixed_step() -> bool:
 	_velocities = step["velocities"]
 	_pending_contacts.clear()
 	_detached_parts += _importer.detach_damaged_parts(_geometry, _buffers, _vehicle_root)
+	_sync_wheel_contact_shapes()
 	if not _importer.apply_deformation(_geometry, _buffers):
 		push_warning("DriveMaster could not apply the NexLang vertex deformation map.")
 		return false
@@ -211,7 +212,7 @@ func _create_wheel_contact_shapes() -> void:
 	if not (_vehicle_root is RigidBody3D):
 		return
 
-	var bounds: Dictionary = _geometry.get("root_bounds", {})
+	var bounds: Dictionary = _geometry.get("canonical_bounds", {})
 	var minimum: Vector3 = bounds.get("minimum", Vector3.ZERO)
 	var maximum: Vector3 = bounds.get("maximum", Vector3.ONE)
 	var extents := maximum - minimum
