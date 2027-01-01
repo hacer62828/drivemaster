@@ -4,5 +4,5 @@ compatibility_minimum = "4.3"
 reloadable = false
 
 [libraries]
-linux.debug.x86_64 = "res://bin/libdrivemaster_crash_engine.linux.template_debug.x86_64.so"
-linux.release.x86_64 = "res://bin/libdrivemaster_crash_engine.linux.template_release.x86_64.so"
+linux.debug.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.linux.template_debug.x86_64.so"
+linux.release.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.linux.template_release.x86_64.so"
