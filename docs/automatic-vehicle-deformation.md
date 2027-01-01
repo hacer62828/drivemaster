@@ -56,7 +56,7 @@ The parent RigidBody3D remains responsible for whole-vehicle movement and gravit
 
 GitHub Actions includes:
 - headless Godot importer tests for OBJ, ASCII/binary STL, ASCII/binary PLY, axis inference, normalized vertex buffers, normals, wheel steering and part detachment/restoration;
-- NexLang native tests for the ABI, 67-node/190-record auto-rig, spring-damper suspension, contact friction and material-profiled part attachment beams;
+- NexLang native tests for the ABI, 67-node/192-record auto-rig, spring-damper suspension, contact friction and material-profiled part attachment beams;
 - a Linux Godot GDExtension build/test that calls auto-rig, part attachment and fixed-step functions from headless Godot.
 
 The importer test does not require a native engine binary. The native bridge test builds the extension and the NexLang shared library itself.
