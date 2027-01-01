@@ -63,6 +63,10 @@ func _initialize() -> void:
 	if deformed_vertices.is_empty() or not is_equal_approx(deformed_vertices[0].z, 0.0):
 		_fail("Weighted canonical-axis displacement was not mapped back to the original mesh axis.")
 		return
+	var deformed_normals: PackedVector3Array = deformed_arrays[Mesh.ARRAY_NORMAL]
+	if deformed_normals.size() != deformed_vertices.size() or deformed_normals[0].length_squared() < 0.5:
+		_fail("Triangle normals were not rebuilt after deformation.")
+		return
 
 	# Verify additional interchange formats use the same normalized mesh pipeline.
 	for format_case in [
