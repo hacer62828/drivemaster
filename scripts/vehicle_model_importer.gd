@@ -617,6 +617,9 @@ func _collect_node_geometry(
 				"instance": instance,
 				"original_mesh": mesh,
 				"surfaces": surfaces,
+				"original_parent": instance.get_parent(),
+				"original_transform": instance.transform,
+				"debris_body": null,
 				"mesh_name": instance.name,
 				"material_names": material_names,
 				"parent_to_root": parent_transform,
@@ -905,20 +908,31 @@ func detach_damaged_parts(
 		var kind := str(binding.get("part_kind", "body"))
 		if not ["wheel", "glass", "door", "panel", "bumper"].has(kind):
 			continue
-		var center: Vector3 = binding["canonical_center"]
-		var nearest_node := 0
-		var nearest_distance := INF
-		for node_index in range(node_count):
-			var offset := node_index * 16
-			var node_position := Vector3(
-				rest_nodes.decode_float(offset),
-				rest_nodes.decode_float(offset + 4),
-				rest_nodes.decode_float(offset + 8)
-			)
-			var distance := node_position.distance_squared_to(center)
-			if distance < nearest_distance:
-				nearest_distance = distance
-				nearest_node = node_index
+
+		var nearest_node := int(binding.get("attachment_node_index", -1))
+		var attachment_beam := int(binding.get("attachment_beam_index", -1))
+		var has_structural_attachment := (
+			nearest_node >= 0 and nearest_node < node_count and
+			attachment_beam >= 0 and attachment_beam < beam_count
+		)
+		if not has_structural_attachment:
+			# Compatibility fallback for scenes without the new NexLang
+			# attachment pass, such as isolated importer tests.
+			var center: Vector3 = binding["canonical_center"]
+			var nearest_distance := INF
+			nearest_node = 0
+			for node_index in range(node_count):
+				var offset := node_index * 16
+				var node_position := Vector3(
+					rest_nodes.decode_float(offset),
+					rest_nodes.decode_float(offset + 4),
+					rest_nodes.decode_float(offset + 8)
+				)
+				var distance := node_position.distance_squared_to(center)
+				if distance < nearest_distance:
+					nearest_distance = distance
+					nearest_node = node_index
+
 		var node_offset := nearest_node * 16
 		var current_position := Vector3(
 			nodes.decode_float(node_offset),
@@ -932,15 +946,19 @@ func detach_damaged_parts(
 		)
 		var displacement := current_position.distance_to(rest_position)
 		var broken_attachment := false
-		for beam_index in range(beam_count):
-			var beam_offset := beam_index * 40
-			if beams.decode_u32(beam_offset + 32) != 1:
-				continue
-			var node_a := int(beams.decode_u32(beam_offset))
-			var node_b := int(beams.decode_u32(beam_offset + 4))
-			if node_a == nearest_node or node_b == nearest_node:
-				broken_attachment = true
-				break
+		if has_structural_attachment:
+			broken_attachment = beams.decode_u32(attachment_beam * 40 + 32) == 1
+		else:
+			for beam_index in range(beam_count):
+				var beam_offset := beam_index * 40
+				if beams.decode_u32(beam_offset + 32) != 1:
+					continue
+				var node_a := int(beams.decode_u32(beam_offset))
+				var node_b := int(beams.decode_u32(beam_offset + 4))
+				if node_a == nearest_node or node_b == nearest_node:
+					broken_attachment = true
+					break
+
 		var threshold := 0.62
 		match kind:
 			"glass":
@@ -981,15 +999,38 @@ func detach_damaged_parts(
 		collision.shape = shape
 		collision.position = local_aabb.position + local_aabb.size * 0.5
 		debris.add_child(collision)
+		var center: Vector3 = binding["canonical_center"]
 		var outward_canonical := (center - current_position).normalized()
 		var outward_root := _from_canonical(outward_canonical, geometry["canonical_axes"])
 		var outward_world := vehicle_body.global_transform.basis * outward_root
 		debris.linear_velocity = vehicle_body.linear_velocity + outward_world * minf(2.0 + displacement * 5.0, 10.0)
 		debris.angular_velocity = Vector3(0.8, 1.1, 0.6) * (1.0 + displacement)
 		instance.reparent(debris, true)
+		binding["debris_body"] = debris
 		binding["detached"] = true
 		detached_count += 1
 	return detached_count
+
+
+func restore_detached_parts(geometry: Dictionary) -> int:
+	if not bool(geometry.get("ok", false)):
+		return 0
+	var restored_count := 0
+	for binding in geometry.get("mesh_bindings", []):
+		if not bool(binding.get("detached", false)):
+			continue
+		var instance: MeshInstance3D = binding.get("instance")
+		var original_parent: Node = binding.get("original_parent")
+		if is_instance_valid(instance) and is_instance_valid(original_parent):
+			instance.reparent(original_parent, false)
+			instance.transform = binding.get("original_transform", Transform3D.IDENTITY)
+		var debris: RigidBody3D = binding.get("debris_body")
+		if is_instance_valid(debris):
+			debris.queue_free()
+		binding["debris_body"] = null
+		binding["detached"] = false
+		restored_count += 1
+	return restored_count
 
 
 func _axis_vector(axis_index: int) -> Vector3:
