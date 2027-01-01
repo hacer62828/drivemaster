@@ -1,35 +1,33 @@
 # Crash Engine Integration
 
-DriveMaster's real-time structural crash simulation is being developed in the separate [DriveMaster Crash Engine](https://github.com/hacer62828/drivemaster-crash-engine) repository. The simulation core is intended to be implemented in Nexlang and compiled into a native library for each supported platform.
+DriveMaster now has an experimental in-game integration path for the separate [DriveMaster Crash Engine](https://github.com/hacer62828/drivemaster-crash-engine). The solver source is NexLang (.nexl). Godot uses a thin GDExtension adapter for packed-buffer interop; it does not contain a second physics solver.
 
-## Current DriveMaster state
+## Current implementation
 
-The previous GDScript damage system has been removed from `scripts/main.gd`. This includes:
-- durability and wrecked state;
-- manual impact-damage calculations;
-- procedural shell dents and deformation lattice;
-- crumple-zone damage;
-- imported BMW mesh deformation and glass breaking;
-- simulated part detachment;
-- damage-triggered smoke, fire, sparks and destruction;
-- developer node manipulation tools and armor upgrades.
+- scripts/vehicle_model_importer.gd normalizes imported models and generates root-local canonical vertex buffers.
+- scripts/vehicle_crash_simulation.gd creates a structural definition for each vehicle, runs a 60 Hz fixed-step loop and maps solver output back to the render meshes.
+- scripts/main.gd attaches the component to game vehicles, forwards vehicle-local contacts from the existing force-integration callback and forwards steering input.
+- native/gdextension contains the Godot 4.3 GDExtension that calls the NexLang shared library.
+- The NexLang engine generates the 67-node/190-record base structure, solves the beam/suspension/contact response, and adds one anchor node plus one breakable beam for each classified mesh part.
 
-The game retains ordinary Godot rigid-body collision response and crash audio. Its collision callback sends coarse telemetry to `scripts/crash_engine_bridge.gd`. The bridge assigns contact IDs, keeps a bounded diagnostic queue, exposes counters and attempts to load `res://bin/drivemaster_crash_engine.gdextension` when a platform-specific extension is packaged.
+The Linux x86-64 native integration workflow builds the compiler, shared engine library and debug/release GDExtension, then calls the extension from headless Godot.
 
-## Target runtime flow
+## Model formats
 
-1. Godot's force-integration callback reads reported collision contacts and impulses from `PhysicsDirectBodyState3D`.
-2. The DriveMaster callback converts the contact point and relative velocity into vehicle-local coordinates; the body-local contact normal is retained.
-3. The Nexlang engine consumes contacts during its fixed-step simulation.
-4. The engine returns node transforms, part states and structural events.
-5. DriveMaster maps snapshots to imported vehicle mesh regions and detached part nodes.
+GLB/glTF are loaded through Godot's glTF API. OBJ, ASCII/binary STL and ASCII/binary little-endian PLY are handled by DriveMaster parsers. FBX/DAE/BLEND use the Godot editor import pipeline and must be imported to a PackedScene or Mesh before runtime.
 
-The contact data comes from Godot's reported rigid-body contact manifold. The reported contact count remains subject to each vehicle's configured `max_contacts_reported` cap; this limit and the contact impulse threshold must be profiled and tuned.
+## Vehicle data path
 
-## Current limitation
+1. Collect and transform mesh surface vertices into root-local coordinates.
+2. Infer canonical width, height and length axes from model bounds.
+3. Generate the 67-node chassis/hub structure and 190 base beam/suspension records in NexLang.
+4. Classify separate wheel/glass/door/bumper/panel mesh groups and pass their canonical centers and five-value material profiles to dme_attach_parts_f32.
+5. Store attachment node and beam indices in each mesh binding.
+6. Feed contact records to the NexLang world step; apply beam damage, breakage and per-part attachment failure.
+7. Deform mesh vertices from the node influence map and hand detached parts to separate rigid bodies.
 
-The bridge and extension-loading contract exist, and a headless bridge contract test runs in CI. The native GDExtension and Nexlang solver are not built yet. Until they exist, the bridge only buffers collision telemetry. **No crash damage or deformation is currently applied.** The game must not display or claim that the Nexlang engine is active.
+Each bufferval is a borrowed pointer-plus-length span. Godot retains the PackedByteArray values for the call duration. NexLang validates the declared span before reading/writing; the engine does not retain those pointers.
 
-The versioned ABI and vehicle-definition authoring contract are in the [crash-engine repository](https://github.com/hacer62828/drivemaster-crash-engine). The Nexlang compiler must implement the systems-language features before the proposed solver source can be built.
+## Known limitations
 
-A C++/GDExtension layer, if needed for Godot registration, is only a thin adapter. It must not contain the crash solver. All structural simulation and damage calculations belong to Nexlang.
+The base structure is a generic bounding-box lattice rather than a topology-aware chassis. Part profiles are category defaults and are not calibrated per model. The wheel system has spring-damper links and hub-following contact spheres, but lacks full tire, drivetrain and steering-rack simulation. The mesh collision hull is not deformed, contact IDs are not deduplicated across frames, and the previous Godot rigid-body impact response remains active pending a single-authority response design. Linux x86-64 is the only verified native target; Windows and Android/Quest builds remain outstanding.
