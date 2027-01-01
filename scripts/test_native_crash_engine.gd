@@ -95,6 +95,13 @@ func _run_tests() -> void:
 	if not simulation.submit_contact(Vector3.ZERO, Vector3.UP, Vector3.DOWN * 5.0, 5.0, 2.0):
 		_fail("Reusable component rejected a valid test contact.")
 		return
+	if not simulation.submit_contact(Vector3(0.01, 0.0, 0.0), Vector3.UP, Vector3.DOWN * 4.0, 3.0, 2.0):
+		_fail("Reusable component rejected a near-duplicate contact.")
+		return
+	var before_step_state: Dictionary = simulation.get_simulation_state()
+	if int(before_step_state["pending_contact_count"]) != 1 or int(before_step_state["deduplicated_contact_count"]) != 1:
+		_fail("Nearby contacts were not deduplicated before the NexLang step.")
+		return
 	simulation._physics_process(1.0 / 60.0)
 	var simulation_state: Dictionary = simulation.get_simulation_state()
 	if int(simulation_state["pending_contact_count"]) != 0:
