@@ -131,7 +131,7 @@ jobs:
           retention-days: 7
 
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/auto-vehicle-importer'
     needs: native
     runs-on: ubuntu-24.04
     steps:
@@ -301,6 +301,7 @@ jobs:
           retention-days: 30
 
       - name: Publish platform builds as direct downloads
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
