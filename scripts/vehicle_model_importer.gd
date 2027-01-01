@@ -1127,7 +1127,11 @@ func _read_obj_material_library(path: String) -> Dictionary:
 	var current_alpha := 1.0
 	var current_shininess := 32.0
 	while not file.eof_reached():
-		var line := file.get_line().split("#", false)[0].strip_edges()
+		var raw_line := file.get_line()
+		var comment_start := raw_line.find("#")
+		if comment_start >= 0:
+			raw_line = raw_line.substr(0, comment_start)
+		var line := raw_line.strip_edges()
 		if line.is_empty():
 			continue
 		var tokens := line.replace("\t", " ").split(" ", false)
