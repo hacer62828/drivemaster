@@ -143,14 +143,27 @@ jobs:
           test -s build/DriveMaster-Linux.x86_64
           chmod +x build/DriveMaster-Linux.x86_64
 
-      - name: Upload all platform builds to GitHub Actions
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: DriveMaster-builds-${{ github.run_number }}
-          path: |
-            build/DriveMaster-Android.apk
-            build/DriveMaster-Windows.exe
-            build/DriveMaster-Linux.x86_64
+          name: DriveMaster-Android-${{ github.run_number }}
+          path: build/DriveMaster-Android.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveMaster-Windows-${{ github.run_number }}
+          path: build/DriveMaster-Windows.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveMaster-Linux-${{ github.run_number }}
+          path: build/DriveMaster-Linux.x86_64
           if-no-files-found: error
           retention-days: 30
 
