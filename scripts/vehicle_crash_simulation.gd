@@ -7,8 +7,8 @@ class_name DriveMasterVehicleCrashSimulation
 const Importer = preload("res://scripts/vehicle_model_importer.gd")
 const FIXED_STEP := 1.0 / 60.0
 const MAX_CATCH_UP_STEPS := 4
-const NODE_COUNT := 67
-const BEAM_COUNT := 190
+const BASE_NODE_COUNT := 67
+const BASE_BEAM_COUNT := 190
 const CONTACT_STRIDE := 44
 const MAX_CONTACTS_PER_STEP := 256
 const INTERNAL_GRAVITY := Vector3.ZERO
@@ -16,6 +16,8 @@ const INTERNAL_GRAVITY := Vector3.ZERO
 var _importer = Importer.new()
 var _native_engine: Object
 var _vehicle_root: Node3D
+var _node_count := BASE_NODE_COUNT
+var _beam_count := BASE_BEAM_COUNT
 var _geometry: Dictionary = {}
 var _buffers: Dictionary = {}
 var _velocities := PackedByteArray()
@@ -74,16 +76,47 @@ func initialize_for_vehicle(vehicle_root: Node3D) -> Dictionary:
 			"error": str(rig.get("error", "NexLang auto-rig failed."))
 		}
 
+	var nodes: PackedByteArray = rig["nodes"]
+	var beams: PackedByteArray = rig["beams"]
+	_node_count = int(rig.get("node_count", BASE_NODE_COUNT))
+	_beam_count = int(rig.get("beam_count", BASE_BEAM_COUNT))
+	var deformable_part_count := int(_geometry.get("deformable_part_count", 0))
+	if deformable_part_count > 0:
+		var attached: Dictionary = _native_engine.call(
+			"attach_parts_f32",
+			nodes,
+			_node_count,
+			beams,
+			_beam_count,
+			_geometry["part_centers"],
+			_geometry["part_profiles"]
+		)
+		if int(attached.get("status", -1)) < 0:
+			return {
+				"ok": false,
+				"error": str(attached.get("error", "NexLang part attachment generation failed."))
+			}
+		nodes = attached["nodes"]
+		beams = attached["beams"]
+		_node_count = int(attached["node_count"])
+		_beam_count = int(attached["beam_count"])
+		for binding in _geometry["deformable_part_bindings"]:
+			var part_index := int(binding["part_index"])
+			binding["attachment_node_index"] = BASE_NODE_COUNT + part_index
+			binding["attachment_beam_index"] = BASE_BEAM_COUNT + part_index
+
 	_buffers = {
 		"ok": true,
-		"nodes": rig["nodes"],
-		"beams": rig["beams"],
+		"nodes": nodes,
+		"beams": beams,
 		"vertex_map": rig["vertex_map"],
 		"summary": rig["summary"],
-		"rest_nodes": rig["nodes"].duplicate(),
-		"vertex_count": int(_geometry["vertex_count"])
+		"rest_nodes": nodes.duplicate(),
+		"rest_beams": beams.duplicate(),
+		"vertex_count": int(_geometry["vertex_count"]),
+		"part_count": deformable_part_count
 	}
-	_velocities.resize(NODE_COUNT * 12)
+	_velocities.resize(_node_count * 12)
 	_pending_contacts.clear()
 	_accumulator = 0.0
 	_create_wheel_contact_shapes()
@@ -179,9 +212,9 @@ func _run_fixed_step() -> bool:
 		"step_world_f32",
 		_buffers["nodes"],
 		_velocities,
-		NODE_COUNT,
+		_node_count,
 		_buffers["beams"],
-		BEAM_COUNT,
+		_beam_count,
 		_pending_contacts,
 		contact_count,
 		FIXED_STEP,
@@ -232,7 +265,7 @@ func _sync_wheel_contact_shapes() -> void:
 	if _wheel_colliders.size() != 4 or _buffers.is_empty():
 		return
 	var nodes: PackedByteArray = _buffers.get("nodes", PackedByteArray())
-	if nodes.size() < 67 * 16:
+	if nodes.size() < _node_count * 16:
 		return
 	for wheel_index in range(4):
 		var node_index := 63 + wheel_index
@@ -260,8 +293,8 @@ func reset_simulation() -> void:
 func get_simulation_state() -> Dictionary:
 	return {
 		"ready": _ready_for_simulation,
-		"node_count": NODE_COUNT if _ready_for_simulation else 0,
-		"beam_count": BEAM_COUNT if _ready_for_simulation else 0,
+		"node_count": _node_count if _ready_for_simulation else 0,
+		"beam_count": _beam_count if _ready_for_simulation else 0,
 		"vertex_count": int(_geometry.get("vertex_count", 0)),
 		"wheel_count": (_geometry.get("wheel_bindings", []) as Array).size(),
 		"detached_part_count": _detached_parts,
