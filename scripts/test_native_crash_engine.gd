@@ -48,7 +48,7 @@ func _run_tests() -> void:
 	if int(step.get("status", -1)) != 132:
 		_fail("Native fixed-step call failed: " + str(step.get("error", "unknown error")))
 		return
-	if step["nodes"].size() != 45 * 16 or step["velocities"].size() != 45 * 12:
+	if step["nodes"].size() != 49 * 16 or step["velocities"].size() != 49 * 12:
 		_fail("Native fixed-step call returned malformed arrays.")
 		return
 
@@ -68,7 +68,7 @@ func _run_tests() -> void:
 	if not initialized.get("ok", false):
 		_fail("Reusable vehicle crash component failed: " + str(initialized.get("error", "unknown error")))
 		return
-	if int(initialized["node_count"]) != 45 or int(initialized["beam_count"]) != 128:
+	if int(initialized["node_count"]) != 49 or int(initialized["beam_count"]) != 132:
 		_fail("Reusable component did not initialize the generated vehicle graph.")
 		return
 	if not simulation.submit_contact(Vector3.ZERO, Vector3.UP, Vector3.DOWN * 5.0, 5.0, 2.0):
