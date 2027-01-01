@@ -31,10 +31,10 @@ func _run_tests() -> void:
 	if int(rig.get("status", -1)) != 0:
 		_fail("Native auto-rig failed: " + str(rig.get("error", "unknown error")))
 		return
-	if int(rig["node_count"]) != 67 or int(rig["beam_count"]) != 190:
+	if int(rig["node_count"]) != 67 or int(rig["beam_count"]) != 194:
 		_fail("Native bridge returned incorrect node/beam counts.")
 		return
-	if rig["nodes"].size() != 67 * 16 or rig["beams"].size() != 190 * 40:
+	if rig["nodes"].size() != 67 * 16 or rig["beams"].size() != 192 * 40:
 		_fail("Native bridge returned buffers with incorrect sizes.")
 		return
 
@@ -42,7 +42,7 @@ func _run_tests() -> void:
 	velocities.resize(67 * 12)
 	var step: Dictionary = engine.call(
 		"step_world_f32",
-		rig["nodes"], velocities, 67, rig["beams"], 190,
+		rig["nodes"], velocities, 67, rig["beams"], 192,
 		PackedByteArray(), 0, 1.0 / 60.0, 4, Vector3(0.0, -9.81, 0.0)
 	)
 	if int(step.get("status", -1)) != 190:
@@ -85,7 +85,7 @@ func _run_tests() -> void:
 	if not initialized.get("ok", false):
 		_fail("Reusable vehicle crash component failed: " + str(initialized.get("error", "unknown error")))
 		return
-	if int(initialized["node_count"]) != 69 or int(initialized["beam_count"]) != 192:
+	if int(initialized["node_count"]) != 69 or int(initialized["beam_count"]) != 194:
 		_fail("Reusable component did not initialize two separately attached parts.")
 		return
 	var initial_state: Dictionary = simulation.get_simulation_state()
