@@ -59,6 +59,23 @@ func _run_tests() -> void:
 	mesh_instance.mesh = vehicle_mesh
 	var vehicle_root := Node3D.new()
 	vehicle_root.add_child(mesh_instance)
+
+	var door_part := MeshInstance3D.new()
+	door_part.name = "Door_Left"
+	var door_mesh := BoxMesh.new()
+	door_mesh.size = Vector3(0.18, 0.8, 1.0)
+	door_part.mesh = door_mesh
+	door_part.position = Vector3(-1.0, 0.6, 0.0)
+	vehicle_root.add_child(door_part)
+
+	var glass_part := MeshInstance3D.new()
+	glass_part.name = "Windshield_Glass"
+	var glass_mesh := BoxMesh.new()
+	glass_mesh.size = Vector3(1.2, 0.5, 0.08)
+	glass_part.mesh = glass_mesh
+	glass_part.position = Vector3(0.0, 1.1, 0.9)
+	vehicle_root.add_child(glass_part)
+
 	root.add_child(vehicle_root)
 
 	var simulation_script = load("res://scripts/vehicle_crash_simulation.gd")
@@ -68,8 +85,12 @@ func _run_tests() -> void:
 	if not initialized.get("ok", false):
 		_fail("Reusable vehicle crash component failed: " + str(initialized.get("error", "unknown error")))
 		return
-	if int(initialized["node_count"]) != 67 or int(initialized["beam_count"]) != 190:
-		_fail("Reusable component did not initialize the generated vehicle graph.")
+	if int(initialized["node_count"]) != 69 or int(initialized["beam_count"]) != 192:
+		_fail("Reusable component did not initialize two separately attached parts.")
+		return
+	var initial_state: Dictionary = simulation.get_simulation_state()
+	if int(initial_state.get("deformable_part_count", 0)) != 2:
+		_fail("Door and glass meshes were not given independent NexLang attachment beams.")
 		return
 	if not simulation.submit_contact(Vector3.ZERO, Vector3.UP, Vector3.DOWN * 5.0, 5.0, 2.0):
 		_fail("Reusable component rejected a valid test contact.")
