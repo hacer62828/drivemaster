@@ -11,12 +11,23 @@ if not os.path.isfile(engine_library):
 env = SConscript(os.path.join(godot_cpp_path, "SConstruct"))
 env.Append(CPPPATH=["src"])
 env.Append(LIBPATH=[os.path.abspath(os.path.dirname(engine_library))])
-env.Append(LIBS=["dme_nexlang"])
+if env["platform"] == "windows":
+    # MinGW links against the import library, not the DLL itself. Keep the
+    # DLL as the runtime dependency and pass its generated .dll.a directly.
+    import_library = engine_library + ".a"
+    if not os.path.isfile(import_library):
+        raise Exception("NexLang Windows import library is missing: " + import_library)
+    env.Append(LINKFLAGS=[os.path.abspath(import_library)])
+    engine_link_dependency = import_library
+else:
+    env.Append(LIBS=["dme_nexlang"])
+    engine_link_dependency = engine_library
 if env["platform"] == "linux":
     env.Append(LINKFLAGS=["-Wl,-rpath,$ORIGIN"])
 
 sources = Glob("src/*.cpp")
 target = "bin/libdrivemaster_crash_engine" + env["suffix"] + env["SHLIBSUFFIX"]
 extension = env.SharedLibrary(target, source=sources)
+env.Depends(extension, env.File(os.path.abspath(engine_link_dependency)))
 env.Depends(extension, env.File(os.path.abspath(engine_library)))
 Default(extension)
