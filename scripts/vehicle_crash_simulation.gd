@@ -102,26 +102,39 @@ func submit_contact(
 ) -> bool:
 	if not _ready_for_simulation or not is_instance_valid(_vehicle_root):
 		return false
-	if _pending_contacts.size() >= MAX_CONTACTS_PER_STEP * CONTACT_STRIDE:
-		return false
-	if impulse < 0.0 or radius <= 0.000001 or world_normal.length_squared() <= 0.000001:
-		return false
-
 	var inverse_basis := _vehicle_root.global_transform.basis.inverse()
 	var local_point := _vehicle_root.to_local(world_point)
 	var local_normal := (inverse_basis * world_normal).normalized()
 	var local_relative_velocity := inverse_basis * world_relative_velocity
-	var axes: PackedInt32Array = _geometry["canonical_axes"]
-	local_point = _to_canonical(local_point, axes)
-	local_normal = _to_canonical(local_normal, axes).normalized()
-	local_relative_velocity = _to_canonical(local_relative_velocity, axes)
+	return submit_local_contact(local_point, local_normal, local_relative_velocity, impulse, radius)
 
+
+## The vehicle contact callback already has a body-local contact, so it can
+## bypass an unnecessary world-to-local round trip.
+func submit_local_contact(
+	local_point: Vector3,
+	local_normal: Vector3,
+	local_relative_velocity: Vector3,
+	impulse: float,
+	radius: float
+) -> bool:
+	if not _ready_for_simulation:
+		return false
+	if _pending_contacts.size() >= MAX_CONTACTS_PER_STEP * CONTACT_STRIDE:
+		return false
+	if impulse < 0.0 or radius <= 0.000001 or local_normal.length_squared() <= 0.000001:
+		return false
+
+	var axes: PackedInt32Array = _geometry["canonical_axes"]
+	var point := _to_canonical(local_point, axes)
+	var normal := _to_canonical(local_normal, axes).normalized()
+	var relative_velocity := _to_canonical(local_relative_velocity, axes)
 	var offset := _pending_contacts.size()
 	_pending_contacts.resize(offset + CONTACT_STRIDE)
 	var values := [
-		local_point.x, local_point.y, local_point.z,
-		local_normal.x, local_normal.y, local_normal.z,
-		local_relative_velocity.x, local_relative_velocity.y, local_relative_velocity.z,
+		point.x, point.y, point.z,
+		normal.x, normal.y, normal.z,
+		relative_velocity.x, relative_velocity.y, relative_velocity.z,
 		impulse, radius
 	]
 	for index in range(values.size()):
