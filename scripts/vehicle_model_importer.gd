@@ -752,7 +752,10 @@ func apply_deformation(geometry: Dictionary, buffers: Dictionary) -> bool:
 	var rest_node_bytes: PackedByteArray = buffers.get("rest_nodes", PackedByteArray())
 	var map_bytes: PackedByteArray = buffers.get("vertex_map", PackedByteArray())
 	var vertex_count := int(geometry.get("vertex_count", 0))
-	if node_bytes.size() < NODE_CAPACITY * 16 or rest_node_bytes.size() < NODE_CAPACITY * 16:
+	var node_count := int(buffers.get("node_count", NODE_CAPACITY))
+	if node_count < NODE_CAPACITY:
+		return false
+	if node_bytes.size() < node_count * 16 or rest_node_bytes.size() < node_count * 16:
 		return false
 	if map_bytes.size() < vertex_count * VERTEX_MAP_STRIDE:
 		return false
@@ -777,7 +780,7 @@ func apply_deformation(geometry: Dictionary, buffers: Dictionary) -> bool:
 					var entry_offset := map_byte_offset + influence * 4
 					var node_index := int(map_bytes.decode_u32(entry_offset))
 					var weight := map_bytes.decode_float(map_byte_offset + 16 + influence * 4)
-					if node_index >= NODE_CAPACITY:
+					if node_index >= node_count:
 						return false
 					var node_offset := node_index * 16
 					var current_position := Vector3(
