@@ -1,0 +1,63 @@
+extends SceneTree
+
+func _initialize() -> void:
+	call_deferred("_run_tests")
+
+
+func _run_tests() -> void:
+	if not ClassDB.class_exists("DriveMasterCrashEngine"):
+		_fail("DriveMasterCrashEngine GDExtension class did not register.")
+		return
+	var engine: Object = ClassDB.instantiate("DriveMasterCrashEngine")
+	if engine == null or int(engine.call("abi_version")) != 1:
+		_fail("Native engine ABI version check failed.")
+		return
+	if int(engine.call("kernel_version")) != 1:
+		_fail("Native engine kernel version check failed.")
+		return
+
+	var vertex_values := PackedFloat32Array([
+		-2.0, -0.5, -1.0, 2.0, -0.5, -1.0,
+		-2.0, 0.5, -1.0, 2.0, 0.5, -1.0,
+		-2.0, -0.5, 1.0, 2.0, -0.5, 1.0,
+		-2.0, 0.5, 1.0, 2.0, 0.5, 1.0
+	])
+	var vertex_bytes := PackedByteArray()
+	vertex_bytes.resize(vertex_values.size() * 4)
+	for index in range(vertex_values.size()):
+		vertex_bytes.encode_float(index * 4, vertex_values[index])
+
+	var rig: Dictionary = engine.call("auto_rig_f32", vertex_bytes, 8)
+	if int(rig.get("status", -1)) != 0:
+		_fail("Native auto-rig failed: " + str(rig.get("error", "unknown error")))
+		return
+	if int(rig["node_count"]) != 45 or int(rig["beam_count"]) != 128:
+		_fail("Native bridge returned incorrect node/beam counts.")
+		return
+	if rig["nodes"].size() != 45 * 16 or rig["beams"].size() != 128 * 40:
+		_fail("Native bridge returned buffers with incorrect sizes.")
+		return
+
+	var velocities := PackedByteArray()
+	velocities.resize(45 * 12)
+	var step: Dictionary = engine.call(
+		"step_world_f32",
+		rig["nodes"], velocities, 45, rig["beams"], 128,
+		PackedByteArray(), 0, 1.0 / 60.0, 4, Vector3(0.0, -9.81, 0.0)
+	)
+	if int(step.get("status", -1)) != 128:
+		_fail("Native fixed-step call failed: " + str(step.get("error", "unknown error")))
+		return
+	if step["nodes"].size() != 45 * 16 or step["velocities"].size() != 45 * 12:
+		_fail("Native fixed-step call returned malformed arrays.")
+		return
+
+	print("DriveMaster GDExtension loaded and registered: passed")
+	print("NexLang auto-rig reached through Godot: passed")
+	print("NexLang fixed-step world reached through Godot: passed")
+	quit(0)
+
+
+func _fail(message: String) -> void:
+	push_error(message)
+	quit(1)
