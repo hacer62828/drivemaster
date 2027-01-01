@@ -37,6 +37,15 @@ func _run_tests() -> void:
 	if rig["nodes"].size() != 67 * 16 or rig["beams"].size() != 192 * 40:
 		_fail("Native bridge returned buffers with incorrect sizes.")
 		return
+	var invalid_wheel_centers := PackedByteArray()
+	invalid_wheel_centers.resize(48)
+	invalid_wheel_centers.encode_float(0, NAN)
+	var invalid_fit: Dictionary = engine.call(
+		"fit_wheel_hubs_f32", rig["nodes"], rig["beams"], invalid_wheel_centers
+	)
+	if int(invalid_fit.get("status", 0)) >= 0:
+		_fail("Native wheel fitting accepted a non-finite wheel center.")
+		return
 
 	var velocities := PackedByteArray()
 	velocities.resize(67 * 12)
