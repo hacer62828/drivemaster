@@ -377,7 +377,7 @@ func collect_vehicle_geometry(root: Node3D) -> Dictionary:
 	var position_values := PackedFloat32Array()
 	var bindings: Array[Dictionary] = []
 	for child in root.get_children():
-		_collect_node_geometry(child, child.transform, position_values, bindings)
+		_collect_node_geometry(child, Transform3D.IDENTITY, position_values, bindings)
 
 	var vertex_count := position_values.size() / 3
 	if vertex_count < 4:
