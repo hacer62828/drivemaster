@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: hacer62828/drivemaster-crash-engine
-          ref: nexlang-auto-deform
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || 'nexlang-auto-deform' }}
           path: tools/crash-engine
       - name: Check out Godot C++ bindings
         uses: actions/checkout@v4
