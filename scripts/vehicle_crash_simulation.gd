@@ -124,8 +124,8 @@ func initialize_for_vehicle(vehicle_root: Node3D) -> Dictionary:
 	_ready_for_simulation = true
 	return {
 		"ok": true,
-		"node_count": int(rig["node_count"]),
-		"beam_count": int(rig["beam_count"]),
+		"node_count": _node_count,
+		"beam_count": _beam_count,
 		"vertex_count": int(_geometry["vertex_count"])
 	}
 
@@ -283,10 +283,14 @@ func _sync_wheel_contact_shapes() -> void:
 func reset_simulation() -> void:
 	if not _ready_for_simulation:
 		return
+	_importer.restore_detached_parts(_geometry)
 	_buffers["nodes"] = _buffers["rest_nodes"].duplicate()
+	_buffers["beams"] = _buffers["rest_beams"].duplicate()
 	_velocities.fill(0)
 	_pending_contacts.clear()
 	_accumulator = 0.0
+	_detached_parts = 0
+	_sync_wheel_contact_shapes()
 	_importer.apply_deformation(_geometry, _buffers)
 
 
