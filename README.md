@@ -40,7 +40,7 @@ The main menu includes a persistent **Developer Mode** switch. When enabled, it 
 The Quest preview is a visual development aid only. It does not connect OpenXR, reproduce exact headset optics, or validate real headset performance/tracking. Those checks require a compatible headset and a future OpenXR build. Developer preferences are stored in the local progress configuration.
 
 ## Build
-Open the project with Godot 4.3 and use the **Android** export preset. The GitHub Actions workflow installs the required SDK components, checks for the prebuilt Android export templates, exports a debug APK, and uploads it as an artifact when the build succeeds.
+Open the project with Godot 4.3 and use the **Android**, **Windows Desktop**, or **Linux/X11** export preset. The GitHub Actions workflow validates the project, restores the required release assets, and exports all three builds. Successful builds are uploaded as one GitHub Actions artifact and published as downloadable assets on a GitHub Release. Windows and Linux builds are currently 64-bit desktop exports. The Android APK is a standard Android build; a separate OpenXR integration and Quest-specific configuration are still required before DriveMaster can run as a true VR game on Meta Quest.
 
 ## Reference research
 The following public pages/videos were reviewed for high-level visual and feature reference. They are references, not bundled game assets:
