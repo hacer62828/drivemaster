@@ -170,6 +170,17 @@ func _run_tests() -> void:
 	if int(simulation_state["pending_contact_count"]) != 0:
 		_fail("Reusable component did not consume its fixed-step contact buffer.")
 		return
+	var detected_wheels: Array = simulation._geometry["wheel_bindings"]
+	detected_wheels[0]["detached"] = true
+	simulation._sync_wheel_contact_shapes()
+	if not (vehicle_root.get_node("DriveMasterWheelContact_0") as CollisionShape3D).disabled:
+		_fail("A detached wheel kept its chassis contact proxy active.")
+		return
+	detected_wheels[0]["detached"] = false
+	simulation._sync_wheel_contact_shapes()
+	if (vehicle_root.get_node("DriveMasterWheelContact_0") as CollisionShape3D).disabled:
+		_fail("A restored wheel did not reactivate its contact proxy.")
+		return
 
 	print("DriveMaster GDExtension loaded and registered: passed")
 	print("NexLang auto-rig reached through Godot: passed")
