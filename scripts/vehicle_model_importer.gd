@@ -108,6 +108,7 @@ func _load_obj_scene(path: String) -> Node3D:
 	var source_positions := PackedVector3Array()
 	var group_vertices: Dictionary = {}
 	var group_materials: Dictionary = {}
+	var material_definitions: Dictionary = {}
 	var group_order := PackedStringArray()
 	var current_group := "OBJMesh"
 	var current_material := ""
@@ -123,6 +124,10 @@ func _load_obj_scene(path: String) -> Node3D:
 			continue
 
 		match tokens[0]:
+			"mtllib":
+				for library_index in range(1, tokens.size()):
+					var library_path := path.get_base_dir().path_join(tokens[library_index])
+					material_definitions.merge(_read_obj_material_library(library_path), true)
 			"v":
 				if tokens.size() < 4:
 					push_warning("OBJ vertex is incomplete at line %d." % line_number)
@@ -227,7 +232,13 @@ func _load_obj_scene(path: String) -> Node3D:
 			if not tags.is_empty():
 				var material := StandardMaterial3D.new()
 				material.resource_name = tags[0]
-				if tags[0].to_lower().contains("glass") or tags[0].to_lower().contains("window"):
+				if material_definitions.has(tags[0]):
+					var definition: Dictionary = material_definitions[tags[0]]
+					material.albedo_color = definition.get("color", Color.WHITE)
+					material.roughness = float(definition.get("roughness", 0.65))
+					if float(definition.get("alpha", 1.0)) < 0.999:
+						material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				elif tags[0].to_lower().contains("glass") or tags[0].to_lower().contains("window"):
 					material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 					material.albedo_color = Color(0.35, 0.72, 0.86, 0.42)
 					material.roughness = 0.12
@@ -1103,3 +1114,58 @@ func _axis_vector(axis_index: int) -> Vector3:
 	var value := Vector3.ZERO
 	value[axis_index] = 1.0
 	return value
+
+
+func _read_obj_material_library(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		push_warning("OBJ material library could not be opened: " + path)
+		return {}
+	var materials: Dictionary = {}
+	var current_name := ""
+	var current_color := Color(0.8, 0.8, 0.8, 1.0)
+	var current_alpha := 1.0
+	var current_shininess := 32.0
+	while not file.eof_reached():
+		var line := file.get_line().split("#", false)[0].strip_edges()
+		if line.is_empty():
+			continue
+		var tokens := line.replace("\t", " ").split(" ", false)
+		if tokens.is_empty():
+			continue
+		match tokens[0]:
+			"newmtl":
+				if not current_name.is_empty():
+					materials[current_name] = {
+						"color": Color(current_color.r, current_color.g, current_color.b, current_alpha),
+						"alpha": current_alpha,
+						"roughness": sqrt(2.0 / (current_shininess + 2.0))
+					}
+				current_name = line.substr("newmtl".length()).strip_edges()
+				current_color = Color(0.8, 0.8, 0.8, 1.0)
+				current_alpha = 1.0
+				current_shininess = 32.0
+			"Kd":
+				if tokens.size() >= 4 and tokens[1].is_valid_float() and tokens[2].is_valid_float() and tokens[3].is_valid_float():
+					current_color = Color(
+						clampf(float(tokens[1]), 0.0, 1.0),
+						clampf(float(tokens[2]), 0.0, 1.0),
+						clampf(float(tokens[3]), 0.0, 1.0),
+						current_alpha
+					)
+			"d":
+				if tokens.size() >= 2 and tokens[1].is_valid_float():
+					current_alpha = clampf(float(tokens[1]), 0.0, 1.0)
+			"Tr":
+				if tokens.size() >= 2 and tokens[1].is_valid_float():
+					current_alpha = 1.0 - clampf(float(tokens[1]), 0.0, 1.0)
+			"Ns":
+				if tokens.size() >= 2 and tokens[1].is_valid_float():
+					current_shininess = clampf(float(tokens[1]), 0.0, 1000.0)
+	if not current_name.is_empty():
+		materials[current_name] = {
+			"color": Color(current_color.r, current_color.g, current_color.b, current_alpha),
+			"alpha": current_alpha,
+			"roughness": sqrt(2.0 / (current_shininess + 2.0))
+		}
+	return materials
