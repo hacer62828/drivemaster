@@ -390,7 +390,7 @@ func _append_obj_box(
 		Vector3(half.x, half.y, half.z)
 	]
 	for corner in corners:
-		var point := center + corner
+		var point: Vector3 = center + corner
 		lines.append("v %.5f %.5f %.5f" % [point.x, point.y, point.z])
 	var a := first_index
 	lines.append("f %d %d %d %d" % [a, a + 2, a + 3, a + 1])
