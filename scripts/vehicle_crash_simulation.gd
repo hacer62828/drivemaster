@@ -27,6 +27,7 @@ var _wheel_contact_radius := 0.34
 var _accumulator := 0.0
 var _steering_input := 0.0
 var _detached_parts := 0
+var _deduplicated_contact_count := 0
 var _ready_for_simulation := false
 
 
@@ -168,6 +169,40 @@ func submit_local_contact(
 	var point := _to_canonical(local_point, axes)
 	var normal := _to_canonical(local_normal, axes).normalized()
 	var relative_velocity := _to_canonical(local_relative_velocity, axes)
+	var existing_offset := 0
+	while existing_offset < _pending_contacts.size():
+		var existing_point := Vector3(
+			_pending_contacts.decode_float(existing_offset),
+			_pending_contacts.decode_float(existing_offset + 4),
+			_pending_contacts.decode_float(existing_offset + 8)
+		)
+		var existing_normal := Vector3(
+			_pending_contacts.decode_float(existing_offset + 12),
+			_pending_contacts.decode_float(existing_offset + 16),
+			_pending_contacts.decode_float(existing_offset + 20)
+		)
+		if existing_point.distance_squared_to(point) <= 0.01 and existing_normal.dot(normal) >= 0.95:
+			var existing_velocity := Vector3(
+				_pending_contacts.decode_float(existing_offset + 24),
+				_pending_contacts.decode_float(existing_offset + 28),
+				_pending_contacts.decode_float(existing_offset + 32)
+			)
+			_pending_contacts.encode_float(existing_offset + 36, maxf(
+				_pending_contacts.decode_float(existing_offset + 36), impulse
+			))
+			_pending_contacts.encode_float(existing_offset + 40, maxf(
+				_pending_contacts.decode_float(existing_offset + 40), radius
+			))
+			if relative_velocity.length_squared() > existing_velocity.length_squared():
+				_pending_contacts.encode_float(existing_offset + 24, relative_velocity.x)
+				_pending_contacts.encode_float(existing_offset + 28, relative_velocity.y)
+				_pending_contacts.encode_float(existing_offset + 32, relative_velocity.z)
+			_deduplicated_contact_count += 1
+			return true
+		existing_offset += CONTACT_STRIDE
+
+	if _pending_contacts.size() >= MAX_CONTACTS_PER_STEP * CONTACT_STRIDE:
+		return false
 	var offset := _pending_contacts.size()
 	_pending_contacts.resize(offset + CONTACT_STRIDE)
 	var values := [
@@ -290,6 +325,7 @@ func reset_simulation() -> void:
 	_pending_contacts.clear()
 	_accumulator = 0.0
 	_detached_parts = 0
+	_deduplicated_contact_count = 0
 	_sync_wheel_contact_shapes()
 	_importer.apply_deformation(_geometry, _buffers)
 
@@ -303,6 +339,7 @@ func get_simulation_state() -> Dictionary:
 		"deformable_part_count": int(_geometry.get("deformable_part_count", 0)),
 		"wheel_count": (_geometry.get("wheel_bindings", []) as Array).size(),
 		"detached_part_count": _detached_parts,
+		"deduplicated_contact_count": _deduplicated_contact_count,
 		"part_counts": _geometry.get("part_counts", {}),
 		"pending_contact_count": _pending_contacts.size() / CONTACT_STRIDE
 	}
