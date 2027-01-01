@@ -124,6 +124,7 @@ Dictionary DriveMasterCrashEngine::step_world_f32(
         return result;
     }
 
+    PackedByteArray previous_nodes = nodes.duplicate();
     nexlang_buffer node_span = borrowed_buffer(nodes);
     nexlang_buffer velocity_span = borrowed_buffer(velocities);
     nexlang_buffer beam_span = borrowed_buffer(beams);
@@ -139,6 +140,19 @@ Dictionary DriveMasterCrashEngine::step_world_f32(
     result["status"] = status;
     if (status < 0) {
         result["error"] = "NexLang world step rejected the supplied state.";
+        return result;
+    }
+
+    nexlang_buffer previous_span = readonly_buffer(previous_nodes);
+    nexlang_buffer solved_node_span = readonly_buffer(nodes);
+    nexlang_buffer solved_velocity_span = borrowed_buffer(velocities);
+    const int64_t velocity_status = dme_reconcile_velocity_f32(
+        &previous_span, &solved_node_span, &solved_velocity_span,
+        node_count, delta_seconds, 0.985
+    );
+    if (velocity_status < 0) {
+        result["status"] = velocity_status;
+        result["error"] = "NexLang velocity reconciliation rejected the solver output.";
         return result;
     }
 
