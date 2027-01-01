@@ -21,6 +21,8 @@ var _buffers: Dictionary = {}
 var _velocities := PackedByteArray()
 var _pending_contacts := PackedByteArray()
 var _accumulator := 0.0
+var _steering_input := 0.0
+var _detached_parts := 0
 var _ready_for_simulation := false
 
 
@@ -142,9 +144,17 @@ func submit_local_contact(
 	return true
 
 
+func set_steering_input(value: float) -> void:
+	_steering_input = clampf(value, -1.0, 1.0)
+
+
 func _physics_process(delta: float) -> void:
 	if not _ready_for_simulation or _native_engine == null:
 		return
+	if _vehicle_root is RigidBody3D:
+		var vehicle_body := _vehicle_root as RigidBody3D
+		var root_velocity := vehicle_body.global_transform.basis.inverse() * vehicle_body.linear_velocity
+		_importer.animate_wheels(_geometry, root_velocity, _steering_input, delta)
 	_accumulator += minf(delta, FIXED_STEP * MAX_CATCH_UP_STEPS)
 	var step_count := 0
 	while _accumulator >= FIXED_STEP and step_count < MAX_CATCH_UP_STEPS:
@@ -182,6 +192,7 @@ func _run_fixed_step() -> bool:
 	_buffers["beams"] = step["beams"]
 	_velocities = step["velocities"]
 	_pending_contacts.clear()
+	_detached_parts += _importer.detach_damaged_parts(_geometry, _buffers, _vehicle_root)
 	if not _importer.apply_deformation(_geometry, _buffers):
 		push_warning("DriveMaster could not apply the NexLang vertex deformation map.")
 		return false
@@ -204,6 +215,9 @@ func get_simulation_state() -> Dictionary:
 		"node_count": NODE_COUNT if _ready_for_simulation else 0,
 		"beam_count": BEAM_COUNT if _ready_for_simulation else 0,
 		"vertex_count": int(_geometry.get("vertex_count", 0)),
+		"wheel_count": (_geometry.get("wheel_bindings", []) as Array).size(),
+		"detached_part_count": _detached_parts,
+		"part_counts": _geometry.get("part_counts", {}),
 		"pending_contact_count": _pending_contacts.size() / CONTACT_STRIDE
 	}
 
