@@ -222,7 +222,7 @@ func _initialize() -> void:
 	var damage_rest_nodes := PackedByteArray()
 	damage_rest_nodes.resize(73 * 16)
 	var damage_beams := PackedByteArray()
-	damage_beams.resize(196 * 40)
+	damage_beams.resize(198 * 40)
 	for part_index in range(deformable_bindings.size()):
 		var binding: Dictionary = deformable_bindings[part_index]
 		var attachment_node_index := 67 + part_index
