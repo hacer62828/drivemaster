@@ -121,6 +121,14 @@ func _run_tests() -> void:
 	if not (chassis_collision.shape is BoxShape3D):
 		_fail("Vehicle chassis collision proxy was not preserved as a box shape.")
 		return
+	for wheel_index in range(4):
+		var wheel_contact := vehicle_root.get_node_or_null("DriveMasterWheelContact_%d" % wheel_index)
+		if not (wheel_contact is CollisionShape3D) or not ((wheel_contact as CollisionShape3D).shape is SphereShape3D):
+			_fail("Detected wheel %d did not receive an independent contact proxy." % wheel_index)
+			return
+		if (wheel_contact as CollisionShape3D).shape.radius <= 0.1:
+			_fail("Detected wheel %d received an invalid contact radius." % wheel_index)
+			return
 	var initial_hull_size := (chassis_collision.shape as BoxShape3D).size
 	if initial_hull_size.x <= 0.1 or initial_hull_size.y <= 0.1 or initial_hull_size.z <= 0.1:
 		_fail("Adaptive chassis collision bounds are invalid: %s" % str(initial_hull_size))
