@@ -139,6 +139,33 @@ func _run_tests() -> void:
 				if int(vertex_map.decode_u32(map_offset)) != expected_anchor or not is_equal_approx(vertex_map.decode_float(map_offset + 16), 1.0):
 					_fail("A detachable part vertex was not bound to its own NexLang structural anchor.")
 					return
+	var anchored_binding: Dictionary = part_bindings[0]
+	var anchored_surface: Dictionary = anchored_binding["surfaces"][0]
+	var anchored_instance: MeshInstance3D = anchored_binding["instance"]
+	var anchored_node := int(anchored_binding["attachment_node_index"])
+	var root_from_mesh: Transform3D = anchored_surface["root_from_mesh"]
+	var original_part_vertex: Vector3 = anchored_surface["original_vertices"][0]
+	var original_root_vertex := root_from_mesh * original_part_vertex
+	var simulated_nodes: PackedByteArray = simulation._buffers["nodes"]
+	var anchor_offset := anchored_node * 16
+	simulated_nodes.encode_float(anchor_offset, simulated_nodes.decode_float(anchor_offset) + 0.2)
+	simulation._buffers["nodes"] = simulated_nodes
+	if not simulation._importer.apply_deformation(simulation._geometry, simulation._buffers):
+		_fail("The importer rejected an appended NexLang part-anchor node.")
+		return
+	var moved_arrays: Array = (anchored_instance.mesh as ArrayMesh).surface_get_arrays(0)
+	var moved_vertices: PackedVector3Array = moved_arrays[Mesh.ARRAY_VERTEX]
+	var moved_root_vertex := root_from_mesh * moved_vertices[0]
+	var expected_part_delta: Vector3 = simulation._from_canonical(
+		Vector3(0.2, 0.0, 0.0), simulation._geometry["canonical_axes"]
+	)
+	if moved_root_vertex.distance_to(original_root_vertex + expected_part_delta) > 0.001:
+		_fail("A detachable mesh did not follow its own NexLang anchor displacement.")
+		return
+	simulation._buffers["nodes"] = simulation._buffers["rest_nodes"].duplicate()
+	if not simulation._importer.apply_deformation(simulation._geometry, simulation._buffers):
+		_fail("The vehicle part mesh could not restore after the anchor test.")
+		return
 	if not (chassis_collision.shape is BoxShape3D):
 		_fail("Vehicle chassis collision proxy was not preserved as a box shape.")
 		return
