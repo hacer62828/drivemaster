@@ -28,7 +28,7 @@ func _initialize() -> void:
 	if not buffers.get("ok", false):
 		_fail("Auto-rig buffers were not created.")
 		return
-	if buffers["nodes"].size() != 67 * 16 or buffers["beams"].size() != 190 * 40:
+	if buffers["nodes"].size() != 67 * 16 or buffers["beams"].size() != 192 * 40:
 		_fail("Auto-rig node or beam buffer capacity is incorrect.")
 
 	# Simulate one native-engine output: every vertex is influenced by node 0.
@@ -226,7 +226,7 @@ func _initialize() -> void:
 	for part_index in range(deformable_bindings.size()):
 		var binding: Dictionary = deformable_bindings[part_index]
 		var attachment_node_index := 67 + part_index
-		var attachment_beam_index := 190 + part_index
+		var attachment_beam_index := 192 + part_index
 		binding["attachment_node_index"] = attachment_node_index
 		binding["attachment_beam_index"] = attachment_beam_index
 		damage_nodes.encode_float(attachment_node_index * 16, 1.0)
