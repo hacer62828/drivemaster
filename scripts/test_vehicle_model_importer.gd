@@ -183,28 +183,61 @@ func _initialize() -> void:
 		_fail("Front wheel steering did not update a detected wheel mesh.")
 		return
 
-	# A deliberately exaggerated test deformation checks that named parts
-	# become independent rigid-body debris and stop receiving mesh updates.
+	# Exercise the exact per-part attachment-node and attachment-beam path.
+	var deformable_bindings: Array = parts_geometry["deformable_part_bindings"]
+	if deformable_bindings.size() != 6:
+		_fail("Expected six independent wheel/door/glass attachment descriptors.")
+		return
+
 	var damage_nodes := PackedByteArray()
-	damage_nodes.resize(67 * 16)
+	damage_nodes.resize(73 * 16)
 	var damage_rest_nodes := PackedByteArray()
-	damage_rest_nodes.resize(67 * 16)
+	damage_rest_nodes.resize(73 * 16)
 	var damage_beams := PackedByteArray()
-	damage_beams.resize(190 * 40)
-	for node_index in range(67):
-		damage_nodes.encode_float(node_index * 16, 1.0)
+	damage_beams.resize(196 * 40)
+	for part_index in range(deformable_bindings.size()):
+		var binding: Dictionary = deformable_bindings[part_index]
+		var attachment_node_index := 67 + part_index
+		var attachment_beam_index := 190 + part_index
+		binding["attachment_node_index"] = attachment_node_index
+		binding["attachment_beam_index"] = attachment_beam_index
+		damage_nodes.encode_float(attachment_node_index * 16, 1.0)
+		var beam_offset := attachment_beam_index * 40
+		damage_beams.encode_u32(beam_offset, 0)
+		damage_beams.encode_u32(beam_offset + 4, attachment_node_index)
+		damage_beams.encode_float(beam_offset + 8, 1.0)
+		damage_beams.encode_float(beam_offset + 12, 0.35)
+		damage_beams.encode_float(beam_offset + 16, 0.12)
+		damage_beams.encode_float(beam_offset + 20, 0.35)
+		damage_beams.encode_float(beam_offset + 24, 8.0)
+		damage_beams.encode_u32(beam_offset + 32, 1 if part_index == 0 else 0)
+
 	var detached_count := importer.detach_damaged_parts(
 		parts_geometry,
-		{"nodes": damage_nodes, "rest_nodes": rest_nodes, "beams": damage_beams},
+		{"nodes": damage_nodes, "rest_nodes": damage_rest_nodes, "beams": damage_beams},
 		parts_body
 	)
-	if detached_count < 6:
-		_fail("Expected four wheels, a door and glass to detach under extreme test deformation; got %d." % detached_count)
+	if detached_count != 6:
+		_fail("Expected all six damaged part attachments to detach; got %d." % detached_count)
 		return
 	for binding in parts_geometry["mesh_bindings"]:
 		if str(binding["part_kind"]) != "body" and not bool(binding.get("detached", false)):
 			_fail("A classified detachable mesh did not enter the detached state.")
 			return
+
+	var restored_count := importer.restore_detached_parts(parts_geometry)
+	if restored_count != 6:
+		_fail("Expected six detached meshes to restore on reset; got %d." % restored_count)
+		return
+	for binding in deformable_bindings:
+		if bool(binding.get("detached", true)):
+			_fail("A detached mesh remained marked as detached after restoration.")
+			return
+		var restored_instance: MeshInstance3D = binding["instance"]
+		if restored_instance.get_parent() != binding["original_parent"]:
+			_fail("A detached mesh did not return to its original scene parent.")
+			return
+
 	var unsupported: Dictionary = importer.load_vehicle_model("res://tests/assets/not_a_vehicle.xyz")
 	if unsupported.get("ok", false):
 		_fail("Unsupported file extensions must be rejected.")
@@ -213,7 +246,8 @@ func _initialize() -> void:
 	print("DriveMaster OBJ import: passed")
 	print("Automatic wheel/door/glass classification: passed")
 	print("Imported wheel steering animation: passed")
-	print("Damage-triggered mesh-part detachment: passed")
+	print("NexLang attachment node/beam driven part detachment: passed")
+	print("Detached part reset/restoration: passed")
 	print("DriveMaster ASCII STL import: passed")
 	print("DriveMaster ASCII PLY import: passed")
 	print("DriveMaster binary STL import: passed")
