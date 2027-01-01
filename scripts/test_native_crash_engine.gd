@@ -130,6 +130,19 @@ func _run_tests() -> void:
 	if not (chassis_collision.shape is BoxShape3D):
 		_fail("Vehicle chassis collision proxy was not preserved as a box shape.")
 		return
+	if not chassis_collision.disabled:
+		_fail("The old single chassis box was not disabled after segmented hull setup.")
+		return
+	for segment_index in range(6):
+		var hull_segment := vehicle_root.get_node_or_null(
+			"DriveMasterDeformableHullSegment_%d" % segment_index
+		)
+		if not (hull_segment is CollisionShape3D) or not ((hull_segment as CollisionShape3D).shape is BoxShape3D):
+			_fail("Deforming chassis hull segment %d was not created." % segment_index)
+			return
+		if (hull_segment as CollisionShape3D).disabled:
+			_fail("Deforming chassis hull segment %d is disabled." % segment_index)
+			return
 	for wheel_index in range(4):
 		var wheel_contact := vehicle_root.get_node_or_null("DriveMasterWheelContact_%d" % wheel_index)
 		if not (wheel_contact is CollisionShape3D) or not ((wheel_contact as CollisionShape3D).shape is SphereShape3D):
