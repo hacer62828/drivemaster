@@ -203,11 +203,17 @@ func _initialize() -> void:
 
 	var material_obj_path := "user://drivemaster_material_test.obj"
 	var material_mtl_path := "user://drivemaster_material_test.mtl"
+	var texture_path := "user://drivemaster_material_test.png"
+	var texture_image := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	texture_image.fill(Color(0.9, 0.2, 0.1, 1.0))
+	if texture_image.save_png(texture_path) != OK:
+		_fail("Could not create OBJ MTL texture fixture.")
+		return
 	var mtl_file := FileAccess.open(material_mtl_path, FileAccess.WRITE)
 	if mtl_file == null:
 		_fail("Could not create OBJ material library fixture.")
 		return
-	mtl_file.store_string("newmtl test_glass\nKd 0.1 0.4 0.8\nd 0.4\nNs 128\n")
+	mtl_file.store_string("newmtl test_glass\nKd 0.1 0.4 0.8\nd 0.4\nNs 128\nmap_Kd drivemaster_material_test.png\n")
 	mtl_file.close()
 	var material_obj := FileAccess.open(material_obj_path, FileAccess.WRITE)
 	if material_obj == null:
@@ -236,9 +242,13 @@ func _initialize() -> void:
 	if imported_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or not is_equal_approx(imported_material.albedo_color.a, 0.4):
 		_fail("OBJ MTL alpha transparency was not applied.")
 		return
+	if imported_material.albedo_texture == null:
+		_fail("OBJ MTL diffuse texture map was not loaded.")
+		return
 	material_root.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(material_obj_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(material_mtl_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(texture_path))
 
 	var part_counts: Dictionary = parts_geometry["part_counts"]
 	if int(part_counts.get("wheel", 0)) != 4:
