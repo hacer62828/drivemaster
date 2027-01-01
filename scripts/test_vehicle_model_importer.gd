@@ -250,6 +250,49 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(material_mtl_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(texture_path))
 
+	var gltf_fixture_root := Node3D.new()
+	var gltf_fixture_mesh := MeshInstance3D.new()
+	var gltf_fixture_box := BoxMesh.new()
+	gltf_fixture_box.size = Vector3(2.0, 1.0, 4.0)
+	gltf_fixture_mesh.mesh = gltf_fixture_box
+	gltf_fixture_root.add_child(gltf_fixture_mesh)
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	if gltf_document.append_from_scene(gltf_fixture_root, gltf_state) != OK:
+		_fail("Could not encode the glTF importer fixture.")
+		return
+	var glb_fixture_path := "user://drivemaster_import_test.glb"
+	if gltf_document.write_to_filesystem(gltf_state, glb_fixture_path) != OK:
+		_fail("Could not write the binary glTF importer fixture.")
+		return
+	var glb_result: Dictionary = importer.load_vehicle_model(glb_fixture_path)
+	if not glb_result.get("ok", false):
+		_fail("GLB runtime import failed: " + str(glb_result.get("error", "unknown error")))
+		return
+	var glb_geometry: Dictionary = importer.collect_vehicle_geometry(glb_result["root"])
+	if int(glb_geometry.get("vertex_count", 0)) < 8:
+		_fail("GLB runtime import did not expose its mesh vertices.")
+		return
+	glb_result["root"].free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(glb_fixture_path))
+
+	var gltf_fixture_path := "user://drivemaster_import_test.gltf"
+	var gltf_fixture_state := GLTFState.new()
+	if gltf_document.append_from_scene(gltf_fixture_root, gltf_fixture_state) != OK:
+		_fail("Could not encode the JSON glTF importer fixture.")
+		return
+	if gltf_document.write_to_filesystem(gltf_fixture_state, gltf_fixture_path) != OK:
+		_fail("Could not write the JSON glTF importer fixture.")
+		return
+	var gltf_result: Dictionary = importer.load_vehicle_model(gltf_fixture_path)
+	if not gltf_result.get("ok", false):
+		_fail("glTF runtime import failed: " + str(gltf_result.get("error", "unknown error")))
+		return
+	gltf_result["root"].free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(gltf_fixture_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://drivemaster_import_test.bin"))
+	gltf_fixture_root.free()
+
 	var part_counts: Dictionary = parts_geometry["part_counts"]
 	if int(part_counts.get("wheel", 0)) != 4:
 		_fail("Automatic wheel classification did not find four named wheel meshes: %s" % str(part_counts))
@@ -338,7 +381,8 @@ func _initialize() -> void:
 
 	print("DriveMaster OBJ import: passed")
 	print("Named multi-object OBJ part import: passed")
-	print("OBJ MTL diffuse color and alpha import: passed")
+	print("OBJ MTL diffuse color, alpha and texture import: passed")
+	print("GLB and glTF runtime import: passed")
 	print("Automatic wheel/door/glass classification: passed")
 	print("Imported wheel steering animation: passed")
 	print("NexLang attachment node/beam driven part detachment: passed")
