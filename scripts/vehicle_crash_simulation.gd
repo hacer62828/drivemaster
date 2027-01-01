@@ -300,6 +300,7 @@ func get_simulation_state() -> Dictionary:
 		"node_count": _node_count if _ready_for_simulation else 0,
 		"beam_count": _beam_count if _ready_for_simulation else 0,
 		"vertex_count": int(_geometry.get("vertex_count", 0)),
+		"deformable_part_count": int(_geometry.get("deformable_part_count", 0)),
 		"wheel_count": (_geometry.get("wheel_bindings", []) as Array).size(),
 		"detached_part_count": _detached_parts,
 		"part_counts": _geometry.get("part_counts", {}),
