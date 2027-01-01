@@ -199,19 +199,61 @@ func collect_vehicle_geometry(root: Node3D) -> Dictionary:
 			]
 		}
 
+	# Infer the vehicle's principal axes from its bounding-box dimensions.
+	# Longest axis becomes canonical length (Z), shortest becomes height (Y),
+	# and the remaining axis becomes width (X).
+	var minimum := Vector3(INF, INF, INF)
+	var maximum := Vector3(-INF, -INF, -INF)
+	for index in range(vertex_count):
+		var source := index * 3
+		var point := Vector3(
+			position_values[source],
+			position_values[source + 1],
+			position_values[source + 2]
+		)
+		minimum = minimum.min(point)
+		maximum = maximum.max(point)
+	var extents := maximum - minimum
+	var length_axis := 0
+	for axis in range(1, 3):
+		if extents[axis] > extents[length_axis]:
+			length_axis = axis
+	var height_axis := -1
+	for axis in range(3):
+		if axis == length_axis:
+			continue
+		if height_axis == -1 or extents[axis] < extents[height_axis]:
+			height_axis = axis
+	var width_axis := 3 - length_axis - height_axis
+	var canonical_axes := PackedInt32Array([width_axis, height_axis, length_axis])
+	var canonical_positions := PackedFloat32Array()
+	canonical_positions.resize(position_values.size())
+	for index in range(vertex_count):
+		var source := index * 3
+		var root_vertex := Vector3(
+			position_values[source],
+			position_values[source + 1],
+			position_values[source + 2]
+		)
+		canonical_positions[source] = root_vertex[width_axis]
+		canonical_positions[source + 1] = root_vertex[height_axis]
+		canonical_positions[source + 2] = root_vertex[length_axis]
+
 	var vertex_bytes := PackedByteArray()
 	vertex_bytes.resize(vertex_count * 12)
 	for index in range(vertex_count):
 		var source := index * 3
 		var target := index * 12
-		vertex_bytes.encode_float(target, position_values[source])
-		vertex_bytes.encode_float(target + 4, position_values[source + 1])
-		vertex_bytes.encode_float(target + 8, position_values[source + 2])
+		vertex_bytes.encode_float(target, canonical_positions[source])
+		vertex_bytes.encode_float(target + 4, canonical_positions[source + 1])
+		vertex_bytes.encode_float(target + 8, canonical_positions[source + 2])
 
 	return {
 		"ok": true,
 		"vertex_count": vertex_count,
-		"position_values": position_values,
+		"position_values": canonical_positions,
+		"canonical_axes": canonical_axes,
+		"root_bounds": {"minimum": minimum, "maximum": maximum},
 		"vertex_bytes": vertex_bytes,
 		"mesh_bindings": bindings
 	}
@@ -341,7 +383,8 @@ func apply_deformation(geometry: Dictionary, buffers: Dictionary) -> bool:
 						rest_node_bytes.decode_float(node_offset + 8)
 					)
 					displacement += (current_position - rest_position) * weight
-				var deformed_root_vertex := original_root_vertex + displacement
+				var root_delta := _from_canonical(displacement, geometry["canonical_axes"])
+				var deformed_root_vertex := original_root_vertex + root_delta
 				vertices[local_index] = mesh_from_root * deformed_root_vertex
 
 			arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -353,3 +396,10 @@ func apply_deformation(geometry: Dictionary, buffers: Dictionary) -> bool:
 		if is_instance_valid(instance):
 			instance.mesh = rebuilt_mesh
 	return true
+
+func _from_canonical(value: Vector3, axes: PackedInt32Array) -> Vector3:
+	var root_components := [0.0, 0.0, 0.0]
+	root_components[axes[0]] = value.x
+	root_components[axes[1]] = value.y
+	root_components[axes[2]] = value.z
+	return Vector3(root_components[0], root_components[1], root_components[2])
