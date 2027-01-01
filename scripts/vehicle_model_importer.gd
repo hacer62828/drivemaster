@@ -585,7 +585,7 @@ func _collect_node_geometry(
 				"original_vertices": vertices.duplicate(),
 				"root_from_mesh": local_to_root,
 				"vertex_start": vertex_start,
-				"primitive": mesh.surface_get_primitive_type(surface_index),
+				"primitive": Mesh.PRIMITIVE_TRIANGLES,
 				"material": material
 			})
 		if not surfaces.is_empty():
