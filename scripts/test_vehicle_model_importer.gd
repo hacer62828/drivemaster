@@ -80,6 +80,38 @@ func _initialize() -> void:
 			return
 		additional_root.free()
 
+	# Generate temporary binary little-endian STL and PLY fixtures, then pass
+	# them through the exact same public importer entry point.
+	var binary_stl_path := "user://drivemaster_binary_fixture.stl"
+	if not _write_binary_stl(binary_stl_path):
+		_fail("Could not create the binary STL test fixture.")
+		return
+	var binary_stl_result: Dictionary = importer.load_vehicle_model(binary_stl_path)
+	if not binary_stl_result.get("ok", false):
+		_fail("Binary STL import failed: " + str(binary_stl_result.get("error", "unknown error")))
+		return
+	var binary_stl_geometry: Dictionary = importer.collect_vehicle_geometry(binary_stl_result["root"])
+	if not binary_stl_geometry.get("ok", false) or int(binary_stl_geometry.get("vertex_count", 0)) != 6:
+		_fail("Binary STL did not produce its expected triangle vertex cloud.")
+		return
+	binary_stl_result["root"].free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(binary_stl_path))
+
+	var binary_ply_path := "user://drivemaster_binary_fixture.ply"
+	if not _write_binary_ply(binary_ply_path):
+		_fail("Could not create the binary PLY test fixture.")
+		return
+	var binary_ply_result: Dictionary = importer.load_vehicle_model(binary_ply_path)
+	if not binary_ply_result.get("ok", false):
+		_fail("Binary PLY import failed: " + str(binary_ply_result.get("error", "unknown error")))
+		return
+	var binary_ply_geometry: Dictionary = importer.collect_vehicle_geometry(binary_ply_result["root"])
+	if not binary_ply_geometry.get("ok", false) or int(binary_ply_geometry.get("vertex_count", 0)) != 6:
+		_fail("Binary PLY did not produce its expected triangle vertex cloud.")
+		return
+	binary_ply_result["root"].free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(binary_ply_path))
+
 	var supported := importer.get_supported_formats()
 	if not supported.has("glb") or not supported.has("obj") or not supported.has("stl") or not supported.has("ply"):
 		_fail("The importer format registry is incomplete.")
@@ -93,6 +125,8 @@ func _initialize() -> void:
 	print("DriveMaster OBJ import: passed")
 	print("DriveMaster ASCII STL import: passed")
 	print("DriveMaster ASCII PLY import: passed")
+	print("DriveMaster binary STL import: passed")
+	print("DriveMaster binary PLY import: passed")
 	print("Scene traversal and root-local vertex packing: passed")
 	print("Fixed-capacity auto-rig buffer preparation: passed")
 	print("Weighted node-to-mesh deformation application: passed")
@@ -103,3 +137,58 @@ func _initialize() -> void:
 func _fail(message: String) -> void:
 	push_error(message)
 	quit(1)
+
+func _write_binary_stl(path: String) -> bool:
+	var triangles := [
+		[Vector3(-2, -0.5, -1), Vector3(2, -0.5, -1), Vector3(2, 0.5, -1)],
+		[Vector3(-2, -0.5, 1), Vector3(2, 0.5, 1), Vector3(-2, 0.5, 1)]
+	]
+	var bytes := PackedByteArray()
+	bytes.resize(84 + triangles.size() * 50)
+	bytes.encode_u32(80, triangles.size())
+	var offset := 84
+	for triangle in triangles:
+		for vertex in triangle:
+			bytes.encode_float(offset, vertex.x)
+			bytes.encode_float(offset + 4, vertex.y)
+			bytes.encode_float(offset + 8, vertex.z)
+			offset += 12
+		offset += 2
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_buffer(bytes)
+	file.close()
+	return true
+
+
+func _write_binary_ply(path: String) -> bool:
+	var header := "ply\nformat binary_little_endian 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 2\nproperty list uchar int vertex_indices\nend_header\n"
+	var vertices := [
+		Vector3(-2, -0.5, -1), Vector3(2, -0.5, -1),
+		Vector3(0, 0.5, -1), Vector3(0, 0, 1)
+	]
+	var bytes := PackedByteArray()
+	bytes.resize(vertices.size() * 12 + 26)
+	var offset := 0
+	for vertex in vertices:
+		bytes.encode_float(offset, vertex.x)
+		bytes.encode_float(offset + 4, vertex.y)
+		bytes.encode_float(offset + 8, vertex.z)
+		offset += 12
+	bytes[offset] = 3
+	bytes.encode_u32(offset + 1, 0)
+	bytes.encode_u32(offset + 5, 1)
+	bytes.encode_u32(offset + 9, 2)
+	offset += 13
+	bytes[offset] = 3
+	bytes.encode_u32(offset + 1, 0)
+	bytes.encode_u32(offset + 5, 2)
+	bytes.encode_u32(offset + 9, 3)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(header)
+	file.store_buffer(bytes)
+	file.close()
+	return true
