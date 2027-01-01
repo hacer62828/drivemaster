@@ -140,6 +140,7 @@ func initialize_for_vehicle(vehicle_root: Node3D) -> Dictionary:
 					vertex_map.encode_float(map_offset + 20, 0.0)
 					vertex_map.encode_float(map_offset + 24, 0.0)
 					vertex_map.encode_float(map_offset + 28, 0.0)
+		rig["vertex_map"] = vertex_map
 
 	_buffers = {
 		"ok": true,
