@@ -796,6 +796,7 @@ func _close_developer_lab() -> void:
 	if is_instance_valid(developer_lab_root):
 		developer_lab_root.queue_free()
 	developer_lab_root = null
+	developer_fps_label = null
 
 func _open_vr_preview() -> void:
 	_build_vr_preview(vr_preview_profile)
@@ -1300,6 +1301,7 @@ func _is_car_owned(index: int) -> bool:
 	return owned_cars.has(index)
 
 func _load_progress() -> void:
+	developer_render_scale = 80 if OS.has_feature("mobile") else 100
 	var save := ConfigFile.new()
 	var error := save.load("user://drivemaster_progress.cfg")
 	if error != OK:
