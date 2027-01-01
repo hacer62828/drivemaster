@@ -118,16 +118,35 @@ func initialize_for_vehicle(vehicle_root: Node3D) -> Dictionary:
 		beams = attached["beams"]
 		_node_count = int(attached["node_count"])
 		_beam_count = int(attached["beam_count"])
+		var vertex_map: PackedByteArray = rig["vertex_map"]
 		for binding in _geometry["deformable_part_bindings"]:
 			var part_index := int(binding["part_index"])
-			binding["attachment_node_index"] = BASE_NODE_COUNT + part_index
+			var attachment_node_index := BASE_NODE_COUNT + part_index
+			binding["attachment_node_index"] = attachment_node_index
 			binding["attachment_beam_index"] = BASE_BEAM_COUNT + part_index
+			# Every vertex in a separately classified wheel/panel assembly
+			# follows its own structural anchor instead of being blended into
+			# the main chassis lattice.
+			for surface in binding["surfaces"]:
+				var vertex_start := int(surface["vertex_start"])
+				var part_vertices: PackedVector3Array = surface["original_vertices"]
+				for local_vertex_index in range(part_vertices.size()):
+					var map_offset := (vertex_start + local_vertex_index) * 32
+					vertex_map.encode_u32(map_offset, attachment_node_index)
+					vertex_map.encode_u32(map_offset + 4, 0)
+					vertex_map.encode_u32(map_offset + 8, 0)
+					vertex_map.encode_u32(map_offset + 12, 0)
+					vertex_map.encode_float(map_offset + 16, 1.0)
+					vertex_map.encode_float(map_offset + 20, 0.0)
+					vertex_map.encode_float(map_offset + 24, 0.0)
+					vertex_map.encode_float(map_offset + 28, 0.0)
 
 	_buffers = {
 		"ok": true,
 		"nodes": nodes,
 		"beams": beams,
 		"vertex_map": rig["vertex_map"],
+		"node_count": _node_count,
 		"summary": rig["summary"],
 		"rest_nodes": nodes.duplicate(),
 		"rest_beams": beams.duplicate(),
