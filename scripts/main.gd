@@ -2632,7 +2632,7 @@ func _initialize_vehicle_crash_simulation(car: RigidBody3D) -> void:
 	if simulation_script == null:
 		push_warning("DriveMaster vehicle deformation component could not be loaded.")
 		return
-	var simulation: Node3D = simulation_script.new()
+	var simulation := simulation_script.new() as Node3D
 	if simulation == null:
 		push_warning("DriveMaster vehicle deformation component could not be created.")
 		return
