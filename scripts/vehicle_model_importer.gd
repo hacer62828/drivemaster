@@ -8,7 +8,7 @@ const MAX_MODEL_VERTICES := 100000
 const NODE_CAPACITY := 45
 const BEAM_CAPACITY := 128
 const VERTEX_MAP_STRIDE := 32
-const SUPPORTED_EXTENSIONS := ["glb", "gltf", "obj", "fbx", "dae", "blend"]
+const SUPPORTED_EXTENSIONS := ["glb", "gltf", "obj", "stl", "ply", "fbx", "dae", "blend"]
 const RUNTIME_GLT_FORMATS := ["glb", "gltf"]
 const IMPORTED_SCENE_FORMATS := ["fbx", "dae", "blend"]
 
@@ -36,6 +36,10 @@ func load_vehicle_model(path: String) -> Dictionary:
 		loaded_node = _load_gltf_scene(path)
 	elif extension == "obj":
 		loaded_node = _load_obj_scene(path)
+	elif extension == "stl":
+		loaded_node = _load_stl_scene(path)
+	elif extension == "ply":
+		loaded_node = _load_ply_scene(path)
 	elif IMPORTED_SCENE_FORMATS.has(extension):
 		loaded_node = _load_imported_scene(path)
 	else:
@@ -177,6 +181,193 @@ func _load_obj_scene(path: String) -> Node3D:
 	var root := Node3D.new()
 	root.add_child(mesh_instance)
 	return root
+
+
+func _load_stl_scene(path: String) -> Node3D:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		push_warning("Cannot open STL file: " + path)
+		return null
+
+	var triangle_vertices := PackedVector3Array()
+	var file_length := file.get_length()
+	if file_length >= 84:
+		var header := file.get_buffer(80)
+		var count_bytes := file.get_buffer(4)
+		var triangle_count := int(count_bytes.decode_u32(0))
+		var expected_length := 84 + triangle_count * 50
+		if triangle_count > 0 and expected_length == file_length:
+			# Binary STL: 80-byte header, triangle count, then 50-byte records.
+			for triangle_index in range(triangle_count):
+				var record := file.get_buffer(50)
+				if record.size() != 50:
+					return null
+				for corner in range(3):
+					var offset := 12 + corner * 12
+					var vertex := Vector3(
+						record.decode_float(offset),
+						record.decode_float(offset + 4),
+						record.decode_float(offset + 8)
+					)
+					if not _is_finite_vector3(vertex):
+						push_warning("Binary STL contains a non-finite vertex.")
+						return null
+					triangle_vertices.append(vertex)
+		else:
+			# ASCII STL may have a long header; rewind and parse its vertex records.
+			file.seek(0)
+			triangle_vertices = _read_ascii_stl_vertices(file)
+	else:
+		file.seek(0)
+		triangle_vertices = _read_ascii_stl_vertices(file)
+
+	if triangle_vertices.is_empty() or triangle_vertices.size() % 3 != 0:
+		push_warning("STL contains no valid triangle faces: " + path)
+		return null
+	if triangle_vertices.size() > MAX_MODEL_VERTICES:
+		push_warning("STL exceeds the %d-vertex safety limit." % MAX_MODEL_VERTICES)
+		return null
+	return _create_triangle_mesh_scene(triangle_vertices, "STLMesh")
+
+
+func _read_ascii_stl_vertices(file: FileAccess) -> PackedVector3Array:
+	var vertices := PackedVector3Array()
+	while not file.eof_reached():
+		var tokens := file.get_line().strip_edges().split(" ", false)
+		if tokens.size() < 4 or tokens[0] != "vertex":
+			continue
+		if not tokens[1].is_valid_float() or not tokens[2].is_valid_float() or not tokens[3].is_valid_float():
+			return PackedVector3Array()
+		var vertex := Vector3(float(tokens[1]), float(tokens[2]), float(tokens[3]))
+		if not _is_finite_vector3(vertex):
+			return PackedVector3Array()
+		vertices.append(vertex)
+		if vertices.size() > MAX_MODEL_VERTICES:
+			return PackedVector3Array()
+	return vertices
+
+
+func _load_ply_scene(path: String) -> Node3D:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		push_warning("Cannot open PLY file: " + path)
+		return null
+
+	var format_name := ""
+	var vertex_count := -1
+	var face_count := -1
+	var vertex_properties := PackedStringArray()
+	var current_element := ""
+	var header_finished := false
+
+	while not file.eof_reached():
+		var line := file.get_line().strip_edges()
+		if line == "end_header":
+			header_finished = true
+			break
+		var tokens := line.split(" ", false)
+		if tokens.is_empty():
+			continue
+		match tokens[0]:
+			"format":
+				if tokens.size() >= 2:
+					format_name = tokens[1]
+			"element":
+				if tokens.size() >= 3:
+					current_element = tokens[1]
+					if current_element == "vertex":
+						vertex_count = int(tokens[2])
+					elif current_element == "face":
+						face_count = int(tokens[2])
+			"property":
+				if current_element == "vertex" and tokens.size() == 3:
+					vertex_properties.append(tokens[2])
+
+	if not header_finished or format_name != "ascii" or vertex_count < 4 or vertex_count > MAX_MODEL_VERTICES:
+		push_warning("PLY must be an ASCII PLY 1.0 file with a bounded vertex count: " + path)
+		return null
+	if face_count < 1 or face_count > MAX_MODEL_VERTICES:
+		push_warning("PLY has an invalid face count: " + path)
+		return null
+
+	var x_index := vertex_properties.find("x")
+	var y_index := vertex_properties.find("y")
+	var z_index := vertex_properties.find("z")
+	if x_index < 0 or y_index < 0 or z_index < 0:
+		push_warning("PLY vertex properties must include x, y and z.")
+		return null
+
+	var positions := PackedVector3Array()
+	for vertex_index in range(vertex_count):
+		if file.eof_reached():
+			return null
+		var tokens := file.get_line().strip_edges().split(" ", false)
+		if tokens.size() <= max(x_index, max(y_index, z_index)):
+			return null
+		if not tokens[x_index].is_valid_float() or not tokens[y_index].is_valid_float() or not tokens[z_index].is_valid_float():
+			return null
+		var point := Vector3(float(tokens[x_index]), float(tokens[y_index]), float(tokens[z_index]))
+		if not _is_finite_vector3(point):
+			return null
+		positions.append(point)
+
+	var triangle_vertices := PackedVector3Array()
+	for face_index in range(face_count):
+		if file.eof_reached():
+			return null
+		var tokens := file.get_line().strip_edges().split(" ", false)
+		if tokens.is_empty() or not tokens[0].is_valid_int():
+			return null
+		var polygon_size := int(tokens[0])
+		if polygon_size < 3 or tokens.size() < polygon_size + 1:
+			return null
+		var indices := PackedInt32Array()
+		for index in range(polygon_size):
+			if not tokens[index + 1].is_valid_int():
+				return null
+			var vertex_id := int(tokens[index + 1])
+			if vertex_id < 0 or vertex_id >= positions.size():
+				return null
+			indices.append(vertex_id)
+		for corner in range(1, indices.size() - 1):
+			triangle_vertices.append(positions[indices[0]])
+			triangle_vertices.append(positions[indices[corner]])
+			triangle_vertices.append(positions[indices[corner + 1]])
+	if triangle_vertices.is_empty() or triangle_vertices.size() > MAX_MODEL_VERTICES:
+		return null
+	return _create_triangle_mesh_scene(triangle_vertices, "PLYMesh")
+
+
+func _create_triangle_mesh_scene(vertices: PackedVector3Array, mesh_name: String) -> Node3D:
+	var normals := PackedVector3Array()
+	for triangle_index in range(0, vertices.size(), 3):
+		var a := vertices[triangle_index]
+		var b := vertices[triangle_index + 1]
+		var c := vertices[triangle_index + 2]
+		var normal := (b - a).cross(c - a)
+		if normal.length_squared() > 0.0000001:
+			normal = normal.normalized()
+		else:
+			normal = Vector3.UP
+		normals.append(normal)
+		normals.append(normal)
+		normals.append(normal)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = mesh_name
+	mesh_instance.mesh = mesh
+	var root := Node3D.new()
+	root.add_child(mesh_instance)
+	return root
+
+
+func _is_finite_vector3(value: Vector3) -> bool:
+	return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
 
 
 func collect_vehicle_geometry(root: Node3D) -> Dictionary:
