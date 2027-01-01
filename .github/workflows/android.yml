@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, auto-vehicle-importer]
 
 permissions:
   contents: write
@@ -127,6 +127,7 @@ jobs:
           retention-days: 7
 
   build:
+    if: github.ref == 'refs/heads/main'
     needs: native
     runs-on: ubuntu-24.04
     steps:
