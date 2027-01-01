@@ -6,3 +6,5 @@ reloadable = false
 [libraries]
 linux.debug.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.linux.template_debug.x86_64.so"
 linux.release.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.linux.template_release.x86_64.so"
+windows.release.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.windows.template_release.x86_64.dll"
+android.release.arm64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.android.template_release.arm64.so"
