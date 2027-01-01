@@ -129,29 +129,41 @@ jobs:
       - name: Export Android APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug Android build/DriveMaster.apk
-          test -s build/DriveMaster.apk
+          godot --headless --path . --export-debug Android build/DriveMaster-Android.apk
+          test -s build/DriveMaster-Android.apk
 
-      - name: Upload APK to GitHub Actions
+      - name: Export Windows desktop build
+        run: |
+          godot --headless --path . --export-debug "Windows Desktop" build/DriveMaster-Windows.exe
+          test -s build/DriveMaster-Windows.exe
+
+      - name: Export Linux desktop build
+        run: |
+          godot --headless --path . --export-debug "Linux/X11" build/DriveMaster-Linux.x86_64
+          test -s build/DriveMaster-Linux.x86_64
+          chmod +x build/DriveMaster-Linux.x86_64
+
+      - name: Upload all platform builds to GitHub Actions
         uses: actions/upload-artifact@v4
         with:
-          name: DriveMaster-Android-APK-build-${{ github.run_number }}
-          path: build/DriveMaster.apk
+          name: DriveMaster-builds-${{ github.run_number }}
+          path: |
+            build/DriveMaster-Android.apk
+            build/DriveMaster-Windows.exe
+            build/DriveMaster-Linux.x86_64
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish APK as a direct download
+      - name: Publish platform builds as direct downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${GITHUB_RUN_NUMBER}" = "28" ]; then
-            TAG="android-build-tv28"
-            TITLE="drivemaster android build #tv28"
-          else
-            TAG="android-build-${GITHUB_RUN_NUMBER}"
-            TITLE="DriveMaster Android build #${GITHUB_RUN_NUMBER}"
-          fi
-          gh release create "$TAG" build/DriveMaster.apk \
+          TAG="multiplatform-build-${GITHUB_RUN_NUMBER}"
+          TITLE="DriveMaster multiplatform build #${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" \
+            build/DriveMaster-Android.apk \
+            build/DriveMaster-Windows.exe \
+            build/DriveMaster-Linux.x86_64 \
             --title "$TITLE" \
-            --notes "Android APK build from commit ${GITHUB_SHA}. Includes 32-bit and 64-bit ARM builds for Android TV compatibility." \
+            --notes "Android, Windows, and Linux builds from commit ${GITHUB_SHA}. The Android APK is currently a standard Android build; Quest VR support requires a separate OpenXR integration." \
             --target "${GITHUB_SHA}"
