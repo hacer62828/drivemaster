@@ -67,6 +67,25 @@ func _run_tests() -> void:
 	vehicle_root.set_meta("chassis_collision", chassis_collision)
 	vehicle_root.add_child(mesh_instance)
 
+	for wheel_index in range(4):
+		var wheel := MeshInstance3D.new()
+		wheel.name = [
+			"Wheel_Front_Left", "Wheel_Front_Right",
+			"Wheel_Rear_Left", "Wheel_Rear_Right"
+		][wheel_index]
+		var wheel_mesh := CylinderMesh.new()
+		wheel_mesh.top_radius = 0.34
+		wheel_mesh.bottom_radius = 0.34
+		wheel_mesh.height = 0.22
+		wheel.mesh = wheel_mesh
+		wheel.rotation.z = PI * 0.5
+		wheel.position = Vector3(
+			-1.0 if wheel_index % 2 == 0 else 1.0,
+			-0.2,
+			1.5 if wheel_index < 2 else -1.5
+		)
+		vehicle_root.add_child(wheel)
+
 	var door_part := MeshInstance3D.new()
 	door_part.name = "Door_Left"
 	var door_mesh := BoxMesh.new()
@@ -92,12 +111,12 @@ func _run_tests() -> void:
 	if not initialized.get("ok", false):
 		_fail("Reusable vehicle crash component failed: " + str(initialized.get("error", "unknown error")))
 		return
-	if int(initialized["node_count"]) != 69 or int(initialized["beam_count"]) != 194:
+	if int(initialized["node_count"]) != 73 or int(initialized["beam_count"]) != 198:
 		_fail("Reusable component did not initialize two separately attached parts.")
 		return
 	var initial_state: Dictionary = simulation.get_simulation_state()
-	if int(initial_state.get("deformable_part_count", 0)) != 2:
-		_fail("Door and glass meshes were not given independent NexLang attachment beams.")
+	if int(initial_state.get("deformable_part_count", 0)) != 6 or int(initial_state.get("wheel_count", 0)) != 4:
+		_fail("Four wheel meshes, the door and glass were not given independent NexLang attachment beams.")
 		return
 	if not (chassis_collision.shape is BoxShape3D):
 		_fail("Vehicle chassis collision proxy was not preserved as a box shape.")
