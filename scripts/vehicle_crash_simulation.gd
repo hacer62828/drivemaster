@@ -351,20 +351,32 @@ func _create_wheel_contact_shapes() -> void:
 func _sync_wheel_contact_shapes() -> void:
 	if _wheel_colliders.size() != 4 or _buffers.is_empty():
 		return
+	var wheels: Array = _geometry.get("wheel_bindings", []).duplicate()
+	if wheels.size() != 4:
+		return
+	wheels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ac: Vector3 = a["canonical_center"]
+		var bc: Vector3 = b["canonical_center"]
+		if not is_equal_approx(ac.z, bc.z):
+			return ac.z > bc.z
+		return ac.x < bc.x
+	)
 	var nodes: PackedByteArray = _buffers.get("nodes", PackedByteArray())
 	if nodes.size() < _node_count * 16:
 		return
 	for wheel_index in range(4):
+		var binding: Dictionary = wheels[wheel_index]
+		var collider := _wheel_colliders[wheel_index]
+		if bool(binding.get("detached", false)):
+			collider.disabled = true
+			continue
+		collider.disabled = false
 		var node_index := 63 + wheel_index
 		var offset := node_index * 16
 		var canonical_position := Vector3(
-			nodes.decode_float(offset),
-			nodes.decode_float(offset + 4),
-			nodes.decode_float(offset + 8)
+			nodes.decode_float(offset), nodes.decode_float(offset + 4), nodes.decode_float(offset + 8)
 		)
-		_wheel_colliders[wheel_index].position = _from_canonical(
-			canonical_position, _geometry["canonical_axes"]
-		)
+		collider.position = _from_canonical(canonical_position, _geometry["canonical_axes"])
 
 
 func _sync_chassis_collision() -> void:
