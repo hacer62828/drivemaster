@@ -167,6 +167,34 @@ func _initialize() -> void:
 	if not parts_geometry.get("ok", false):
 		_fail("Separate vehicle part geometry failed to collect.")
 		return
+	# A single OBJ file can contain named objects/material tags for separate
+	# wheels, doors and glass; those groups must survive import normalization.
+	var multi_obj_path := "user://drivemaster_named_parts.obj"
+	if not _write_multi_object_obj(multi_obj_path):
+		_fail("Could not create the multi-object OBJ fixture.")
+		return
+	var multi_obj_result: Dictionary = importer.load_vehicle_model(multi_obj_path)
+	if not multi_obj_result.get("ok", false):
+		_fail("Multi-object OBJ import failed: " + str(multi_obj_result.get("error", "unknown error")))
+		return
+	var multi_obj_root: Node3D = multi_obj_result["root"]
+	if multi_obj_root.get_child_count() != 7:
+		_fail("Named OBJ groups were flattened instead of preserved as seven separate meshes.")
+		return
+	var multi_obj_geometry: Dictionary = importer.collect_vehicle_geometry(multi_obj_root)
+	if not multi_obj_geometry.get("ok", false):
+		_fail("Multi-object OBJ geometry collection failed.")
+		return
+	var multi_obj_counts: Dictionary = multi_obj_geometry["part_counts"]
+	if int(multi_obj_counts.get("wheel", 0)) != 4 or int(multi_obj_counts.get("door", 0)) != 1 or int(multi_obj_counts.get("glass", 0)) != 1:
+		_fail("Multi-object OBJ names/materials did not classify parts correctly: %s" % str(multi_obj_counts))
+		return
+	if int(multi_obj_geometry["deformable_part_count"]) != 6:
+		_fail("Multi-object OBJ did not generate six part attachment descriptors.")
+		return
+	multi_obj_root.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(multi_obj_path))
+
 	var part_counts: Dictionary = parts_geometry["part_counts"]
 	if int(part_counts.get("wheel", 0)) != 4:
 		_fail("Automatic wheel classification did not find four named wheel meshes: %s" % str(part_counts))
@@ -244,6 +272,7 @@ func _initialize() -> void:
 		return
 
 	print("DriveMaster OBJ import: passed")
+	print("Named multi-object OBJ part import: passed")
 	print("Automatic wheel/door/glass classification: passed")
 	print("Imported wheel steering animation: passed")
 	print("NexLang attachment node/beam driven part detachment: passed")
@@ -318,3 +347,56 @@ func _write_binary_ply(path: String) -> bool:
 	file.store_buffer(bytes)
 	file.close()
 	return true
+
+
+func _write_multi_object_obj(path: String) -> bool:
+	var lines := PackedStringArray()
+	var next_index := 1
+	next_index = _append_obj_box(lines, "Main_Body", Vector3.ZERO, Vector3(4.0, 1.0, 2.0), next_index)
+	next_index = _append_obj_box(lines, "Wheel_Front_Left", Vector3(-1.5, -0.25, 0.75), Vector3(0.7, 0.3, 0.7), next_index)
+	next_index = _append_obj_box(lines, "Wheel_Front_Right", Vector3(1.5, -0.25, 0.75), Vector3(0.7, 0.3, 0.7), next_index)
+	next_index = _append_obj_box(lines, "Wheel_Rear_Left", Vector3(-1.5, -0.25, -0.75), Vector3(0.7, 0.3, 0.7), next_index)
+	next_index = _append_obj_box(lines, "Wheel_Rear_Right", Vector3(1.5, -0.25, -0.75), Vector3(0.7, 0.3, 0.7), next_index)
+	next_index = _append_obj_box(lines, "Door_Left", Vector3(-1.8, 0.25, 0.0), Vector3(0.16, 0.7, 0.8), next_index)
+	next_index = _append_obj_box(lines, "Windshield", Vector3(0.0, 0.65, 0.8), Vector3(1.2, 0.45, 0.08), next_index, "vehicle_glass")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string("\n".join(lines) + "\n")
+	file.close()
+	return true
+
+
+func _append_obj_box(
+	lines: PackedStringArray,
+	group_name: String,
+	center: Vector3,
+	size: Vector3,
+	first_index: int,
+	material_name: String = ""
+) -> int:
+	lines.append("o " + group_name)
+	if not material_name.is_empty():
+		lines.append("usemtl " + material_name)
+	var half := size * 0.5
+	var corners := [
+		Vector3(-half.x, -half.y, -half.z),
+		Vector3(half.x, -half.y, -half.z),
+		Vector3(-half.x, half.y, -half.z),
+		Vector3(half.x, half.y, -half.z),
+		Vector3(-half.x, -half.y, half.z),
+		Vector3(half.x, -half.y, half.z),
+		Vector3(-half.x, half.y, half.z),
+		Vector3(half.x, half.y, half.z)
+	]
+	for corner in corners:
+		var point := center + corner
+		lines.append("v %.5f %.5f %.5f" % [point.x, point.y, point.z])
+	var a := first_index
+	lines.append("f %d %d %d %d" % [a, a + 2, a + 3, a + 1])
+	lines.append("f %d %d %d %d" % [a + 4, a + 5, a + 7, a + 6])
+	lines.append("f %d %d %d %d" % [a, a + 1, a + 5, a + 4])
+	lines.append("f %d %d %d %d" % [a + 2, a + 6, a + 7, a + 3])
+	lines.append("f %d %d %d %d" % [a, a + 4, a + 6, a + 2])
+	lines.append("f %d %d %d %d" % [a + 1, a + 3, a + 7, a + 5])
+	return first_index + 8
