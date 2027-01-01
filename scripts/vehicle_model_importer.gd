@@ -106,8 +106,11 @@ func _load_obj_scene(path: String) -> Node3D:
 		return null
 
 	var source_positions := PackedVector3Array()
-	var triangle_vertices := PackedVector3Array()
-	var triangle_normals := PackedVector3Array()
+	var group_vertices: Dictionary = {}
+	var group_materials: Dictionary = {}
+	var group_order := PackedStringArray()
+	var current_group := "OBJMesh"
+	var current_material := ""
 	var line_number := 0
 
 	while not file.eof_reached():
@@ -127,7 +130,32 @@ func _load_obj_scene(path: String) -> Node3D:
 				if not tokens[1].is_valid_float() or not tokens[2].is_valid_float() or not tokens[3].is_valid_float():
 					push_warning("OBJ vertex contains an invalid coordinate at line %d." % line_number)
 					return null
-				source_positions.append(Vector3(float(tokens[1]), float(tokens[2]), float(tokens[3])))
+				var position := Vector3(float(tokens[1]), float(tokens[2]), float(tokens[3]))
+				if not _is_finite_vector3(position):
+					push_warning("OBJ vertex is non-finite at line %d." % line_number)
+					return null
+				source_positions.append(position)
+				if source_positions.size() > MAX_MODEL_VERTICES:
+					push_warning("OBJ exceeds the %d source-vertex safety limit." % MAX_MODEL_VERTICES)
+					return null
+			"o", "g":
+				var split_at := line.find(" ")
+				if split_at >= 0:
+					var object_name := line.substr(split_at + 1).strip_edges()
+					if not object_name.is_empty():
+						current_group = object_name
+				current_material = ""
+			"usemtl":
+				var material_split := line.find(" ")
+				if material_split >= 0:
+					current_material = line.substr(material_split + 1).strip_edges()
+					if not current_material.is_empty():
+						if not group_materials.has(current_group):
+							group_materials[current_group] = PackedStringArray()
+						var material_list: PackedStringArray = group_materials[current_group]
+						if not material_list.has(current_material):
+							material_list.append(current_material)
+						group_materials[current_group] = material_list
 			"f":
 				if tokens.size() < 4:
 					continue
@@ -144,42 +172,76 @@ func _load_obj_scene(path: String) -> Node3D:
 						return null
 					face_indices.append(resolved_index)
 
-				# Fan triangulation handles convex polygons with more than three corners.
+				if not group_vertices.has(current_group):
+					group_vertices[current_group] = PackedVector3Array()
+					group_order.append(current_group)
+				var target_vertices: PackedVector3Array = group_vertices[current_group]
 				for corner in range(1, face_indices.size() - 1):
-					var a := source_positions[face_indices[0]]
-					var b := source_positions[face_indices[corner]]
-					var c := source_positions[face_indices[corner + 1]]
-					var normal := (b - a).cross(c - a)
-					if normal.length_squared() > 0.0000001:
-						normal = normal.normalized()
-					else:
-						normal = Vector3.UP
-					triangle_vertices.append(a)
-					triangle_vertices.append(b)
-					triangle_vertices.append(c)
-					triangle_normals.append(normal)
-					triangle_normals.append(normal)
-					triangle_normals.append(normal)
+					var a_vertex := source_positions[face_indices[0]]
+					var b_vertex := source_positions[face_indices[corner]]
+					var c_vertex := source_positions[face_indices[corner + 1]]
+					target_vertices.append(a_vertex)
+					target_vertices.append(b_vertex)
+					target_vertices.append(c_vertex)
+				group_vertices[current_group] = target_vertices
+				if group_materials.has(current_group) and not current_material.is_empty():
+					var tags: PackedStringArray = group_materials[current_group]
+					if not tags.has(current_material):
+						tags.append(current_material)
+					group_materials[current_group] = tags
 
-	if triangle_vertices.is_empty():
+	var root := Node3D.new()
+	root.name = "OBJImportedRoot"
+	var total_triangles := 0
+	for group_name in group_order:
+		var vertices: PackedVector3Array = group_vertices[group_name]
+		if vertices.is_empty() or vertices.size() % 3 != 0:
+			continue
+		total_triangles += vertices.size()
+		if total_triangles > MAX_MODEL_VERTICES:
+			root.free()
+			push_warning("OBJ triangulated geometry exceeds the %d-vertex safety limit." % MAX_MODEL_VERTICES)
+			return null
+		var normals := PackedVector3Array()
+		for triangle_index in range(0, vertices.size(), 3):
+			var normal := (vertices[triangle_index + 1] - vertices[triangle_index]).cross(
+				vertices[triangle_index + 2] - vertices[triangle_index]
+			)
+			if normal.length_squared() > 0.0000001:
+				normal = normal.normalized()
+			else:
+				normal = Vector3.UP
+			normals.append(normal)
+			normals.append(normal)
+			normals.append(normal)
+
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+		if group_materials.has(group_name):
+			var tags: PackedStringArray = group_materials[group_name]
+			if not tags.is_empty():
+				var material := StandardMaterial3D.new()
+				material.resource_name = tags[0]
+				if tags[0].to_lower().contains("glass") or tags[0].to_lower().contains("window"):
+					material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+					material.albedo_color = Color(0.35, 0.72, 0.86, 0.42)
+					material.roughness = 0.12
+				mesh.surface_set_material(0, material)
+
+		var mesh_instance := MeshInstance3D.new()
+		mesh_instance.name = group_name
+		mesh_instance.mesh = mesh
+		root.add_child(mesh_instance)
+
+	if root.get_child_count() == 0:
+		root.free()
 		push_warning("OBJ contains no triangle faces: " + path)
 		return null
-	if triangle_vertices.size() > MAX_MODEL_VERTICES:
-		push_warning("OBJ exceeds the %d-vertex safety limit." % MAX_MODEL_VERTICES)
-		return null
-
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = triangle_vertices
-	arrays[Mesh.ARRAY_NORMAL] = triangle_normals
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-
-	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.name = "OBJMesh"
-	mesh_instance.mesh = mesh
-	var root := Node3D.new()
-	root.add_child(mesh_instance)
 	return root
 
 
