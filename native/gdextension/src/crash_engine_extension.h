@@ -30,6 +30,12 @@ public:
         PackedByteArray part_profiles
     ) const;
 
+    Dictionary fit_wheel_hubs_f32(
+        PackedByteArray nodes,
+        PackedByteArray beams,
+        PackedByteArray wheel_centers
+    ) const;
+
     Dictionary step_world_f32(
         PackedByteArray nodes,
         PackedByteArray velocities,
