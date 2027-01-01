@@ -1,0 +1,26 @@
+#ifndef DRIVEMASTER_NEXLANG_BUFFER_ABI_H
+#define DRIVEMASTER_NEXLANG_BUFFER_ABI_H
+
+#include <cstdint>
+
+extern "C" {
+struct nexlang_buffer {
+    void *data;
+    std::uint64_t byte_length;
+};
+
+std::int64_t dme_kernel_abi_version();
+std::int64_t dme_kernel_version();
+std::int64_t dme_auto_rig_f32(
+    nexlang_buffer *vertices, std::int64_t vertex_count,
+    nexlang_buffer *nodes, nexlang_buffer *beams,
+    nexlang_buffer *vertex_map, nexlang_buffer *summary);
+std::int64_t dme_step_world_f32(
+    nexlang_buffer *nodes, nexlang_buffer *velocities, std::int64_t node_count,
+    nexlang_buffer *beams, std::int64_t beam_count,
+    nexlang_buffer *contacts, std::int64_t contact_count,
+    double delta_seconds, std::int64_t iterations,
+    double gravity_x, double gravity_y, double gravity_z);
+}
+
+#endif
