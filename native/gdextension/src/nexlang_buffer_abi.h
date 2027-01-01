@@ -20,6 +20,8 @@ std::int64_t dme_attach_parts_f32(
     nexlang_buffer *beams, std::int64_t base_beam_count,
     nexlang_buffer *part_centers, nexlang_buffer *part_profiles,
     std::int64_t part_count, nexlang_buffer *summary);
+std::int64_t dme_fit_wheel_hubs_f32(
+    nexlang_buffer *nodes, nexlang_buffer *beams, nexlang_buffer *wheel_centers);
 std::int64_t dme_step_world_f32(
     nexlang_buffer *nodes, nexlang_buffer *velocities, std::int64_t node_count,
     nexlang_buffer *beams, std::int64_t beam_count,
