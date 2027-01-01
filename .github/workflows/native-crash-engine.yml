@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: hacer62828/nexlang
-          ref: drivemaster-native-abi
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || 'drivemaster-native-abi' }}
           path: tools/nexlang
       - name: Check out NexLang crash engine
         uses: actions/checkout@v4
