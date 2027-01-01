@@ -817,7 +817,9 @@ func animate_wheels(
 	var root_velocity := vehicle_linear_velocity
 	var forward_speed := root_velocity[axes[2]]
 	var bounds: Dictionary = geometry["canonical_bounds"]
-	var front_z := (bounds["minimum"].z + bounds["maximum"].z) * 0.5
+	var canonical_min: Vector3 = bounds["minimum"]
+	var canonical_max: Vector3 = bounds["maximum"]
+	var front_z: float = (canonical_min.z + canonical_max.z) * 0.5
 	var axle_axis := _axis_vector(axes[0])
 	var up_axis := _axis_vector(axes[1])
 	var normalized_steer := clampf(steering_amount, -1.0, 1.0) * 0.34
@@ -915,7 +917,7 @@ func detach_damaged_parts(
 			continue
 		var world_parent := vehicle_body.get_parent()
 		if world_parent == null:
-			world_parent = get_tree().current_scene
+			world_parent = vehicle_body.get_tree().current_scene
 		if world_parent == null:
 			continue
 		var debris := RigidBody3D.new()
