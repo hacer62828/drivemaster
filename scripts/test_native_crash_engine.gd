@@ -52,6 +52,34 @@ func _run_tests() -> void:
 		_fail("Native fixed-step call returned malformed arrays.")
 		return
 
+	# Exercise the same generic Node3D component used by game vehicles.
+	var mesh_instance := MeshInstance3D.new()
+	var vehicle_mesh := BoxMesh.new()
+	vehicle_mesh.size = Vector3(4.0, 1.0, 2.0)
+	mesh_instance.mesh = vehicle_mesh
+	var vehicle_root := Node3D.new()
+	vehicle_root.add_child(mesh_instance)
+	root.add_child(vehicle_root)
+
+	var simulation_script = load("res://scripts/vehicle_crash_simulation.gd")
+	var simulation: Node3D = simulation_script.new()
+	root.add_child(simulation)
+	var initialized: Dictionary = simulation.initialize_for_vehicle(vehicle_root)
+	if not initialized.get("ok", false):
+		_fail("Reusable vehicle crash component failed: " + str(initialized.get("error", "unknown error")))
+		return
+	if int(initialized["node_count"]) != 45 or int(initialized["beam_count"]) != 128:
+		_fail("Reusable component did not initialize the generated vehicle graph.")
+		return
+	if not simulation.submit_contact(Vector3.ZERO, Vector3.UP, Vector3.DOWN * 5.0, 5.0, 2.0):
+		_fail("Reusable component rejected a valid test contact.")
+		return
+	simulation._physics_process(1.0 / 60.0)
+	var simulation_state: Dictionary = simulation.get_simulation_state()
+	if int(simulation_state["pending_contact_count"]) != 0:
+		_fail("Reusable component did not consume its fixed-step contact buffer.")
+		return
+
 	print("DriveMaster GDExtension loaded and registered: passed")
 	print("NexLang auto-rig reached through Godot: passed")
 	print("NexLang fixed-step world reached through Godot: passed")
