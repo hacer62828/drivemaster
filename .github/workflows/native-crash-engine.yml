@@ -76,3 +76,12 @@ jobs:
         run: |
           godot --headless --editor --path . --quit
           godot --headless --path . --script res://scripts/test_native_crash_engine.gd
+      - name: Upload Linux native engine binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: drivemaster-nexlang-engine-linux-x86_64
+          path: |
+            native/gdextension/bin/libdrivemaster_crash_engine.linux.template_debug.x86_64.so
+            native/gdextension/bin/libdme_nexlang.so
+          if-no-files-found: error
+          retention-days: 30
