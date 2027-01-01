@@ -7,8 +7,8 @@ class_name DriveMasterVehicleCrashSimulation
 const Importer = preload("res://scripts/vehicle_model_importer.gd")
 const FIXED_STEP := 1.0 / 60.0
 const MAX_CATCH_UP_STEPS := 4
-const NODE_COUNT := 49
-const BEAM_COUNT := 132
+const NODE_COUNT := 67
+const BEAM_COUNT := 190
 const CONTACT_STRIDE := 44
 const MAX_CONTACTS_PER_STEP := 256
 const INTERNAL_GRAVITY := Vector3.ZERO
@@ -232,10 +232,10 @@ func _sync_wheel_contact_shapes() -> void:
 	if _wheel_colliders.size() != 4 or _buffers.is_empty():
 		return
 	var nodes: PackedByteArray = _buffers.get("nodes", PackedByteArray())
-	if nodes.size() < 49 * 16:
+	if nodes.size() < 67 * 16:
 		return
 	for wheel_index in range(4):
-		var node_index := 45 + wheel_index
+		var node_index := 63 + wheel_index
 		var offset := node_index * 16
 		var canonical_position := Vector3(
 			nodes.decode_float(offset),
