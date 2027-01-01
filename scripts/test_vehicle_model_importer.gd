@@ -187,8 +187,8 @@ func _initialize() -> void:
 	# become independent rigid-body debris and stop receiving mesh updates.
 	var damage_nodes := PackedByteArray()
 	damage_nodes.resize(67 * 16)
-	var rest_nodes := PackedByteArray()
-	rest_nodes.resize(67 * 16)
+	var damage_rest_nodes := PackedByteArray()
+	damage_rest_nodes.resize(67 * 16)
 	var damage_beams := PackedByteArray()
 	damage_beams.resize(190 * 40)
 	for node_index in range(67):
