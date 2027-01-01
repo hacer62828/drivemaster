@@ -28,7 +28,7 @@ func _initialize() -> void:
 	if not buffers.get("ok", false):
 		_fail("Auto-rig buffers were not created.")
 		return
-	if buffers["nodes"].size() != 45 * 16 or buffers["beams"].size() != 128 * 40:
+	if buffers["nodes"].size() != 67 * 16 or buffers["beams"].size() != 190 * 40:
 		_fail("Auto-rig node or beam buffer capacity is incorrect.")
 
 	# Simulate one native-engine output: every vertex is influenced by node 0.
