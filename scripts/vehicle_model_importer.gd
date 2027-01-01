@@ -1065,8 +1065,12 @@ func detach_damaged_parts(
 		var outward_canonical := (center - current_position).normalized()
 		var outward_root := _from_canonical(outward_canonical, geometry["canonical_axes"])
 		var outward_world := vehicle_body.global_transform.basis * outward_root
-		debris.linear_velocity = vehicle_body.linear_velocity + outward_world * minf(2.0 + displacement * 5.0, 10.0)
-		debris.angular_velocity = Vector3(0.8, 1.1, 0.6) * (1.0 + displacement)
+		# Preserve the parent body's point velocity at the part's release
+		# position, including angular motion, then add a bounded separation kick.
+		var release_offset := instance.global_position - vehicle_body.global_position
+		var inherited_point_velocity := vehicle_body.linear_velocity + vehicle_body.angular_velocity.cross(release_offset)
+		debris.linear_velocity = inherited_point_velocity + outward_world * minf(2.0 + displacement * 5.0, 10.0)
+		debris.angular_velocity = vehicle_body.angular_velocity + Vector3(0.8, 1.1, 0.6) * (1.0 + displacement)
 		instance.reparent(debris, true)
 		binding["debris_body"] = debris
 		binding["detached"] = true
