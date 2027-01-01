@@ -127,6 +127,18 @@ func _run_tests() -> void:
 	if int(initial_state.get("deformable_part_count", 0)) != 6 or int(initial_state.get("wheel_count", 0)) != 4:
 		_fail("Four wheel meshes, the door and glass were not given independent NexLang attachment beams.")
 		return
+	var part_bindings: Array = simulation._geometry["deformable_part_bindings"]
+	var vertex_map: PackedByteArray = simulation._buffers["vertex_map"]
+	for binding in part_bindings:
+		var expected_anchor := int(binding["attachment_node_index"])
+		for surface in binding["surfaces"]:
+			var first_vertex := int(surface["vertex_start"])
+			var part_vertex_count := (surface["original_vertices"] as PackedVector3Array).size()
+			for local_vertex_index in range(part_vertex_count):
+				var map_offset := (first_vertex + local_vertex_index) * 32
+				if int(vertex_map.decode_u32(map_offset)) != expected_anchor or not is_equal_approx(vertex_map.decode_float(map_offset + 16), 1.0):
+					_fail("A detachable part vertex was not bound to its own NexLang structural anchor.")
+					return
 	if not (chassis_collision.shape is BoxShape3D):
 		_fail("Vehicle chassis collision proxy was not preserved as a box shape.")
 		return
