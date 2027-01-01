@@ -23,6 +23,7 @@ The NexLang auto-rig creates:
 - four additional wheel-hub nodes;
 - 186 longitudinal, lateral, vertical and diagonal chassis beams;
 - four spring-damper suspension links;
+- two front/rear anti-roll links coupling left/right hubs;
 - four nearest-node normalized influence weights for every visible vertex.
 
 This is a geometry-derived baseline and does not require a separate vehicle physics script.
@@ -46,8 +47,8 @@ These are default heuristic profiles, not measured physical values for a specifi
 2. The importer gathers model geometry and creates part center/profile buffers.
 3. The GDExtension calls NexLang to generate the chassis structure and part attachments.
 4. The component runs one world step per 1/60-second simulation tick, with bounded catch-up.
-5. The existing Godot contact callback forwards vehicle-local contact point, normal, relative velocity and impulse estimate.
-6. NexLang applies normal and tangential contact impulses, suspension forces, beam constraints, damage and break states.
+5. The existing Godot contact callback forwards vehicle-local contact point, normal, relative velocity and impulse estimate. Near-identical reports with the same normal are merged within each fixed-step contact buffer.
+6. NexLang applies normal and tangential contact impulses, spring-damper suspension, front/rear anti-roll coupling, beam constraints, damage and break states.
 7. DriveMaster maps structural-node displacements back to mesh vertices, updates wheel visuals/contact shapes, and detaches broken parts.
 
 The parent RigidBody3D remains responsible for whole-vehicle movement and gravity. Internal structural nodes are in vehicle-local canonical space and are not given a second gravity integration.
