@@ -246,6 +246,8 @@ func _initialize() -> void:
 		damage_beams.encode_float(beam_offset + 24, 8.0)
 		damage_beams.encode_u32(beam_offset + 32, 1 if part_index == 0 else 0)
 
+	parts_body.linear_velocity = Vector3(3.0, 0.0, 0.0)
+	parts_body.angular_velocity = Vector3(0.0, 2.0, 0.0)
 	var detached_count := importer.detach_damaged_parts(
 		parts_geometry,
 		{"nodes": damage_nodes, "rest_nodes": damage_rest_nodes, "beams": damage_beams},
@@ -257,6 +259,14 @@ func _initialize() -> void:
 	for binding in parts_geometry["mesh_bindings"]:
 		if str(binding["part_kind"]) != "body" and not bool(binding.get("detached", false)):
 			_fail("A classified detachable mesh did not enter the detached state.")
+			return
+	for binding in deformable_bindings:
+		var debris: RigidBody3D = binding.get("debris_body")
+		if not is_instance_valid(debris):
+			_fail("A detached part did not receive a debris rigid body.")
+			return
+		if debris.linear_velocity.length() < 1.0 or debris.angular_velocity.y <= 2.0:
+			_fail("Detached debris did not inherit the vehicle's movement and angular velocity.")
 			return
 
 	var restored_count := importer.restore_detached_parts(parts_geometry)
