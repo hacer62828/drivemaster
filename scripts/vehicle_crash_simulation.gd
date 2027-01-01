@@ -20,6 +20,8 @@ var _geometry: Dictionary = {}
 var _buffers: Dictionary = {}
 var _velocities := PackedByteArray()
 var _pending_contacts := PackedByteArray()
+var _wheel_colliders: Array[CollisionShape3D] = []
+var _wheel_contact_radius := 0.34
 var _accumulator := 0.0
 var _steering_input := 0.0
 var _detached_parts := 0
@@ -84,6 +86,8 @@ func initialize_for_vehicle(vehicle_root: Node3D) -> Dictionary:
 	_velocities.resize(NODE_COUNT * 12)
 	_pending_contacts.clear()
 	_accumulator = 0.0
+	_create_wheel_contact_shapes()
+	_sync_wheel_contact_shapes()
 	_ready_for_simulation = true
 	return {
 		"ok": true,
@@ -199,6 +203,49 @@ func _run_fixed_step() -> bool:
 	return true
 
 
+func _create_wheel_contact_shapes() -> void:
+	for collider in _wheel_colliders:
+		if is_instance_valid(collider):
+			collider.queue_free()
+	_wheel_colliders.clear()
+	if not (_vehicle_root is RigidBody3D):
+		return
+
+	var bounds: Dictionary = _geometry.get("root_bounds", {})
+	var minimum: Vector3 = bounds.get("minimum", Vector3.ZERO)
+	var maximum: Vector3 = bounds.get("maximum", Vector3.ONE)
+	var extents := maximum - minimum
+	_wheel_contact_radius = clampf(minf(extents.y * 0.30, minf(extents.x * 0.22, extents.z * 0.14)), 0.20, 0.52)
+
+	for wheel_index in range(4):
+		var collider := CollisionShape3D.new()
+		collider.name = "DriveMasterWheelContact_%d" % wheel_index
+		var sphere := SphereShape3D.new()
+		sphere.radius = _wheel_contact_radius
+		collider.shape = sphere
+		_vehicle_root.add_child(collider)
+		_wheel_colliders.append(collider)
+
+
+func _sync_wheel_contact_shapes() -> void:
+	if _wheel_colliders.size() != 4 or _buffers.is_empty():
+		return
+	var nodes: PackedByteArray = _buffers.get("nodes", PackedByteArray())
+	if nodes.size() < 49 * 16:
+		return
+	for wheel_index in range(4):
+		var node_index := 45 + wheel_index
+		var offset := node_index * 16
+		var canonical_position := Vector3(
+			nodes.decode_float(offset),
+			nodes.decode_float(offset + 4),
+			nodes.decode_float(offset + 8)
+		)
+		_wheel_colliders[wheel_index].position = _from_canonical(
+			canonical_position, _geometry["canonical_axes"]
+		)
+
+
 func reset_simulation() -> void:
 	if not _ready_for_simulation:
 		return
@@ -224,3 +271,10 @@ func get_simulation_state() -> Dictionary:
 
 func _to_canonical(value: Vector3, axes: PackedInt32Array) -> Vector3:
 	return Vector3(value[axes[0]], value[axes[1]], value[axes[2]])
+
+func _from_canonical(value: Vector3, axes: PackedInt32Array) -> Vector3:
+	var root_components := [0.0, 0.0, 0.0]
+	root_components[axes[0]] = value.x
+	root_components[axes[1]] = value.y
+	root_components[axes[2]] = value.z
+	return Vector3(root_components[0], root_components[1], root_components[2])
