@@ -148,12 +148,13 @@ func _write_binary_stl(path: String) -> bool:
 	bytes.encode_u32(80, triangles.size())
 	var offset := 84
 	for triangle in triangles:
+		offset += 12 # Skip the per-facet normal.
 		for vertex in triangle:
 			bytes.encode_float(offset, vertex.x)
 			bytes.encode_float(offset + 4, vertex.y)
 			bytes.encode_float(offset + 8, vertex.z)
 			offset += 12
-		offset += 2
+		offset += 2 # Skip the attribute byte count.
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return false
