@@ -182,6 +182,8 @@ jobs:
           path: native/gdextension/godot-cpp
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install Android NDK and SCons
         run: |
           sdkmanager "ndk;23.2.8568313"
