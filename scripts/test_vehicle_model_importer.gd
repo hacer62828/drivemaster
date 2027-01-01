@@ -64,12 +64,35 @@ func _initialize() -> void:
 		_fail("Weighted canonical-axis displacement was not mapped back to the original mesh axis.")
 		return
 
+	# Verify additional interchange formats use the same normalized mesh pipeline.
+	for format_case in [
+		{"path": "res://tests/assets/vehicle_import_cube.stl", "name": "STL"},
+		{"path": "res://tests/assets/vehicle_import_cube.ply", "name": "PLY"}
+	]:
+		var additional_result: Dictionary = importer.load_vehicle_model(format_case["path"])
+		if not additional_result.get("ok", false):
+			_fail("%s import failed: %s" % [format_case["name"], additional_result.get("error", "unknown error")])
+			return
+		var additional_root: Node3D = additional_result["root"]
+		var additional_geometry: Dictionary = importer.collect_vehicle_geometry(additional_root)
+		if not additional_geometry.get("ok", false) or int(additional_geometry.get("vertex_count", 0)) != 36:
+			_fail("%s geometry was not normalized to 36 triangle vertices." % format_case["name"])
+			return
+		additional_root.free()
+
+	var supported := importer.get_supported_formats()
+	if not supported.has("glb") or not supported.has("obj") or not supported.has("stl") or not supported.has("ply"):
+		_fail("The importer format registry is incomplete.")
+		return
+
 	var unsupported: Dictionary = importer.load_vehicle_model("res://tests/assets/not_a_vehicle.xyz")
 	if unsupported.get("ok", false):
 		_fail("Unsupported file extensions must be rejected.")
 		return
 
 	print("DriveMaster OBJ import: passed")
+	print("DriveMaster ASCII STL import: passed")
+	print("DriveMaster ASCII PLY import: passed")
 	print("Scene traversal and root-local vertex packing: passed")
 	print("Fixed-capacity auto-rig buffer preparation: passed")
 	print("Weighted node-to-mesh deformation application: passed")
