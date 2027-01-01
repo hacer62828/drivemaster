@@ -121,7 +121,7 @@ func _run_tests() -> void:
 		_fail("Reusable vehicle crash component failed: " + str(initialized.get("error", "unknown error")))
 		return
 	if int(initialized["node_count"]) != 73 or int(initialized["beam_count"]) != 198:
-		_fail("Reusable component did not initialize two separately attached parts.")
+		_fail("Reusable component did not initialize four wheels, a door and glass as six separately attached parts.")
 		return
 	var initial_state: Dictionary = simulation.get_simulation_state()
 	if int(initial_state.get("deformable_part_count", 0)) != 6 or int(initial_state.get("wheel_count", 0)) != 4:
