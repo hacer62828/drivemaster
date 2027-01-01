@@ -166,6 +166,24 @@ func _run_tests() -> void:
 	if not simulation._importer.apply_deformation(simulation._geometry, simulation._buffers):
 		_fail("The vehicle part mesh could not restore after the anchor test.")
 		return
+	var first_hull_segment := vehicle_root.get_node("DriveMasterDeformableHullSegment_0") as CollisionShape3D
+	var hull_shape := first_hull_segment.shape as BoxShape3D
+	var original_hull_size_length := hull_shape.size.length()
+	var collision_test_nodes: PackedByteArray = simulation._buffers["nodes"].duplicate()
+	for station in range(2):
+		for vertical in range(3):
+			var lattice_node := station * 9 + vertical
+			var node_offset := lattice_node * 16
+			collision_test_nodes.encode_float(
+				node_offset, collision_test_nodes.decode_float(node_offset) + 0.3
+			)
+	simulation._buffers["nodes"] = collision_test_nodes
+	simulation._sync_chassis_collision()
+	if hull_shape.size.length() >= original_hull_size_length - 0.05:
+		_fail("The segmented collision hull did not follow structural node deformation.")
+		return
+	simulation._buffers["nodes"] = simulation._buffers["rest_nodes"].duplicate()
+	simulation._sync_chassis_collision()
 	if not (chassis_collision.shape is BoxShape3D):
 		_fail("Vehicle chassis collision proxy was not preserved as a box shape.")
 		return
