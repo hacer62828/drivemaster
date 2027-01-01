@@ -178,8 +178,14 @@ func _initialize() -> void:
 		_fail("Multi-object OBJ import failed: " + str(multi_obj_result.get("error", "unknown error")))
 		return
 	var multi_obj_root: Node3D = multi_obj_result["root"]
-	if multi_obj_root.get_child_count() != 7:
-		_fail("Named OBJ groups were flattened instead of preserved as seven separate meshes.")
+	if multi_obj_root.get_child_count() != 1:
+		_fail("OBJ import wrapper did not contain exactly one scene root.")
+		return
+	var multi_obj_scene: Node3D = multi_obj_root.get_child(0) as Node3D
+	if multi_obj_scene == null or multi_obj_scene.get_child_count() != 7:
+		_fail("Named OBJ groups were flattened instead of preserved as seven separate meshes; children=%d." % (
+			-1 if multi_obj_scene == null else multi_obj_scene.get_child_count()
+		))
 		return
 	var multi_obj_geometry: Dictionary = importer.collect_vehicle_geometry(multi_obj_root)
 	if not multi_obj_geometry.get("ok", false):
