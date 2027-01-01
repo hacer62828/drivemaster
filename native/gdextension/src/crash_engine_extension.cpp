@@ -39,6 +39,11 @@ void DriveMasterCrashEngine::_bind_methods() {
     ClassDB::bind_method(D_METHOD("auto_rig_f32", "vertices", "vertex_count"),
                          &DriveMasterCrashEngine::auto_rig_f32);
     ClassDB::bind_method(
+        D_METHOD("attach_parts_f32", "nodes", "base_node_count", "beams",
+                 "base_beam_count", "part_centers", "part_profiles"),
+        &DriveMasterCrashEngine::attach_parts_f32
+    );
+    ClassDB::bind_method(
         D_METHOD("step_world_f32", "nodes", "velocities", "node_count", "beams",
                  "beam_count", "contacts", "contact_count", "delta_seconds",
                  "iterations", "gravity"),
@@ -93,6 +98,62 @@ Dictionary DriveMasterCrashEngine::auto_rig_f32(PackedByteArray vertices, int64_
     result["summary"] = summary;
     result["node_count"] = static_cast<int64_t>(summary.decode_u32(0));
     result["beam_count"] = static_cast<int64_t>(summary.decode_u32(4));
+    return result;
+}
+
+
+Dictionary DriveMasterCrashEngine::attach_parts_f32(
+    PackedByteArray nodes,
+    int64_t base_node_count,
+    PackedByteArray beams,
+    int64_t base_beam_count,
+    PackedByteArray part_centers,
+    PackedByteArray part_profiles
+) const {
+    Dictionary result;
+    result["status"] = int64_t(-1);
+    if (base_node_count < 4 || base_node_count > 100000 ||
+        base_beam_count < 0 || base_beam_count > 200000 ||
+        part_centers.size() % 12 != 0 || part_profiles.size() % 20 != 0 ||
+        part_centers.size() / 12 != part_profiles.size() / 20) {
+        result["error"] = "Part attachment counts or input buffer lengths are invalid.";
+        return result;
+    }
+    const int64_t part_count = static_cast<int64_t>(part_centers.size() / 12);
+    if (part_count > 2000 ||
+        !has_bytes(nodes, base_node_count * NODE_STRIDE) ||
+        !has_bytes(beams, base_beam_count * BEAM_STRIDE)) {
+        result["error"] = "The base structure buffers are too small or the part count is too large.";
+        return result;
+    }
+
+    nodes.resize((base_node_count + part_count) * NODE_STRIDE);
+    beams.resize((base_beam_count + part_count) * BEAM_STRIDE);
+    PackedByteArray summary;
+    summary.resize(8);
+
+    nexlang_buffer node_span = borrowed_buffer(nodes);
+    nexlang_buffer beam_span = borrowed_buffer(beams);
+    nexlang_buffer center_span = readonly_buffer(part_centers);
+    nexlang_buffer profile_span = readonly_buffer(part_profiles);
+    nexlang_buffer summary_span = borrowed_buffer(summary);
+
+    const int64_t status = dme_attach_parts_f32(
+        &node_span, base_node_count, &beam_span, base_beam_count,
+        &center_span, &profile_span, part_count, &summary_span
+    );
+    result["status"] = status;
+    if (status < 0) {
+        result["error"] = "NexLang rejected the part attachment descriptors or capacities.";
+        return result;
+    }
+
+    result["nodes"] = nodes;
+    result["beams"] = beams;
+    result["summary"] = summary;
+    result["node_count"] = static_cast<int64_t>(summary.decode_u32(0));
+    result["beam_count"] = static_cast<int64_t>(summary.decode_u32(4));
+    result["part_count"] = part_count;
     return result;
 }
 
