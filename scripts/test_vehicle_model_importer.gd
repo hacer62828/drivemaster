@@ -186,12 +186,12 @@ func _initialize() -> void:
 	# A deliberately exaggerated test deformation checks that named parts
 	# become independent rigid-body debris and stop receiving mesh updates.
 	var damage_nodes := PackedByteArray()
-	damage_nodes.resize(49 * 16)
+	damage_nodes.resize(67 * 16)
 	var rest_nodes := PackedByteArray()
-	rest_nodes.resize(49 * 16)
+	rest_nodes.resize(67 * 16)
 	var damage_beams := PackedByteArray()
-	damage_beams.resize(132 * 40)
-	for node_index in range(49):
+	damage_beams.resize(190 * 40)
+	for node_index in range(67):
 		damage_nodes.encode_float(node_index * 16, 1.0)
 	var detached_count := importer.detach_damaged_parts(
 		parts_geometry,
