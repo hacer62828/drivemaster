@@ -5,8 +5,8 @@ class_name DriveMasterVehicleModelImporter
 ## NexLang auto-rig routine can process. Physics remains in the NexLang library.
 
 const MAX_MODEL_VERTICES := 100000
-const NODE_CAPACITY := 45
-const BEAM_CAPACITY := 128
+const NODE_CAPACITY := 49
+const BEAM_CAPACITY := 132
 const VERTEX_MAP_STRIDE := 32
 const SUPPORTED_EXTENSIONS := ["glb", "gltf", "obj", "stl", "ply", "fbx", "dae", "blend"]
 const RUNTIME_GLT_FORMATS := ["glb", "gltf"]
