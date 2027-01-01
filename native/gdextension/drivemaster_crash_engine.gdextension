@@ -10,3 +10,23 @@ windows.debug.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine
 windows.release.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.windows.template_release.x86_64.dll"
 android.debug.arm64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.android.template_release.arm64.so"
 android.release.arm64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.android.template_release.arm64.so"
+
+[dependencies]
+linux.debug = {
+	"res://native/gdextension/bin/libdme_nexlang.so": ""
+}
+linux.release = {
+	"res://native/gdextension/bin/libdme_nexlang.so": ""
+}
+windows.debug = {
+	"res://native/gdextension/bin/libdme_nexlang.dll": ""
+}
+windows.release = {
+	"res://native/gdextension/bin/libdme_nexlang.dll": ""
+}
+android.debug.arm64 = {
+	"res://native/gdextension/bin/libdme_nexlang.so": ""
+}
+android.release.arm64 = {
+	"res://native/gdextension/bin/libdme_nexlang.so": ""
+}
