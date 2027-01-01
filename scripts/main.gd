@@ -2616,12 +2616,36 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		if not ssc_model_usable:
 			push_warning("SSC Ultimate Aero TT GLB is missing or has no usable vehicle geometry. Keeping the DriveMaster fallback body visible.")
 	_apply_vehicle_world_scale(car)
+	_initialize_vehicle_crash_simulation(car)
 	PhysicsServer3D.body_set_force_integration_callback(
 		car.get_rid(),
 		Callable(self, "_on_car_integrate_forces"),
 		car
 	)
 	return car
+
+
+func _initialize_vehicle_crash_simulation(car: RigidBody3D) -> void:
+	if not ClassDB.class_exists("DriveMasterCrashEngine"):
+		return
+	var simulation_script: Script = load("res://scripts/vehicle_crash_simulation.gd")
+	if simulation_script == null:
+		push_warning("DriveMaster vehicle deformation component could not be loaded.")
+		return
+	var simulation: Node3D = simulation_script.new()
+	if simulation == null:
+		push_warning("DriveMaster vehicle deformation component could not be created.")
+		return
+	simulation.name = "DriveMasterVehicleCrashSimulation"
+	car.add_child(simulation)
+	var initialized: Dictionary = simulation.initialize_for_vehicle(car)
+	if not initialized.get("ok", false):
+		push_warning("Vehicle '%s' did not initialize the NexLang deformation system: %s" % [
+			car.name, initialized.get("error", "unknown error")
+		])
+		simulation.queue_free()
+		return
+	car.set_meta("drivemaster_crash_simulation", simulation)
 
 
 func _build_garage_preview_visual(car: RigidBody3D, profile_index: int, car_length: float, car_width: float, cabin_width: float, cabin_length: float) -> void:
@@ -3704,6 +3728,17 @@ func _on_car_integrate_forces(state: PhysicsDirectBodyState3D, car: RigidBody3D)
 			continue
 
 		strongest_impact_speed = maxf(strongest_impact_speed, impact_speed)
+		var vehicle_simulation := car.get_node_or_null("DriveMasterVehicleCrashSimulation")
+		if is_instance_valid(vehicle_simulation):
+			var deformation_impulse := maxf(contact_impulse, impact_speed * maxf(car.mass, 1.0) * 0.25)
+			vehicle_simulation.submit_local_contact(
+				local_contact_point,
+				local_contact_normal,
+				relative_velocity_local,
+				deformation_impulse,
+				1.25
+			)
+
 		if is_instance_valid(crash_engine_bridge):
 			crash_engine_bridge.submit_contact(
 				car.get_instance_id(),
