@@ -639,8 +639,15 @@ func apply_deformation(geometry: Dictionary, buffers: Dictionary) -> bool:
 				var deformed_root_vertex := original_root_vertex + root_delta
 				vertices[local_index] = mesh_from_root * deformed_root_vertex
 
+			var primitive := int(surface["primitive"])
 			arrays[Mesh.ARRAY_VERTEX] = vertices
-			rebuilt_mesh.add_surface_from_arrays(int(surface["primitive"]), arrays)
+			if primitive == Mesh.PRIMITIVE_TRIANGLES:
+				arrays[Mesh.ARRAY_NORMAL] = _recalculate_triangle_normals(
+					vertices, arrays[Mesh.ARRAY_INDEX]
+				)
+				# Existing tangents no longer match the deformed vertex frame.
+				arrays[Mesh.ARRAY_TANGENT] = null
+			rebuilt_mesh.add_surface_from_arrays(primitive, arrays)
 			var material: Material = surface["material"]
 			if material != null:
 				rebuilt_mesh.surface_set_material(rebuilt_mesh.get_surface_count() - 1, material)
@@ -655,3 +662,50 @@ func _from_canonical(value: Vector3, axes: PackedInt32Array) -> Vector3:
 	root_components[axes[1]] = value.y
 	root_components[axes[2]] = value.z
 	return Vector3(root_components[0], root_components[1], root_components[2])
+
+
+func _recalculate_triangle_normals(
+	vertices: PackedVector3Array,
+	raw_indices: Variant
+) -> PackedVector3Array:
+	var normals := PackedVector3Array()
+	normals.resize(vertices.size())
+	for vertex_index in range(normals.size()):
+		normals[vertex_index] = Vector3.ZERO
+
+	var indices := PackedInt32Array()
+	if raw_indices != null:
+		indices = raw_indices
+	if indices.is_empty():
+		for triangle_offset in range(0, vertices.size() - 2, 3):
+			_accumulate_face_normal(vertices, normals, triangle_offset, triangle_offset + 1, triangle_offset + 2)
+	else:
+		for triangle_offset in range(0, indices.size() - 2, 3):
+			var a := indices[triangle_offset]
+			var b := indices[triangle_offset + 1]
+			var c := indices[triangle_offset + 2]
+			if a < 0 or b < 0 or c < 0 or a >= vertices.size() or b >= vertices.size() or c >= vertices.size():
+				continue
+			_accumulate_face_normal(vertices, normals, a, b, c)
+
+	for vertex_index in range(normals.size()):
+		if normals[vertex_index].length_squared() > 0.0000001:
+			normals[vertex_index] = normals[vertex_index].normalized()
+		else:
+			normals[vertex_index] = Vector3.UP
+	return normals
+
+
+func _accumulate_face_normal(
+	vertices: PackedVector3Array,
+	normals: PackedVector3Array,
+	a: int,
+	b: int,
+	c: int
+) -> void:
+	var face_normal := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
+	if face_normal.length_squared() <= 0.0000001:
+		return
+	normals[a] += face_normal
+	normals[b] += face_normal
+	normals[c] += face_normal
