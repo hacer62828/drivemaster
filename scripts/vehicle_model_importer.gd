@@ -238,7 +238,7 @@ func _load_obj_scene(path: String) -> Node3D:
 					material.roughness = float(definition.get("roughness", 0.65))
 					var texture_path := str(definition.get("texture_path", ""))
 					if not texture_path.is_empty():
-						var texture_image := Image.load(texture_path)
+						var texture_image := Image.load_from_file(texture_path)
 						if texture_image != null and not texture_image.is_empty():
 							material.albedo_texture = ImageTexture.create_from_image(texture_image)
 						else:
