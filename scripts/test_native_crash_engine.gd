@@ -62,7 +62,7 @@ func _run_tests() -> void:
 	root.add_child(vehicle_root)
 
 	var simulation_script = load("res://scripts/vehicle_crash_simulation.gd")
-	var simulation: Node3D = simulation_script.new()
+	var simulation := simulation_script.new() as Node3D
 	root.add_child(simulation)
 	var initialized: Dictionary = simulation.initialize_for_vehicle(vehicle_root)
 	if not initialized.get("ok", false):
