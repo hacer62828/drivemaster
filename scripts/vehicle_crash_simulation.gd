@@ -326,11 +326,22 @@ func _create_wheel_contact_shapes() -> void:
 	var extents := maximum - minimum
 	_wheel_contact_radius = clampf(minf(extents.y * 0.30, minf(extents.x * 0.22, extents.z * 0.14)), 0.20, 0.52)
 
+	var detected_wheels: Array = _geometry.get("wheel_bindings", []).duplicate()
+	detected_wheels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ac: Vector3 = a["canonical_center"]
+		var bc: Vector3 = b["canonical_center"]
+		if not is_equal_approx(ac.z, bc.z):
+			return ac.z > bc.z
+		return ac.x < bc.x
+	)
 	for wheel_index in range(4):
 		var collider := CollisionShape3D.new()
 		collider.name = "DriveMasterWheelContact_%d" % wheel_index
 		var sphere := SphereShape3D.new()
-		sphere.radius = _wheel_contact_radius
+		if detected_wheels.size() == 4:
+			sphere.radius = clampf(float(detected_wheels[wheel_index].get("wheel_radius", _wheel_contact_radius)), 0.15, 0.80)
+		else:
+			sphere.radius = _wheel_contact_radius
 		collider.shape = sphere
 		_vehicle_root.add_child(collider)
 		_wheel_colliders.append(collider)
