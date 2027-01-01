@@ -44,6 +44,10 @@ void DriveMasterCrashEngine::_bind_methods() {
         &DriveMasterCrashEngine::attach_parts_f32
     );
     ClassDB::bind_method(
+        D_METHOD("fit_wheel_hubs_f32", "nodes", "beams", "wheel_centers"),
+        &DriveMasterCrashEngine::fit_wheel_hubs_f32
+    );
+    ClassDB::bind_method(
         D_METHOD("step_world_f32", "nodes", "velocities", "node_count", "beams",
                  "beam_count", "contacts", "contact_count", "delta_seconds",
                  "iterations", "gravity"),
@@ -154,6 +158,39 @@ Dictionary DriveMasterCrashEngine::attach_parts_f32(
     result["node_count"] = static_cast<int64_t>(summary.decode_u32(0));
     result["beam_count"] = static_cast<int64_t>(summary.decode_u32(4));
     result["part_count"] = part_count;
+    return result;
+}
+
+
+
+Dictionary DriveMasterCrashEngine::fit_wheel_hubs_f32(
+    PackedByteArray nodes,
+    PackedByteArray beams,
+    PackedByteArray wheel_centers
+) const {
+    Dictionary result;
+    result["status"] = int64_t(-1);
+    if (!has_bytes(nodes, NODE_CAPACITY * NODE_STRIDE) ||
+        !has_bytes(beams, BEAM_CAPACITY * BEAM_STRIDE) ||
+        wheel_centers.size() != 4 * 12) {
+        result["error"] = "Wheel fitting requires 67 nodes, 192 beams and exactly four wheel centers.";
+        return result;
+    }
+
+    nexlang_buffer node_span = borrowed_buffer(nodes);
+    nexlang_buffer beam_span = borrowed_buffer(beams);
+    nexlang_buffer center_span = readonly_buffer(wheel_centers);
+    const int64_t status = dme_fit_wheel_hubs_f32(
+        &node_span, &beam_span, &center_span
+    );
+    result["status"] = status;
+    if (status < 0) {
+        result["error"] = "NexLang rejected the detected wheel geometry.";
+        return result;
+    }
+    result["nodes"] = nodes;
+    result["beams"] = beams;
+    result["wheel_count"] = status;
     return result;
 }
 
