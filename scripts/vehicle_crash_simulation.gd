@@ -23,6 +23,7 @@ var _buffers: Dictionary = {}
 var _velocities := PackedByteArray()
 var _pending_contacts := PackedByteArray()
 var _wheel_colliders: Array[CollisionShape3D] = []
+var _hull_colliders: Array[CollisionShape3D] = []
 var _wheel_contact_radius := 0.34
 var _accumulator := 0.0
 var _steering_input := 0.0
@@ -379,32 +380,64 @@ func _sync_chassis_collision() -> void:
 	if nodes.size() < BASE_NODE_COUNT * 16:
 		return
 
-	var minimum := Vector3(INF, INF, INF)
-	var maximum := Vector3(-INF, -INF, -INF)
-	# Only the 63 chassis lattice nodes define the body collision bounds.
-	# Wheel hubs and detachable-part anchors remain separate from this proxy.
-	for node_index in range(63):
-		var offset := node_index * 16
-		var point := Vector3(
-			nodes.decode_float(offset),
-			nodes.decode_float(offset + 4),
-			nodes.decode_float(offset + 8)
-		)
-		minimum = minimum.min(point)
-		maximum = maximum.max(point)
+	# Keep the original box as a disabled compatibility/fallback shape. Six
+	# overlapping segment boxes follow the structural lattice and provide a
+	# deforming collision approximation rather than one rigid AABB.
+	if _hull_colliders.size() != 6:
+		for old_segment in _hull_colliders:
+			if is_instance_valid(old_segment):
+				old_segment.queue_free()
+		_hull_colliders.clear()
+		for segment_index in range(6):
+			var segment := CollisionShape3D.new()
+			segment.name = "DriveMasterDeformableHullSegment_%d" % segment_index
+			var segment_shape := BoxShape3D.new()
+			segment.shape = segment_shape
+			_vehicle_root.add_child(segment)
+			_hull_colliders.append(segment)
+	collision.disabled = true
 
-	var canonical_extents := maximum - minimum
-	var canonical_center := (minimum + maximum) * 0.5
+	var all_minimum := Vector3(INF, INF, INF)
+	var all_maximum := Vector3(-INF, -INF, -INF)
 	var axes: PackedInt32Array = _geometry["canonical_axes"]
-	var root_extents := _from_canonical(canonical_extents, axes)
-	var root_center := _from_canonical(canonical_center, axes)
-	var box := collision.shape as BoxShape3D
-	box.size = Vector3(
-		maxf(root_extents.x + 0.10, 0.20),
-		maxf(root_extents.y + 0.10, 0.20),
-		maxf(root_extents.z + 0.10, 0.20)
+	for station in range(6):
+		var minimum := Vector3(INF, INF, INF)
+		var maximum := Vector3(-INF, -INF, -INF)
+		for local_node in range(18):
+			var node_index := station * 9 + local_node
+			var offset := node_index * 16
+			var point := Vector3(
+				nodes.decode_float(offset),
+				nodes.decode_float(offset + 4),
+				nodes.decode_float(offset + 8)
+			)
+			minimum = minimum.min(point)
+			maximum = maximum.max(point)
+		all_minimum = all_minimum.min(minimum)
+		all_maximum = all_maximum.max(maximum)
+
+		var canonical_extents := maximum - minimum
+		var canonical_center := (minimum + maximum) * 0.5
+		var root_extents := _from_canonical(canonical_extents, axes)
+		var root_center := _from_canonical(canonical_center, axes)
+		var segment_box := _hull_colliders[station].shape as BoxShape3D
+		segment_box.size = Vector3(
+			maxf(root_extents.x + 0.04, 0.12),
+			maxf(root_extents.y + 0.04, 0.12),
+			maxf(root_extents.z + 0.08, 0.12)
+		)
+		_hull_colliders[station].position = root_center
+
+	# Preserve a useful full-body measurement on the legacy shape metadata.
+	var total_extents := _from_canonical(all_maximum - all_minimum, axes)
+	var total_center := _from_canonical((all_minimum + all_maximum) * 0.5, axes)
+	var legacy_box := collision.shape as BoxShape3D
+	legacy_box.size = Vector3(
+		maxf(total_extents.x + 0.10, 0.20),
+		maxf(total_extents.y + 0.10, 0.20),
+		maxf(total_extents.z + 0.10, 0.20)
 	)
-	collision.position = root_center
+	collision.position = total_center
 
 
 func reset_simulation() -> void:
