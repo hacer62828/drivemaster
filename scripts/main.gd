@@ -91,6 +91,10 @@ var _mobile_light_update_timer := 0.0
 var headlights_enabled := false
 var developer_mode_enabled := false
 var developer_lab_root: Control
+var developer_fps_label: Label
+var developer_fps_timer := 0.0
+var developer_fps_cap := 60
+var developer_render_scale := 100
 var vr_preview_root: Control
 var vr_preview_active := false
 var vr_preview_profile := "QUEST 3S"
@@ -116,24 +120,23 @@ const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0
 const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
 
 func _ready() -> void:
-	# Keep the renderer responsive on entry-level Android hardware without
-	# reducing scene detail, texture quality, lighting effects, or physics rate.
+	_load_progress()
+	Engine.physics_ticks_per_second = 60
+	_apply_developer_performance_settings()
 	if OS.has_feature("mobile"):
-		# Keep every scene asset and visual effect, but align the simulation rate
-		# with the mobile frame cap and reduce only the internal 3D render size.
-		# The 2D interface remains full resolution.
-		Engine.max_fps = 30
-		Engine.physics_ticks_per_second = 30
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		get_viewport().scaling_3d_scale = 0.8
-	_load_progress()
 	_build_intro()
 	_setup_audio()
 	crash_engine_bridge = CrashEngineBridgeScript.new()
 	crash_engine_bridge.initialize()
 
 func _process(delta: float) -> void:
+	if is_instance_valid(developer_fps_label):
+		developer_fps_timer -= delta
+		if developer_fps_timer <= 0.0:
+			developer_fps_timer = 0.25
+			_update_developer_fps()
 	if not game_started and is_instance_valid(preview_car):
 		preview_car.rotation.y += delta * (0.16 if OS.has_feature("mobile") else 0.28)
 	if vr_preview_active and bool(vr_preview_settings.get("debug_stats", true)) and is_instance_valid(vr_preview_stats_label):
@@ -562,10 +565,12 @@ func _build_developer_lab() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	screen_layer.add_child(root)
 	developer_lab_root = root
+
 	var background := ColorRect.new()
 	background.color = Color(0.012, 0.016, 0.022, 0.985)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(background)
+
 	var panel := Panel.new()
 	panel.position = Vector2(40, 34)
 	panel.size = Vector2(1200, 652)
@@ -576,73 +581,167 @@ func _build_developer_lab() -> void:
 	style.set_corner_radius_all(18)
 	panel.add_theme_stylebox_override("panel", style)
 	root.add_child(panel)
+
 	var title := Label.new()
-	title.text = "DRIVEMASTER  /  DEVELOPER TOOLS"
+	title.text = "DRIVEMASTER  /  PERFORMANCE LAB"
 	title.position = Vector2(32, 22)
 	title.size = Vector2(760, 46)
 	title.add_theme_font_size_override("font_size", 31)
 	title.add_theme_color_override("font_color", Color(0.94, 0.96, 0.99))
 	panel.add_child(title)
+
 	var subtitle := Label.new()
-	subtitle.text = "TEST CONTROLS  ·  SANDBOX UTILITIES  ·  LIVE SESSION DEBUG"
+	subtitle.text = "FRAME RATE  ·  RENDER QUALITY  ·  DISPLAY"
 	subtitle.position = Vector2(35, 67)
 	subtitle.size = Vector2(820, 28)
 	subtitle.add_theme_font_size_override("font_size", 15)
 	subtitle.add_theme_color_override("font_color", Color(0.52, 0.64, 0.73))
 	panel.add_child(subtitle)
+
 	var disable_button := Button.new()
 	disable_button.text = "DEVELOPER MODE: ON"
 	disable_button.position = Vector2(820, 28)
 	disable_button.size = Vector2(205, 46)
 	disable_button.pressed.connect(_toggle_developer_mode)
 	panel.add_child(disable_button)
+
 	var back_button := Button.new()
 	back_button.text = "BACK"
 	back_button.position = Vector2(1040, 28)
 	back_button.size = Vector2(125, 46)
 	back_button.pressed.connect(_close_developer_lab)
 	panel.add_child(back_button)
-	var gameplay_heading := Label.new()
-	gameplay_heading.text = "GAMEPLAY TESTING"
-	gameplay_heading.position = Vector2(36, 124)
-	gameplay_heading.size = Vector2(500, 32)
-	gameplay_heading.add_theme_font_size_override("font_size", 21)
-	gameplay_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
-	panel.add_child(gameplay_heading)
-	_dev_add_button(panel, "SPAWN TEST OPPONENT", Vector2(38, 174), _dev_spawn_opponent)
-	_dev_add_button(panel, "ADD $10,000", Vector2(38, 366), _dev_add_cash)
-	var ai_button := Button.new()
-	ai_button.text = "AI DRIVING  ·  %s" % ("ON" if developer_ai_enabled else "OFF")
-	ai_button.position = Vector2(38, 430)
-	ai_button.size = Vector2(490, 52)
-	ai_button.pressed.connect(func():
-		developer_ai_enabled = not developer_ai_enabled
-		ai_button.text = "AI DRIVING  ·  %s" % ("ON" if developer_ai_enabled else "OFF")
-	)
-	panel.add_child(ai_button)
-	var debug_heading := Label.new()
-	debug_heading.text = "LIVE DIAGNOSTICS"
-	debug_heading.position = Vector2(590, 124)
-	debug_heading.size = Vector2(500, 32)
-	debug_heading.add_theme_font_size_override("font_size", 21)
-	debug_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
-	panel.add_child(debug_heading)
-	var diagnostics := Label.new()
-	diagnostics.position = Vector2(592, 174)
-	diagnostics.size = Vector2(520, 250)
-	diagnostics.add_theme_font_size_override("font_size", 18)
-	diagnostics.add_theme_color_override("font_color", Color(0.68, 0.78, 0.84))
-	diagnostics.text = "ENGINE  ·  GODOT %s\nRENDERER  ·  %s\nDISPLAY  ·  %s\nFPS  ·  %d\nCARS IN SESSION  ·  %d\nMODE  ·  %s" % [Engine.get_version_info().string, RenderingServer.get_video_adapter_name(), str(DisplayServer.window_get_size()), Engine.get_frames_per_second(), opponents.size() + (1 if is_instance_valid(player) else 0), current_mode]
-	panel.add_child(diagnostics)
-	var note := Label.new()
-	note.text = "Tools are local testing utilities. Spawn and repair controls require an active gameplay session."
-	note.position = Vector2(592, 448)
-	note.size = Vector2(520, 72)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.add_theme_font_size_override("font_size", 15)
-	note.add_theme_color_override("font_color", Color(0.56, 0.64, 0.72))
-	panel.add_child(note)
+
+	var settings_heading := Label.new()
+	settings_heading.text = "PERFORMANCE SETTINGS"
+	settings_heading.position = Vector2(38, 132)
+	settings_heading.size = Vector2(490, 34)
+	settings_heading.add_theme_font_size_override("font_size", 21)
+	settings_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
+	panel.add_child(settings_heading)
+
+	var fps_caption := Label.new()
+	fps_caption.text = "FRAME RATE LIMIT"
+	fps_caption.position = Vector2(40, 190)
+	fps_caption.size = Vector2(470, 26)
+	fps_caption.add_theme_font_size_override("font_size", 16)
+	fps_caption.add_theme_color_override("font_color", Color(0.68, 0.78, 0.84))
+	panel.add_child(fps_caption)
+
+	var fps_options := OptionButton.new()
+	fps_options.position = Vector2(40, 222)
+	fps_options.size = Vector2(470, 52)
+	fps_options.add_item("30 FPS")
+	fps_options.add_item("60 FPS")
+	fps_options.add_item("90 FPS")
+	fps_options.add_item("128 FPS")
+	var fps_values := [30, 60, 90, 128]
+	fps_options.select(fps_values.find(developer_fps_cap) if fps_values.has(developer_fps_cap) else 1)
+	fps_options.item_selected.connect(_set_developer_fps_cap)
+	panel.add_child(fps_options)
+
+	var scale_caption := Label.new()
+	scale_caption.text = "3D RENDER SCALE"
+	scale_caption.position = Vector2(40, 316)
+	scale_caption.size = Vector2(470, 26)
+	scale_caption.add_theme_font_size_override("font_size", 16)
+	scale_caption.add_theme_color_override("font_color", Color(0.68, 0.78, 0.84))
+	panel.add_child(scale_caption)
+
+	var scale_options := OptionButton.new()
+	scale_options.position = Vector2(40, 348)
+	scale_options.size = Vector2(470, 52)
+	scale_options.add_item("100%  ·  FULL RESOLUTION")
+	scale_options.add_item("85%  ·  BALANCED")
+	scale_options.add_item("70%  ·  PERFORMANCE")
+	var scale_values := [100, 85, 70]
+	scale_options.select(scale_values.find(developer_render_scale) if scale_values.has(developer_render_scale) else 0)
+	scale_options.item_selected.connect(_set_developer_render_scale)
+	panel.add_child(scale_options)
+
+	var fullscreen_button := Button.new()
+	fullscreen_button.text = "TOGGLE FULLSCREEN"
+	fullscreen_button.position = Vector2(40, 444)
+	fullscreen_button.size = Vector2(470, 52)
+	fullscreen_button.pressed.connect(_toggle_developer_fullscreen)
+	panel.add_child(fullscreen_button)
+
+	var live_heading := Label.new()
+	live_heading.text = "LIVE DEVICE PERFORMANCE"
+	live_heading.position = Vector2(590, 132)
+	live_heading.size = Vector2(520, 34)
+	live_heading.add_theme_font_size_override("font_size", 21)
+	live_heading.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
+	panel.add_child(live_heading)
+
+	developer_fps_label = Label.new()
+	developer_fps_label.position = Vector2(592, 190)
+	developer_fps_label.size = Vector2(520, 92)
+	developer_fps_label.add_theme_font_size_override("font_size", 54)
+	developer_fps_label.add_theme_color_override("font_color", Color(0.42, 0.91, 0.65))
+	panel.add_child(developer_fps_label)
+
+	var fps_description := Label.new()
+	fps_description.text = "Measured from the running game on this device."
+	fps_description.position = Vector2(594, 284)
+	fps_description.size = Vector2(520, 28)
+	fps_description.add_theme_font_size_override("font_size", 15)
+	fps_description.add_theme_color_override("font_color", Color(0.56, 0.64, 0.72))
+	panel.add_child(fps_description)
+
+	var device_label := Label.new()
+	device_label.name = "DevicePerformanceDetails"
+	device_label.position = Vector2(594, 344)
+	device_label.size = Vector2(520, 100)
+	device_label.add_theme_font_size_override("font_size", 17)
+	device_label.add_theme_color_override("font_color", Color(0.68, 0.78, 0.84))
+	device_label.text = "DEVICE  ·  %s\nDISPLAY  ·  %s\nFPS LIMIT  ·  %d" % [OS.get_name(), str(DisplayServer.window_get_size()), developer_fps_cap]
+	panel.add_child(device_label)
+
 	_apply_ui_theme(root)
+	_update_developer_fps()
+
+func _apply_developer_performance_settings() -> void:
+	if developer_fps_cap not in [30, 60, 90, 128]:
+		developer_fps_cap = 60
+	if developer_render_scale not in [70, 85, 100]:
+		developer_render_scale = 80 if OS.has_feature("mobile") else 100
+	Engine.max_fps = developer_fps_cap
+	get_viewport().scaling_3d_scale = float(developer_render_scale) / 100.0
+
+func _set_developer_fps_cap(index: int) -> void:
+	var caps := [30, 60, 90, 128]
+	if index < 0 or index >= caps.size():
+		return
+	developer_fps_cap = caps[index]
+	Engine.max_fps = developer_fps_cap
+	_save_progress()
+	_update_developer_fps()
+
+func _set_developer_render_scale(index: int) -> void:
+	var scales := [100, 85, 70]
+	if index < 0 or index >= scales.size():
+		return
+	developer_render_scale = scales[index]
+	get_viewport().scaling_3d_scale = float(developer_render_scale) / 100.0
+	_save_progress()
+
+func _toggle_developer_fullscreen() -> void:
+	if OS.has_feature("mobile"):
+		return
+	var current_mode := DisplayServer.window_get_mode()
+	if current_mode == DisplayServer.WINDOW_MODE_FULLSCREEN or current_mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+func _update_developer_fps() -> void:
+	if not is_instance_valid(developer_fps_label):
+		return
+	developer_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	var details := developer_lab_root.find_child("DevicePerformanceDetails", true, false) if is_instance_valid(developer_lab_root) else null
+	if details is Label:
+		details.text = "DEVICE  ·  %s\nDISPLAY  ·  %s\nFPS LIMIT  ·  %d" % [OS.get_name(), str(DisplayServer.window_get_size()), developer_fps_cap]
 
 func _dev_add_button(parent: Control, caption: String, at: Vector2, action: Callable) -> void:
 	var button := Button.new()
@@ -1230,6 +1329,8 @@ func _load_progress() -> void:
 	if loaded_kits is Dictionary:
 		car_kits = loaded_kits
 	developer_mode_enabled = bool(save.get_value("developer", "enabled", false))
+	developer_fps_cap = int(save.get_value("developer", "fps_cap", 60))
+	developer_render_scale = int(save.get_value("developer", "render_scale", 80 if OS.has_feature("mobile") else 100))
 	var loaded_profile := str(save.get_value("developer", "preview_profile", "QUEST 3S"))
 	if loaded_profile in ["QUEST 2", "QUEST 3", "QUEST 3S"]:
 		vr_preview_profile = loaded_profile
@@ -1249,6 +1350,8 @@ func _save_progress() -> void:
 	save.set_value("garage", "rims", car_rims)
 	save.set_value("garage", "kits", car_kits)
 	save.set_value("developer", "enabled", developer_mode_enabled)
+	save.set_value("developer", "fps_cap", developer_fps_cap)
+	save.set_value("developer", "render_scale", developer_render_scale)
 	save.set_value("developer", "preview_profile", vr_preview_profile)
 	save.set_value("developer", "preview_settings", vr_preview_settings)
 	var error := save.save("user://drivemaster_progress.cfg")
