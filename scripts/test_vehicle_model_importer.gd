@@ -201,6 +201,45 @@ func _initialize() -> void:
 	multi_obj_root.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(multi_obj_path))
 
+	var material_obj_path := "user://drivemaster_material_test.obj"
+	var material_mtl_path := "user://drivemaster_material_test.mtl"
+	var mtl_file := FileAccess.open(material_mtl_path, FileAccess.WRITE)
+	if mtl_file == null:
+		_fail("Could not create OBJ material library fixture.")
+		return
+	mtl_file.store_string("newmtl test_glass\nKd 0.1 0.4 0.8\nd 0.4\nNs 128\n")
+	mtl_file.close()
+	var material_obj := FileAccess.open(material_obj_path, FileAccess.WRITE)
+	if material_obj == null:
+		_fail("Could not create OBJ material fixture.")
+		return
+	material_obj.store_string(
+		"mtllib drivemaster_material_test.mtl\n" +
+		"o GlassPanel\nusemtl test_glass\n" +
+		"v -1 0 -1\nv 1 0 -1\nv 1 1 1\nv -1 1 1\n" +
+		"f 1 2 3\nf 1 3 4\n"
+	)
+	material_obj.close()
+	var material_result: Dictionary = importer.load_vehicle_model(material_obj_path)
+	if not material_result.get("ok", false):
+		_fail("OBJ material library import failed: " + str(material_result.get("error", "unknown error")))
+		return
+	var material_root: Node3D = material_result["root"]
+	var material_mesh_instance := material_root.get_child(0).get_child(0) as MeshInstance3D
+	if material_mesh_instance == null or material_mesh_instance.mesh.get_surface_count() != 1:
+		_fail("OBJ material fixture did not produce its expected mesh surface.")
+		return
+	var imported_material := material_mesh_instance.mesh.surface_get_material(0) as StandardMaterial3D
+	if imported_material == null or not is_equal_approx(imported_material.albedo_color.r, 0.1):
+		_fail("OBJ MTL diffuse color was not applied.")
+		return
+	if imported_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or not is_equal_approx(imported_material.albedo_color.a, 0.4):
+		_fail("OBJ MTL alpha transparency was not applied.")
+		return
+	material_root.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(material_obj_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(material_mtl_path))
+
 	var part_counts: Dictionary = parts_geometry["part_counts"]
 	if int(part_counts.get("wheel", 0)) != 4:
 		_fail("Automatic wheel classification did not find four named wheel meshes: %s" % str(part_counts))
@@ -289,6 +328,7 @@ func _initialize() -> void:
 
 	print("DriveMaster OBJ import: passed")
 	print("Named multi-object OBJ part import: passed")
+	print("OBJ MTL diffuse color and alpha import: passed")
 	print("Automatic wheel/door/glass classification: passed")
 	print("Imported wheel steering animation: passed")
 	print("NexLang attachment node/beam driven part detachment: passed")
