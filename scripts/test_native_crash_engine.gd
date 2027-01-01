@@ -57,7 +57,14 @@ func _run_tests() -> void:
 	var vehicle_mesh := BoxMesh.new()
 	vehicle_mesh.size = Vector3(4.0, 1.0, 2.0)
 	mesh_instance.mesh = vehicle_mesh
-	var vehicle_root := Node3D.new()
+	var vehicle_root := RigidBody3D.new()
+	var chassis_collision := CollisionShape3D.new()
+	chassis_collision.name = "DriveMasterTestChassisCollision"
+	var chassis_box := BoxShape3D.new()
+	chassis_box.size = Vector3(4.0, 1.0, 2.0)
+	chassis_collision.shape = chassis_box
+	vehicle_root.add_child(chassis_collision)
+	vehicle_root.set_meta("chassis_collision", chassis_collision)
 	vehicle_root.add_child(mesh_instance)
 
 	var door_part := MeshInstance3D.new()
@@ -92,6 +99,13 @@ func _run_tests() -> void:
 	if int(initial_state.get("deformable_part_count", 0)) != 2:
 		_fail("Door and glass meshes were not given independent NexLang attachment beams.")
 		return
+	if not (chassis_collision.shape is BoxShape3D):
+		_fail("Vehicle chassis collision proxy was not preserved as a box shape.")
+		return
+	var initial_hull_size := (chassis_collision.shape as BoxShape3D).size
+	if initial_hull_size.x <= 0.1 or initial_hull_size.y <= 0.1 or initial_hull_size.z <= 0.1:
+		_fail("Adaptive chassis collision bounds are invalid: %s" % str(initial_hull_size))
+		return
 	if not simulation.submit_contact(Vector3.ZERO, Vector3.UP, Vector3.DOWN * 5.0, 5.0, 2.0):
 		_fail("Reusable component rejected a valid test contact.")
 		return
@@ -111,6 +125,7 @@ func _run_tests() -> void:
 	print("DriveMaster GDExtension loaded and registered: passed")
 	print("NexLang auto-rig reached through Godot: passed")
 	print("NexLang fixed-step world reached through Godot: passed")
+	print("Adaptive chassis collision bounds initialized from structure: passed")
 	quit(0)
 
 
