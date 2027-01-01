@@ -491,6 +491,39 @@ func collect_vehicle_geometry(root: Node3D) -> Dictionary:
 		canonical_positions[source + 1] = root_vertex[height_axis]
 		canonical_positions[source + 2] = root_vertex[length_axis]
 
+	var canonical_min := Vector3(minimum[width_axis], minimum[height_axis], minimum[length_axis])
+	var canonical_max := Vector3(maximum[width_axis], maximum[height_axis], maximum[length_axis])
+	var canonical_extents := canonical_max - canonical_min
+	var wheel_bindings: Array[Dictionary] = []
+	var part_counts := {"body": 0, "wheel": 0, "glass": 0, "door": 0, "panel": 0, "bumper": 0}
+	for binding in bindings:
+		var bounds_min: Vector3 = binding["bounds_min_root"]
+		var bounds_max: Vector3 = binding["bounds_max_root"]
+		var root_extents := bounds_max - bounds_min
+		var part_extents := Vector3(
+			root_extents[width_axis],
+			root_extents[height_axis],
+			root_extents[length_axis]
+		)
+		var center_root: Vector3 = binding["center_root"]
+		var center_canonical := Vector3(
+			center_root[width_axis],
+			center_root[height_axis],
+			center_root[length_axis]
+		)
+		var part_kind := str(binding["part_kind"])
+		if part_kind == "body" and _looks_like_wheel(
+			center_canonical, part_extents, canonical_min, canonical_max
+		):
+			part_kind = "wheel"
+		binding["part_kind"] = part_kind
+		binding["canonical_center"] = center_canonical
+		binding["canonical_extents"] = part_extents
+		binding["wheel_radius"] = maxf((part_extents.y + part_extents.z) * 0.25, 0.12)
+		part_counts[part_kind] = int(part_counts.get(part_kind, 0)) + 1
+		if part_kind == "wheel":
+			wheel_bindings.append(binding)
+
 	var vertex_bytes := PackedByteArray()
 	vertex_bytes.resize(vertex_count * 12)
 	for index in range(vertex_count):
@@ -506,8 +539,11 @@ func collect_vehicle_geometry(root: Node3D) -> Dictionary:
 		"position_values": canonical_positions,
 		"canonical_axes": canonical_axes,
 		"root_bounds": {"minimum": minimum, "maximum": maximum},
-		"vertex_bytes": vertex_bytes,
-		"mesh_bindings": bindings
+		"canonical_bounds": {"minimum": canonical_min, "maximum": canonical_max},
+		"part_counts": part_counts,
+		"wheel_bindings": wheel_bindings,
+		"mesh_bindings": bindings,
+		"vertex_bytes": vertex_bytes
 	}
 
 
@@ -524,6 +560,9 @@ func _collect_node_geometry(
 		var instance := node as MeshInstance3D
 		var mesh := instance.mesh
 		var surfaces: Array[Dictionary] = []
+		var mesh_min := Vector3(INF, INF, INF)
+		var mesh_max := Vector3(-INF, -INF, -INF)
+		var material_names := PackedStringArray()
 		for surface_index in range(mesh.get_surface_count()):
 			var arrays: Array = mesh.surface_get_arrays(surface_index)
 			if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null:
@@ -535,6 +574,11 @@ func _collect_node_geometry(
 				position_values.append(root_vertex.x)
 				position_values.append(root_vertex.y)
 				position_values.append(root_vertex.z)
+				mesh_min = mesh_min.min(root_vertex)
+				mesh_max = mesh_max.max(root_vertex)
+			var material: Material = mesh.surface_get_material(surface_index)
+			if material != null and not material.resource_name.is_empty():
+				material_names.append(material.resource_name.to_lower())
 			surfaces.append({
 				"surface_index": surface_index,
 				"arrays": arrays.duplicate(true),
@@ -542,13 +586,23 @@ func _collect_node_geometry(
 				"root_from_mesh": local_to_root,
 				"vertex_start": vertex_start,
 				"primitive": mesh.surface_get_primitive_type(surface_index),
-				"material": mesh.surface_get_material(surface_index)
+				"material": material
 			})
 		if not surfaces.is_empty():
 			bindings.append({
 				"instance": instance,
 				"original_mesh": mesh,
-				"surfaces": surfaces
+				"surfaces": surfaces,
+				"mesh_name": instance.name,
+				"material_names": material_names,
+				"parent_to_root": parent_transform,
+				"root_from_mesh": local_to_root,
+				"bounds_min_root": mesh_min,
+				"bounds_max_root": mesh_max,
+				"center_root": (mesh_min + mesh_max) * 0.5,
+				"part_kind": _classify_mesh_part(instance.name, material_names),
+				"detached": false,
+				"spin_angle": 0.0
 			})
 
 	for child in node.get_children():
@@ -604,6 +658,8 @@ func apply_deformation(geometry: Dictionary, buffers: Dictionary) -> bool:
 		return false
 
 	for binding in geometry["mesh_bindings"]:
+		if bool(binding.get("detached", false)):
+			continue
 		var original_mesh: Mesh = binding["original_mesh"]
 		var rebuilt_mesh := ArrayMesh.new()
 		for surface in binding["surfaces"]:
@@ -709,3 +765,198 @@ func _accumulate_face_normal(
 	normals[a] += face_normal
 	normals[b] += face_normal
 	normals[c] += face_normal
+
+
+func _classify_mesh_part(mesh_name: String, material_names: PackedStringArray) -> String:
+	var label := mesh_name.to_lower()
+	for material_name in material_names:
+		label += " " + material_name
+	if label.contains("wheel") or label.contains("tire") or label.contains("tyre") or label.contains("rim") or label.contains("alloy"):
+		return "wheel"
+	if label.contains("glass") or label.contains("window") or label.contains("windshield") or label.contains("windscreen"):
+		return "glass"
+	if label.contains("door"):
+		return "door"
+	if label.contains("bumper"):
+		return "bumper"
+	if label.contains("hood") or label.contains("bonnet") or label.contains("trunk") or label.contains("boot") or label.contains("fender") or label.contains("panel"):
+		return "panel"
+	return "body"
+
+
+func _looks_like_wheel(
+	center: Vector3,
+	extents: Vector3,
+	minimum: Vector3,
+	maximum: Vector3
+) -> bool:
+	var diameter := maxf(minf(extents.y, extents.z), 0.001)
+	var large_diameter := maxf(extents.y, extents.z)
+	var thickness_ratio := extents.x / large_diameter if large_diameter > 0.001 else 1.0
+	var roundness := large_diameter / diameter
+	var near_side := center.x <= minimum.x + (maximum.x - minimum.x) * 0.38 \
+		or center.x >= maximum.x - (maximum.x - minimum.x) * 0.38
+	var near_end := center.z <= minimum.z + (maximum.z - minimum.z) * 0.34 \
+		or center.z >= maximum.z - (maximum.z - minimum.z) * 0.34
+	var lower_half := center.y <= minimum.y + (maximum.y - minimum.y) * 0.50
+	return thickness_ratio <= 0.72 and roundness <= 1.55 and near_side and near_end and lower_half
+
+
+func animate_wheels(
+	geometry: Dictionary,
+	vehicle_linear_velocity: Vector3,
+	steering_amount: float,
+	delta: float
+) -> void:
+	if not bool(geometry.get("ok", false)):
+		return
+	var wheels: Array = geometry.get("wheel_bindings", [])
+	if wheels.is_empty():
+		return
+	var axes: PackedInt32Array = geometry["canonical_axes"]
+	var root_velocity := vehicle_linear_velocity
+	var forward_speed := root_velocity[axes[2]]
+	var bounds: Dictionary = geometry["canonical_bounds"]
+	var front_z := (bounds["minimum"].z + bounds["maximum"].z) * 0.5
+	var axle_axis := _axis_vector(axes[0])
+	var up_axis := _axis_vector(axes[1])
+	var normalized_steer := clampf(steering_amount, -1.0, 1.0) * 0.34
+	for binding in wheels:
+		if bool(binding.get("detached", false)):
+			continue
+		var instance: MeshInstance3D = binding["instance"]
+		if not is_instance_valid(instance):
+			continue
+		var radius := maxf(float(binding["wheel_radius"]), 0.12)
+		var spin := float(binding.get("spin_angle", 0.0)) - forward_speed / radius * delta
+		binding["spin_angle"] = spin
+		var center: Vector3 = binding["center_root"]
+		var canonical_center: Vector3 = binding["canonical_center"]
+		var steer := normalized_steer if canonical_center.z >= front_z else 0.0
+		var rotation_basis := Basis(up_axis, steer) * Basis(axle_axis, spin)
+		var around := Transform3D(rotation_basis, center - rotation_basis * center)
+		var root_from_mesh: Transform3D = around * binding["root_from_mesh"]
+		var parent_to_root: Transform3D = binding["parent_to_root"]
+		instance.transform = parent_to_root.affine_inverse() * root_from_mesh
+
+
+func detach_damaged_parts(
+	geometry: Dictionary,
+	buffers: Dictionary,
+	vehicle_body: RigidBody3D
+) -> int:
+	if not bool(geometry.get("ok", false)) or not is_instance_valid(vehicle_body):
+		return 0
+	var nodes: PackedByteArray = buffers.get("nodes", PackedByteArray())
+	var rest_nodes: PackedByteArray = buffers.get("rest_nodes", PackedByteArray())
+	var beams: PackedByteArray = buffers.get("beams", PackedByteArray())
+	var node_count := nodes.size() / 16
+	var beam_count := beams.size() / 40
+	if node_count < 1 or rest_nodes.size() < node_count * 16:
+		return 0
+	var detached_count := 0
+	for binding in geometry["mesh_bindings"]:
+		if bool(binding.get("detached", false)):
+			continue
+		var kind := str(binding.get("part_kind", "body"))
+		if not ["wheel", "glass", "door", "panel", "bumper"].has(kind):
+			continue
+		var center: Vector3 = binding["canonical_center"]
+		var nearest_node := 0
+		var nearest_distance := INF
+		for node_index in range(node_count):
+			var offset := node_index * 16
+			var node_position := Vector3(
+				rest_nodes.decode_float(offset),
+				rest_nodes.decode_float(offset + 4),
+				rest_nodes.decode_float(offset + 8)
+			)
+			var distance := node_position.distance_squared_to(center)
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearest_node = node_index
+		var node_offset := nearest_node * 16
+		var current_position := Vector3(
+			nodes.decode_float(node_offset),
+			nodes.decode_float(node_offset + 4),
+			nodes.decode_float(node_offset + 8)
+		)
+		var rest_position := Vector3(
+			rest_nodes.decode_float(node_offset),
+			rest_nodes.decode_float(node_offset + 4),
+			rest_nodes.decode_float(node_offset + 8)
+		)
+		var displacement := current_position.distance_to(rest_position)
+		var broken_attachment := false
+		for beam_index in range(beam_count):
+			var beam_offset := beam_index * 40
+			if beams.decode_u32(beam_offset + 32) != 1:
+				continue
+			var node_a := int(beams.decode_u32(beam_offset))
+			var node_b := int(beams.decode_u32(beam_offset + 4))
+			if node_a == nearest_node or node_b == nearest_node:
+				broken_attachment = true
+				break
+		var threshold := 0.62
+		match kind:
+			"glass":
+				threshold = 0.28
+			"door":
+				threshold = 0.46
+			"bumper":
+				threshold = 0.58
+			"wheel":
+				threshold = 0.78
+		if not broken_attachment and displacement < threshold:
+			continue
+
+		var instance: MeshInstance3D = binding["instance"]
+		if not is_instance_valid(instance):
+			continue
+		var world_parent := vehicle_body.get_parent()
+		if world_parent == null:
+			world_parent = get_tree().current_scene
+		if world_parent == null:
+			continue
+		var debris := RigidBody3D.new()
+		debris.name = "DetachedVehiclePart_%s" % kind.capitalize()
+		debris.mass = 2.0 if kind == "glass" else (14.0 if kind == "wheel" else 7.0)
+		debris.continuous_cd = true
+		debris.collision_layer = vehicle_body.collision_layer
+		debris.collision_mask = vehicle_body.collision_mask
+		world_parent.add_child(debris)
+		debris.global_transform = instance.global_transform
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		var local_aabb := (binding["original_mesh"] as Mesh).get_aabb()
+		shape.size = Vector3(
+			maxf(local_aabb.size.x, 0.06),
+			maxf(local_aabb.size.y, 0.06),
+			maxf(local_aabb.size.z, 0.06)
+		)
+		collision.shape = shape
+		collision.position = local_aabb.position + local_aabb.size * 0.5
+		debris.add_child(collision)
+		var outward_canonical := (center - current_position).normalized()
+		var outward_root := _from_canonical(outward_canonical, geometry["canonical_axes"])
+		var outward_world := vehicle_body.global_transform.basis * outward_root
+		debris.linear_velocity = vehicle_body.linear_velocity + outward_world * minf(2.0 + displacement * 5.0, 10.0)
+		debris.angular_velocity = Vector3(0.8, 1.1, 0.6) * (1.0 + displacement)
+		instance.reparent(debris, true)
+		binding["detached"] = true
+		detached_count += 1
+	return detached_count
+
+
+func _axis_vector(axis_index: int) -> Vector3:
+	var value := Vector3.ZERO
+	value[axis_index] = 1.0
+	return value
+
+
+func _from_canonical(value: Vector3, axes: PackedInt32Array) -> Vector3:
+	var root_components := [0.0, 0.0, 0.0]
+	root_components[axes[0]] = value.x
+	root_components[axes[1]] = value.y
+	root_components[axes[2]] = value.z
+	return Vector3(root_components[0], root_components[1], root_components[2])
