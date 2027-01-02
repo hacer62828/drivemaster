@@ -240,6 +240,11 @@ jobs:
             exit 1
           fi
 
+      - name: Install Linux native libraries for validation
+        run: |
+          mkdir -p native/gdextension/bin
+          cp /tmp/drivemaster-native/native-linux/* native/gdextension/bin/
+
       - name: Test crash engine telemetry bridge
         run: godot --headless --path . --script res://scripts/test_crash_engine_bridge.gd
 
@@ -255,6 +260,27 @@ jobs:
       - name: Verify the SSC Ultimate Aero TT through DriveMaster's car factory
         run: godot --headless --path . --script res://scripts/verify_ssc.gd
 
+      - name: Export Linux desktop build
+        run: |
+          godot --headless --path . --export-release "Linux/X11" build/DriveMaster-Linux.x86_64
+          test -s build/DriveMaster-Linux.x86_64
+          chmod +x build/DriveMaster-Linux.x86_64
+
+      - name: Switch to Windows native libraries
+        run: |
+          rm -f native/gdextension/bin/*
+          cp /tmp/drivemaster-native/native-windows/* native/gdextension/bin/
+
+      - name: Export Windows desktop build
+        run: |
+          godot --headless --path . --export-release "Windows Desktop" build/DriveMaster-Windows.exe
+          test -s build/DriveMaster-Windows.exe
+
+      - name: Switch to Android native libraries
+        run: |
+          rm -f native/gdextension/bin/*
+          cp /tmp/drivemaster-native/native-android/* native/gdextension/bin/
+
       - name: Export Android APK
         run: |
           mkdir -p build
@@ -262,7 +288,7 @@ jobs:
           test -s build/DriveMaster-Android.apk
 
       - name: Export Windows desktop build
-        if: github.ref == 'refs/heads/main'
+        if: always()
         run: |
           godot --headless --path . --export-debug "Windows Desktop" build/DriveMaster-Windows.exe
           test -s build/DriveMaster-Windows.exe
