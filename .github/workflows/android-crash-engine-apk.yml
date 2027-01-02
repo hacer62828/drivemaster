@@ -1,4 +1,4 @@
-name: Build Android Crash Engine APK # detached-wheel-fix
+name: Build Android Crash Engine Native Libraries and Safe-Mode APK
 
 on:
   workflow_dispatch:
@@ -223,6 +223,8 @@ jobs:
             echo "Godot reported a GDScript error; refusing to package a broken APK."
             exit 1
           fi
+      - name: Test Android main-scene startup and responsive intro
+        run: godot --headless --path . --feature-tags mobile --script res://scripts/test_android_startup.gd
       - name: Smoke-test DriveMaster main scene startup
         shell: bash
         run: |
@@ -243,23 +245,26 @@ jobs:
         run: godot --headless --path . --script res://scripts/verify_bmw.gd
       - name: Verify SSC through DriveMaster car factory
         run: godot --headless --path . --script res://scripts/verify_ssc.gd
-      - name: Switch to Android native runtime for export
+      - name: Keep experimental Android native engine out of the safe-mode APK
         run: |
-          install -m 755 /tmp/drivemaster-android-native/libdme_nexlang.so native/gdextension/bin/libdme_nexlang.so
-          install -m 755 /tmp/drivemaster-android-native/libdrivemaster_crash_engine.android.template_release.arm64.so native/gdextension/bin/libdrivemaster_crash_engine.android.template_release.arm64.so
+          rm -f native/gdextension/bin/*
+          test -s /tmp/drivemaster-android-native/libdme_nexlang.so
+          test -s /tmp/drivemaster-android-native/libdrivemaster_crash_engine.android.template_release.arm64.so
       - name: Export Android APK
         run: |
           mkdir -p build
           godot --headless --path . --export-debug Android build/DriveMaster-Android.apk
           test -s build/DriveMaster-Android.apk
-      - name: Verify crash engine libraries are packaged in APK
+      - name: Verify Android safe-mode APK has no experimental native dependencies
         run: |
-          unzip -Z1 build/DriveMaster-Android.apk | grep -E '^lib/arm64-v8a/libdme_nexlang.so$'
-          unzip -Z1 build/DriveMaster-Android.apk | grep -E '^lib/arm64-v8a/libdrivemaster_crash_engine.android.template_release.arm64.so$'
+          if unzip -Z1 build/DriveMaster-Android.apk | grep -Eq '^lib/arm64-v8a/lib(dme_nexlang|drivemaster_crash_engine)'; then
+            echo "Experimental crash-engine libraries must not be included in the mobile safe-mode APK."
+            exit 1
+          fi
       - name: Upload crash-engine APK
         uses: actions/upload-artifact@v4
         with:
-          name: DriveMaster-Android-Crash-Engine-${{ github.run_number }}
+          name: DriveMaster-Android-Safe-Mode-${{ github.run_number }}
           path: build/DriveMaster-Android.apk
           if-no-files-found: error
           retention-days: 30
