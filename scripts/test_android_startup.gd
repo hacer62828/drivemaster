@@ -58,7 +58,7 @@ func _run_startup_test() -> void:
 		_fail("Mobile safe-mode startup attempted to use an unverified native crash-engine extension.")
 		return
 
-	print("DRIVEMASTER STARTUP VERIFIED: viewport=", viewport_size, " continue_button=", button_rect, " mobile_safe_mode=true)
+	print("DRIVEMASTER STARTUP VERIFIED: viewport=", viewport_size, " continue_button=", button_rect, " mobile_safe_mode=true")
 	game.queue_free()
 	quit(0)
 
