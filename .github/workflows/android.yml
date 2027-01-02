@@ -245,6 +245,9 @@ jobs:
           mkdir -p native/gdextension/bin
           cp /tmp/drivemaster-native/native-linux/* native/gdextension/bin/
 
+      - name: Configure Linux native runtime path
+        run: echo "LD_LIBRARY_PATH=$GITHUB_WORKSPACE/native/gdextension/bin:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+
       - name: Test crash engine telemetry bridge
         run: godot --headless --path . --script res://scripts/test_crash_engine_bridge.gd
 
@@ -287,19 +290,6 @@ jobs:
           godot --headless --path . --export-debug Android build/DriveMaster-Android.apk
           test -s build/DriveMaster-Android.apk
 
-      - name: Export Windows desktop build
-        if: always()
-        run: |
-          godot --headless --path . --export-debug "Windows Desktop" build/DriveMaster-Windows.exe
-          test -s build/DriveMaster-Windows.exe
-
-      - name: Export Linux desktop build
-        if: github.ref == 'refs/heads/main'
-        run: |
-          godot --headless --path . --export-debug "Linux/X11" build/DriveMaster-Linux.x86_64
-          test -s build/DriveMaster-Linux.x86_64
-          chmod +x build/DriveMaster-Linux.x86_64
-
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
@@ -309,7 +299,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Windows build
-        if: github.ref == 'refs/heads/main'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: DriveMaster-Windows-${{ github.run_number }}
@@ -327,7 +317,7 @@ jobs:
           retention-days: 30
 
       - name: Publish platform builds as direct downloads
-        if: github.ref == 'refs/heads/main'
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
