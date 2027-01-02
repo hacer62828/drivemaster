@@ -128,8 +128,16 @@ func _ready() -> void:
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	_build_intro()
 	_setup_audio()
+	# Let Godot render the intro before loading the native GDExtension.
+	# A native linker failure must not block the first visible frame on Android.
 	crash_engine_bridge = CrashEngineBridgeScript.new()
-	crash_engine_bridge.initialize()
+	add_child(crash_engine_bridge)
+	_initialize_crash_engine_after_first_frame()
+
+func _initialize_crash_engine_after_first_frame() -> void:
+	await get_tree().create_timer(1.0).timeout
+	if is_instance_valid(crash_engine_bridge):
+		crash_engine_bridge.initialize()
 
 func _process(delta: float) -> void:
 	if is_instance_valid(developer_fps_label):
