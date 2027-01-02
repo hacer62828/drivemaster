@@ -5,7 +5,7 @@ const ARENA_SIZE := 74.0
 const VEHICLE_VISUAL_SCALE := 1.0
 const CITY_ENVIRONMENT_SCALE := 1.0
 const CAMERA_VIEW_NAMES := ["CHASE", "HOOD", "COCKPIT"]
-const BACKGROUND_MUSIC_TRACKS: Array[AudioStream] = [preload("res://assets/music/the_weight_of_granite.mp3")]
+const BACKGROUND_MUSIC_PATHS: Array[String] = ["res://assets/music/the_weight_of_granite.mp3"]
 const MAX_SPEED := 34.0
 const ACCELERATION := 25.0
 const STEER_RATE := 2.85
@@ -278,12 +278,15 @@ func _load_music_playlist() -> void:
 	music_tracks.clear()
 	music_track_order.clear()
 	music_track_cursor = 0
-	# Preloaded resources are included in the exported Android PCK at build time.
-	for track in BACKGROUND_MUSIC_TRACKS:
+	# Decode optional music only after the user enters the menu. Keeping the
+	# first screen independent of audio avoids slow first-frame startup on phones.
+	for track_path in BACKGROUND_MUSIC_PATHS:
+		var track := load(track_path) as AudioStream
 		if track != null:
 			music_tracks.append(track)
+		else:
+			push_warning("Could not load background music: %s" % track_path)
 	if music_tracks.is_empty():
-		push_warning("No background music tracks were preloaded.")
 		return
 	music_track_order.resize(music_tracks.size())
 	for i in range(music_tracks.size()):
