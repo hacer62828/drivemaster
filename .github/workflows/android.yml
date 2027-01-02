@@ -209,7 +209,7 @@ jobs:
           fi
 
       - name: Smoke-test Android startup and intro layout
-        run: godot --headless --path . --feature-tags mobile --script res://scripts/test_android_startup.gd
+        run: godot --headless --path . --script res://scripts/test_android_startup.gd
 
       - name: Install Linux native libraries for validation
         run: |
