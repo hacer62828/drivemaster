@@ -373,7 +373,7 @@ func _create_wheel_contact_shapes() -> void:
 func _sync_wheel_contact_shapes() -> void:
 	if _wheel_colliders.size() != 4 or _buffers.is_empty():
 		return
-	var wheels: Array = _geometry.get("wheel_bindings", []).duplicate()
+	var wheels: Array = _geometry.get("wheel_bindings", [])
 	if wheels.size() != 4:
 		return
 	wheels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
