@@ -308,7 +308,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Linux build
-        if: github.ref == 'refs/heads/main'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: DriveMaster-Linux-${{ github.run_number }}
