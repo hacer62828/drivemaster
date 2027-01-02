@@ -1,0 +1,276 @@
+name: Build Android Crash Engine Native Libraries and Safe-Mode APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-android:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out DriveMaster
+        uses: actions/checkout@v4
+      - name: Check out NexLang compiler
+        uses: actions/checkout@v4
+        with:
+          repository: hacer62828/nexlang
+          ref: drivemaster-native-abi
+          path: tools/nexlang
+      - name: Check out NexLang crash engine
+        uses: actions/checkout@v4
+        with:
+          repository: hacer62828/drivemaster-crash-engine
+          ref: nexlang-auto-deform
+          path: tools/crash-engine
+      - name: Check out Godot C++ bindings
+        uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot-cpp
+          ref: 4.3
+          path: native/gdextension/godot-cpp
+      - name: Set up Python and SCons
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build build-essential
+          python -m pip install --upgrade scons
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android NDK
+        run: sdkmanager "ndk;23.2.8568313"
+      - name: Build NexLang compiler and run tests
+        run: |
+          cmake -S tools/nexlang/compiler/nexlang_frontend -B build/nexlang -G Ninja
+          cmake --build build/nexlang --parallel 2
+          ctest --test-dir build/nexlang --output-on-failure
+      - name: Build Android NexLang runtime and GDExtension
+        working-directory: native/gdextension
+        run: |
+          mkdir -p bin
+          ../../build/nexlang/nexlangc --check ../../tools/crash-engine/src/nexlang/dme_engine.nexl
+          ../../build/nexlang/nexlangc --emit-c ../../tools/crash-engine/src/nexlang/dme_engine.nexl -o ../../build/dme_engine_android.c
+          "$ANDROID_HOME/ndk/23.2.8568313/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang" \
+            -std=c11 -O2 -fPIC -shared ../../build/dme_engine_android.c -lm -pthread \
+            -Wl,-soname,libdme_nexlang.so -o bin/libdme_nexlang.so
+          scons platform=android target=template_release arch=arm64 android_api_level=30 \
+            ndk_version=23.2.8568313 godot_cpp_path=godot-cpp \
+            dme_nexlang_library=bin/libdme_nexlang.so -j2
+      - name: Verify Android native libraries
+        run: |
+          test -s native/gdextension/bin/libdme_nexlang.so
+          test -s native/gdextension/bin/libdrivemaster_crash_engine.android.template_release.arm64.so
+      - name: Upload Android native libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-android
+          path: |
+            native/gdextension/bin/libdme_nexlang.so
+            native/gdextension/bin/libdrivemaster_crash_engine.android.template_release.arm64.so
+          if-no-files-found: error
+          retention-days: 7
+
+  native-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out DriveMaster
+        uses: actions/checkout@v4
+      - name: Check out NexLang compiler
+        uses: actions/checkout@v4
+        with:
+          repository: hacer62828/nexlang
+          ref: drivemaster-native-abi
+          path: tools/nexlang
+      - name: Check out NexLang crash engine
+        uses: actions/checkout@v4
+        with:
+          repository: hacer62828/drivemaster-crash-engine
+          ref: nexlang-auto-deform
+          path: tools/crash-engine
+      - name: Check out Godot C++ bindings
+        uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot-cpp
+          ref: 4.3
+          path: native/gdextension/godot-cpp
+      - name: Set up Python and SCons
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build build-essential
+          python -m pip install --upgrade scons
+      - name: Build Linux NexLang runtime and GDExtension
+        run: |
+          cmake -S tools/nexlang/compiler/nexlang_frontend -B build/nexlang -G Ninja
+          cmake --build build/nexlang --parallel 2
+          ctest --test-dir build/nexlang --output-on-failure
+          cd native/gdextension
+          mkdir -p bin
+          ../../build/nexlang/nexlangc --check ../../tools/crash-engine/src/nexlang/dme_engine.nexl
+          ../../build/nexlang/nexlangc --shared ../../tools/crash-engine/src/nexlang/dme_engine.nexl -o bin/libdme_nexlang.so
+          scons platform=linux target=template_debug arch=x86_64 godot_cpp_path=godot-cpp dme_nexlang_library=bin/libdme_nexlang.so -j2
+      - name: Upload Linux test libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-linux-test
+          path: |
+            native/gdextension/bin/libdme_nexlang.so
+            native/gdextension/bin/libdrivemaster_crash_engine.linux.template_debug.x86_64.so
+          if-no-files-found: error
+          retention-days: 7
+
+  build-apk:
+    needs: [native-android, native-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout DriveMaster
+        uses: actions/checkout@v4
+      - name: Download Linux test libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: native-linux-test
+          path: native/gdextension/bin
+      - name: Configure native library search path
+        run: echo "LD_LIBRARY_PATH=$GITHUB_WORKSPACE/native/gdextension/bin:${LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+      - name: Download Android native engine libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: native-android
+          path: /tmp/drivemaster-android-native
+      - name: Download BMW M4 GT3 release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/cars /tmp/drivemaster-car-assets
+          gh release download car-assets --repo hacer62828/drivemaster --pattern "bmw_m4_gt3_for_drivemaster.glb" --dir /tmp/drivemaster-car-assets
+          install -m 644 /tmp/drivemaster-car-assets/bmw_m4_gt3_for_drivemaster.glb assets/cars/bmw_m4_gt3.glb
+          test -s assets/cars/bmw_m4_gt3.glb
+      - name: Download and install New York City release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/environment /tmp/drivemaster-city-assets
+          gh release download new-york-city --repo hacer62828/drivemaster --pattern "new_york_city_for_drivemaster.zip" --dir /tmp/drivemaster-city-assets
+          unzip -q /tmp/drivemaster-city-assets/new_york_city_for_drivemaster.zip -d /tmp/drivemaster-city-assets/extracted
+          mapfile -t CITY_MODELS < <(find /tmp/drivemaster-city-assets/extracted -type f -iname '*.glb' -print)
+          test "${#CITY_MODELS[@]}" -eq 1
+          install -m 644 "${CITY_MODELS[0]}" assets/environment/city.glb
+          test -s assets/environment/city.glb
+      - name: Download SSC Ultimate Aero TT release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/cars /tmp/drivemaster-ssc-assets
+          gh release download car-assets-2 --repo hacer62828/drivemaster --pattern "2009_ssc_ultimate_aero_TT_for_drivemaster.glb" --dir /tmp/drivemaster-ssc-assets
+          install -m 644 /tmp/drivemaster-ssc-assets/2009_ssc_ultimate_aero_TT_for_drivemaster.glb assets/cars/ssc_ultimate_aero_tt.glb
+          test -s assets/cars/ssc_ultimate_aero_tt.glb
+      - name: Set up Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+      - name: Configure Android debug signing
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+      - name: Verify Android export template
+        run: |
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
+          test -s "$TEMPLATE_DIR/android_debug.apk"
+          test -s "$TEMPLATE_DIR/android_release.apk"
+      - name: Import project and validate scripts
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG_FILE="$(mktemp)"
+          godot --headless --editor --path . --quit 2>&1 | tee "$LOG_FILE"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$LOG_FILE"; then
+            echo "Godot reported a GDScript error; refusing to package a broken APK."
+            exit 1
+          fi
+      - name: Test Android main-scene startup and responsive intro
+        run: godot --headless --path . --script res://scripts/test_android_startup.gd
+      - name: Smoke-test DriveMaster main scene startup
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG_FILE="$(mktemp)"
+          godot --headless --path . --quit-after 5 2>&1 | tee "$LOG_FILE"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script|Can't open dynamic library|Error loading extension" "$LOG_FILE"; then
+            echo "DriveMaster main scene failed its startup smoke test."
+            exit 1
+          fi
+      - name: Test crash engine telemetry bridge
+        run: godot --headless --path . --script res://scripts/test_crash_engine_bridge.gd
+      - name: Test NexLang native vehicle deformation engine
+        run: godot --headless --path . --script res://scripts/test_native_crash_engine.gd
+      - name: Verify the imported four-tile city asset
+        run: godot --headless --path . --script res://scripts/verify_city.gd
+      - name: Verify BMW through DriveMaster car factory
+        run: godot --headless --path . --script res://scripts/verify_bmw.gd
+      - name: Verify SSC through DriveMaster car factory
+        run: godot --headless --path . --script res://scripts/verify_ssc.gd
+      - name: Keep experimental Android native engine out of the safe-mode APK
+        run: |
+          rm -f native/gdextension/drivemaster_crash_engine.gdextension
+          rm -f native/gdextension/bin/*
+          rm -f .godot/extension_list.cfg
+          test ! -e native/gdextension/drivemaster_crash_engine.gdextension
+          test -z "$(find native/gdextension/bin -maxdepth 1 -type f -print -quit 2>/dev/null)"
+          if [ -f .godot/extension_list.cfg ] && grep -Fq "drivemaster_crash_engine.gdextension" .godot/extension_list.cfg; then
+            echo "Stale crash-engine entry remains in extension_list.cfg."
+            exit 1
+          fi
+          test -s /tmp/drivemaster-android-native/libdme_nexlang.so
+          test -s /tmp/drivemaster-android-native/libdrivemaster_crash_engine.android.template_release.arm64.so
+      - name: Export Android APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug Android build/DriveMaster-Android.apk
+          test -s build/DriveMaster-Android.apk
+      - name: Verify Android safe-mode APK has no experimental native dependencies
+        run: |
+          if unzip -Z1 build/DriveMaster-Android.apk | grep -Eq '^lib/arm64-v8a/lib(dme_nexlang|drivemaster_crash_engine)'; then
+            echo "Experimental crash-engine libraries must not be included in the mobile safe-mode APK."
+            exit 1
+          fi
+      - name: Upload crash-engine APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveMaster-Android-Safe-Mode-${{ github.run_number }}
+          path: build/DriveMaster-Android.apk
+          if-no-files-found: error
+          retention-days: 30

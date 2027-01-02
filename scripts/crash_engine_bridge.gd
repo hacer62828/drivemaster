@@ -4,7 +4,7 @@ class_name DriveMasterCrashEngineBridge
 ## Godot-side transport and diagnostics adapter for the Nexlang crash engine.
 ## This script does not calculate impact response, damage, deformation or detachment.
 
-const EXTENSION_PATH := "res://bin/drivemaster_crash_engine.gdextension"
+const EXTENSION_PATH := "res://native/gdextension/drivemaster_crash_engine.gdextension"
 const MAX_QUEUED_CONTACTS := 256
 const NORMAL_EPSILON_SQUARED := 0.000001
 
@@ -17,6 +17,13 @@ var native_contacts_forwarded: int = 0
 var contacts_dropped_from_queue: int = 0
 
 func initialize() -> void:
+	# Defence in depth: no caller can load the experimental native library on
+	# mobile, even if a future startup path accidentally invokes initialize().
+	if OS.has_feature("mobile"):
+		engine_instance = null
+		engine_status = "MOBILE SAFE MODE — USING BUILT-IN VEHICLE DAMAGE"
+		return
+
 	if not FileAccess.file_exists(EXTENSION_PATH):
 		engine_instance = null
 		engine_status = "NEXLANG ENGINE NOT BUILT — CONTACTS BUFFERED ONLY"

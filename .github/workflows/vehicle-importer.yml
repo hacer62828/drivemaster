@@ -1,0 +1,44 @@
+name: Vehicle model importer checks
+
+on:
+  push:
+    branches: [auto-vehicle-importer]
+    paths:
+      - "scripts/vehicle_model_importer.gd"
+      - "scripts/test_vehicle_model_importer.gd"
+      - "tests/assets/**"
+      - ".github/workflows/vehicle-importer.yml"
+  pull_request:
+    paths:
+      - "scripts/vehicle_model_importer.gd"
+      - "scripts/test_vehicle_model_importer.gd"
+      - "tests/assets/**"
+      - ".github/workflows/vehicle-importer.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  godot-importer:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out DriveMaster
+        uses: actions/checkout@v4
+      - name: Set up Godot 4.3
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: false
+      - name: Import project and parse GDScript
+        run: |
+          set -o pipefail
+          LOG_FILE="$(mktemp)"
+          godot --headless --editor --path . --quit 2>&1 | tee "$LOG_FILE"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$LOG_FILE"; then
+            exit 1
+          fi
+      - name: Test model importer and deformation mapping
+        run: godot --headless --path . --script res://scripts/test_vehicle_model_importer.gd

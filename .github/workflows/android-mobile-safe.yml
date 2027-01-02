@@ -1,0 +1,188 @@
+name: Build DriveMaster Android APK (Mobile Safe Mode)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, auto-vehicle-importer]
+
+concurrency:
+  group: drivemaster-android-safe-mode-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out DriveMaster
+        uses: actions/checkout@v4
+
+      - name: Remove experimental GDExtension from the Android build workspace
+        run: |
+          rm -f native/gdextension/drivemaster_crash_engine.gdextension
+          rm -f native/gdextension/bin/*
+          rm -f .godot/extension_list.cfg
+          test ! -e native/gdextension/drivemaster_crash_engine.gdextension
+          test -z "$(find native/gdextension/bin -maxdepth 1 -type f -print -quit 2>/dev/null)"
+
+      - name: Download New York City environment asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/environment /tmp/drivemaster-city-assets
+          gh release download new-york-city --repo hacer62828/drivemaster --pattern "new_york_city_for_drivemaster.zip" --dir /tmp/drivemaster-city-assets
+          unzip -q /tmp/drivemaster-city-assets/new_york_city_for_drivemaster.zip -d /tmp/drivemaster-city-assets/extracted
+          mapfile -t CITY_MODELS < <(find /tmp/drivemaster-city-assets/extracted -type f -iname '*.glb' -print)
+          if [ "${#CITY_MODELS[@]}" -ne 1 ]; then
+            echo "Expected exactly one city GLB, found ${#CITY_MODELS[@]}."
+            printf '%s\\n' "${CITY_MODELS[@]}"
+            exit 1
+          fi
+          install -m 644 "${CITY_MODELS[0]}" assets/environment/city.glb
+          test -s assets/environment/city.glb
+
+      - name: Download BMW M4 GT3 vehicle asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/cars /tmp/drivemaster-car-assets
+          gh release download car-assets --repo hacer62828/drivemaster --pattern "bmw_m4_gt3_for_drivemaster.glb" --dir /tmp/drivemaster-car-assets
+          install -m 644 /tmp/drivemaster-car-assets/bmw_m4_gt3_for_drivemaster.glb assets/cars/bmw_m4_gt3.glb
+          test -s assets/cars/bmw_m4_gt3.glb
+
+      - name: Download SSC Ultimate Aero TT vehicle asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/cars /tmp/drivemaster-ssc-assets
+          gh release download car-assets-2 --repo hacer62828/drivemaster --pattern "2009_ssc_ultimate_aero_TT_for_drivemaster.glb" --dir /tmp/drivemaster-ssc-assets
+          install -m 644 /tmp/drivemaster-ssc-assets/2009_ssc_ultimate_aero_TT_for_drivemaster.glb assets/cars/ssc_ultimate_aero_tt.glb
+          test -s assets/cars/ssc_ultimate_aero_tt.glb
+
+      - name: Set up Godot and Android export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Configure Android debug signing
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Verify Android export templates
+        run: |
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
+          test -s "$TEMPLATE_DIR/android_debug.apk"
+          test -s "$TEMPLATE_DIR/android_release.apk"
+
+      - name: Import project resources and validate GDScript
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG_FILE="$(mktemp)"
+          godot --headless --editor --path . --quit 2>&1 | tee "$LOG_FILE"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$LOG_FILE"; then
+            echo "Godot reported a script or resource import error."
+            exit 1
+          fi
+
+      - name: Test first-scene startup, intro UI layout, and Android safe mode
+        run: godot --headless --path . --script res://scripts/test_android_startup.gd
+
+      - name: Smoke-test main scene startup
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG_FILE="$(mktemp)"
+          godot --headless --path . --quit-after 5 2>&1 | tee "$LOG_FILE"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script|Can't open dynamic library|Error loading extension" "$LOG_FILE"; then
+            echo "DriveMaster main scene failed its startup smoke test."
+            exit 1
+          fi
+
+      - name: Verify Android preset and workspace exclude the experimental native extension
+        shell: bash
+        run: |
+          ANDROID_FILTER="$(sed -n '/^\[preset\.0\]/,/^\[preset\.1\]/p' export_presets.cfg | grep '^include_filter=' || true)"
+          if echo "$ANDROID_FILTER" | grep -Eq 'native/gdextension|\.gdextension|\.so'; then
+            echo "Android export preset still includes experimental native extension files."
+            exit 1
+          fi
+          test ! -e native/gdextension/drivemaster_crash_engine.gdextension
+          test -z "$(find native/gdextension/bin -maxdepth 1 -type f -print -quit 2>/dev/null)"
+          echo "Android build workspace contains no GDExtension metadata or native binaries."
+
+      - name: Remove stale Godot 4.3 GDExtension startup registry
+        run: |
+          rm -f .godot/extension_list.cfg
+          if [ -f .godot/extension_list.cfg ] && grep -Fq "drivemaster_crash_engine.gdextension" .godot/extension_list.cfg; then
+            echo "Stale crash-engine entry remains in extension_list.cfg."
+            exit 1
+          fi
+
+      - name: Export Android safe-mode APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug Android build/DriveMaster-Android.apk
+          test -s build/DriveMaster-Android.apk
+          APK_SIZE="$(stat -c '%s' build/DriveMaster-Android.apk)"
+          echo "APK size: $APK_SIZE bytes"
+          test "$APK_SIZE" -gt 10000000
+          if unzip -Z1 build/DriveMaster-Android.apk | grep -Eq '^lib/arm64-v8a/lib(dme_nexlang|drivemaster_crash_engine)'; then
+            echo "The safe-mode APK contains experimental crash-engine libraries."
+            exit 1
+          fi
+
+      - name: Upload Android safe-mode APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveMaster-Android-Safe-Mode-${{ github.run_number }}
+          path: build/DriveMaster-Android.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Android safe-mode APK release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-safe-mode-${GITHUB_RUN_NUMBER}"
+          TITLE="DriveMaster Android safe-mode build #${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" build/DriveMaster-Android.apk \
+            --title "$TITLE" \
+            --notes "Android APK from commit ${GITHUB_SHA}. This build excludes the experimental native crash-engine GDExtension from Android startup." \
+            --target "${GITHUB_SHA}"

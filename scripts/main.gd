@@ -5,7 +5,7 @@ const ARENA_SIZE := 74.0
 const VEHICLE_VISUAL_SCALE := 1.0
 const CITY_ENVIRONMENT_SCALE := 1.0
 const CAMERA_VIEW_NAMES := ["CHASE", "HOOD", "COCKPIT"]
-const BACKGROUND_MUSIC_TRACKS: Array[AudioStream] = [preload("res://assets/music/the_weight_of_granite.mp3")]
+const BACKGROUND_MUSIC_PATHS: Array[String] = ["res://assets/music/the_weight_of_granite.mp3"]
 const MAX_SPEED := 34.0
 const ACCELERATION := 25.0
 const STEER_RATE := 2.85
@@ -120,16 +120,32 @@ const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0
 const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
 
 func _ready() -> void:
+	print("[DriveMaster] Startup: loading local progress")
 	_load_progress()
 	Engine.physics_ticks_per_second = 60
 	_apply_developer_performance_settings()
 	if OS.has_feature("mobile"):
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	print("[DriveMaster] Startup: creating responsive intro UI")
 	_build_intro()
-	_setup_audio()
 	crash_engine_bridge = CrashEngineBridgeScript.new()
-	crash_engine_bridge.initialize()
+	_initialize_crash_engine_after_first_frame()
+	set_meta("drivemaster_startup_ready", true)
+	print("[DriveMaster] Startup complete; intro UI is attached")
+
+
+func _initialize_crash_engine_after_first_frame(force_mobile_safe_mode: bool = false) -> void:
+	# Keep Android startup independent from native extension loading until the
+	# Android GDExtension has been verified on physical devices. A bad native
+	# linker/ABI load can terminate the process before the first menu is usable.
+	if force_mobile_safe_mode or OS.has_feature("mobile"):
+		if is_instance_valid(crash_engine_bridge):
+			crash_engine_bridge.engine_status = "MOBILE SAFE MODE — USING BUILT-IN VEHICLE DAMAGE"
+		return
+	await get_tree().create_timer(1.0).timeout
+	if is_instance_valid(crash_engine_bridge):
+		crash_engine_bridge.initialize()
 
 func _process(delta: float) -> void:
 	if is_instance_valid(developer_fps_label):
@@ -262,12 +278,15 @@ func _load_music_playlist() -> void:
 	music_tracks.clear()
 	music_track_order.clear()
 	music_track_cursor = 0
-	# Preloaded resources are included in the exported Android PCK at build time.
-	for track in BACKGROUND_MUSIC_TRACKS:
+	# Decode optional music only after the user enters the menu. Keeping the
+	# first screen independent of audio avoids slow first-frame startup on phones.
+	for track_path in BACKGROUND_MUSIC_PATHS:
+		var track := load(track_path) as AudioStream
 		if track != null:
 			music_tracks.append(track)
+		else:
+			push_warning("Could not load background music: %s" % track_path)
 	if music_tracks.is_empty():
-		push_warning("No background music tracks were preloaded.")
 		return
 	music_track_order.resize(music_tracks.size())
 	for i in range(music_tracks.size()):
@@ -356,52 +375,70 @@ func _play_crash_sound(car: RigidBody3D, impact_speed: float) -> void:
 
 func _build_intro() -> void:
 	screen_layer = CanvasLayer.new()
+	screen_layer.name = "GameScreenLayer"
 	screen_layer.layer = 10
 	add_child(screen_layer)
+
 	var root := Control.new()
+	root.name = "IntroRoot"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("h_separation", 0)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	screen_layer.add_child(root)
 
 	var background := ColorRect.new()
+	background.name = "IntroBackground"
 	background.color = Color.BLACK
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(background)
 
+	# Use a viewport-relative layout instead of a fixed 1000x510 rectangle.
+	# The old fixed-size box could be clipped on narrow/high-density phones.
 	var center := VBoxContainer.new()
-	center.set_anchors_preset(Control.PRESET_CENTER)
-	center.position = Vector2(-500, -255)
-	center.size = Vector2(1000, 510)
+	center.name = "IntroContent"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.offset_left = 48.0
+	center.offset_top = 30.0
+	center.offset_right = -48.0
+	center.offset_bottom = -30.0
 	center.alignment = BoxContainer.ALIGNMENT_CENTER
-	center.add_theme_constant_override("separation", 26)
+	center.add_theme_constant_override("separation", 18)
 	root.add_child(center)
 
 	var logo := Label.new()
+	logo.name = "IntroLogo"
 	logo.text = "DRIVEMASTER"
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	logo.add_theme_font_size_override("font_size", 42)
+	logo.add_theme_font_size_override("font_size", 38)
 	logo.add_theme_color_override("font_color", Color(0.94, 0.94, 0.94))
 	center.add_child(logo)
 
 	var intro := Label.new()
-	intro.text = "A super-realistic derby game. Beautiful scenery, lots of cars, races and derbies. A free-drive mode where you can explore beautiful cities and landscapes while still being able to collide. Real-time vehicle collisions.\n\nCars must be unlocked with event winnings. Win races and derbies to earn money, then spend it upgrading your cars.\n\nDrive against intelligent AI when you want company, or race and play with friends in online multiplayer. Chat with other players in-game and play together across Windows, Android and Linux. Multiplayer requires an internet connection. macOS is not supported."
+	intro.name = "IntroText"
+	intro.text = "A super-realistic derby game. Beautiful scenery, lots of cars, races and derbies. A free-drive mode where you can explore beautiful cities and landscapes while still being able to collide. Real-time vehicle collisions.\n\nCars must be unlocked with event winnings. Win races and derbies to earn money, then spend it upgrading your cars.\n\nDrive against intelligent AI when you want company, or race and play with friends in-game. Cross-platform multiplayer is planned for a future update."
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	intro.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	intro.add_theme_font_size_override("font_size", 21)
+	intro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	intro.custom_minimum_size = Vector2(0.0, 170.0)
+	intro.add_theme_font_size_override("font_size", 18)
 	intro.add_theme_color_override("font_color", Color(0.82, 0.84, 0.86))
 	center.add_child(intro)
 
 	var ok := Button.new()
-	ok.text = "OK"
-	ok.custom_minimum_size = Vector2(180, 58)
+	ok.name = "ContinueButton"
+	ok.text = "CONTINUE"
+	ok.custom_minimum_size = Vector2(180, 56)
 	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ok.add_theme_font_size_override("font_size", 23)
+	ok.add_theme_font_size_override("font_size", 22)
 	ok.pressed.connect(_show_main_menu)
 	center.add_child(ok)
 	_apply_ui_theme(root)
 
 func _show_main_menu() -> void:
+	# Audio is initialized only after the user enters the menu, so decoding and
+	# starting an audio stream cannot delay the first visible Android frame.
+	_setup_audio()
 	var fade := ColorRect.new()
 	fade.color = Color.BLACK
 	fade.modulate.a = 0.0
@@ -2616,12 +2653,36 @@ func _make_car(car_name: String, paint: Color, at: Vector3, is_player: bool, car
 		if not ssc_model_usable:
 			push_warning("SSC Ultimate Aero TT GLB is missing or has no usable vehicle geometry. Keeping the DriveMaster fallback body visible.")
 	_apply_vehicle_world_scale(car)
+	_initialize_vehicle_crash_simulation(car)
 	PhysicsServer3D.body_set_force_integration_callback(
 		car.get_rid(),
 		Callable(self, "_on_car_integrate_forces"),
 		car
 	)
 	return car
+
+
+func _initialize_vehicle_crash_simulation(car: RigidBody3D) -> void:
+	if not ClassDB.class_exists("DriveMasterCrashEngine"):
+		return
+	var simulation_script: Script = load("res://scripts/vehicle_crash_simulation.gd")
+	if simulation_script == null:
+		push_warning("DriveMaster vehicle deformation component could not be loaded.")
+		return
+	var simulation := simulation_script.new() as Node3D
+	if simulation == null:
+		push_warning("DriveMaster vehicle deformation component could not be created.")
+		return
+	simulation.name = "DriveMasterVehicleCrashSimulation"
+	car.add_child(simulation)
+	var initialized: Dictionary = simulation.initialize_for_vehicle(car)
+	if not initialized.get("ok", false):
+		push_warning("Vehicle '%s' did not initialize the NexLang deformation system: %s" % [
+			car.name, initialized.get("error", "unknown error")
+		])
+		simulation.queue_free()
+		return
+	car.set_meta("drivemaster_crash_simulation", simulation)
 
 
 func _build_garage_preview_visual(car: RigidBody3D, profile_index: int, car_length: float, car_width: float, cabin_width: float, cabin_length: float) -> void:
@@ -3088,6 +3149,9 @@ func _animate_car_visuals(delta: float) -> void:
 		else:
 			steer_amount = clampf(-car.angular_velocity.y * 0.18, -0.42, 0.42)
 		steer_amount = clampf(steer_amount, -1.0, 1.0)
+		var crash_simulation := car.get_node_or_null("DriveMasterVehicleCrashSimulation")
+		if is_instance_valid(crash_simulation):
+			crash_simulation.set_steering_input(steer_amount)
 		for wheel_index in range(mini(wheel_pivots.size(), wheel_spinners.size())):
 			var pivot := wheel_pivots[wheel_index] as Node3D
 			var spinner := wheel_spinners[wheel_index] as Node3D
@@ -3704,6 +3768,17 @@ func _on_car_integrate_forces(state: PhysicsDirectBodyState3D, car: RigidBody3D)
 			continue
 
 		strongest_impact_speed = maxf(strongest_impact_speed, impact_speed)
+		var vehicle_simulation := car.get_node_or_null("DriveMasterVehicleCrashSimulation")
+		if is_instance_valid(vehicle_simulation):
+			var deformation_impulse := maxf(contact_impulse, impact_speed * maxf(car.mass, 1.0) * 0.25)
+			vehicle_simulation.submit_local_contact(
+				local_contact_point,
+				local_contact_normal,
+				relative_velocity_local,
+				deformation_impulse,
+				1.25
+			)
+
 		if is_instance_valid(crash_engine_bridge):
 			crash_engine_bridge.submit_contact(
 				car.get_instance_id(),

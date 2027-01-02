@@ -6,7 +6,7 @@ A mobile-first 3D driving, racing and demolition prototype built in Godot 4.3. T
 - 3D dirt arena with perimeter barriers and concrete obstacles
 - Player car with keyboard and touch driving controls
 - Five AI opponents that pursue the player
-- Collision detection and crash-audio feedback; deformation is temporarily disabled pending the Nexlang engine
+- Collision detection and crash-audio feedback; structural deformation is provided by the NexLang vehicle simulation component
 - Follow camera and mobile HUD
 - Android APK build workflow through GitHub Actions
 
@@ -58,4 +58,8 @@ This is an independent prototype and does not include proprietary source code or
 
 ## Crash physics engine
 
-The advanced crash simulation is being developed in the separate [DriveMaster Crash Engine](https://github.com/hacer62828/drivemaster-crash-engine) repository, with its simulation core planned in Nexlang. See [the integration plan](docs/crash-engine-integration.md). The previous GDScript durability, deformation, glass-break, detachment, smoke/fire and wrecking systems have been removed. DriveMaster currently records collision telemetry through a temporary bridge; no crash damage is applied until the Nexlang engine is available.
+The structural deformation prototype is integrated through a thin Godot 4.3 GDExtension and a per-vehicle component. Its simulation core lives in [DriveMaster Crash Engine](https://github.com/hacer62828/drivemaster-crash-engine) and is written in NexLang (.nexl). See [automatic vehicle import and deformation](docs/automatic-vehicle-deformation.md) and [the engine integration notes](docs/crash-engine-integration.md).
+
+The importer accepts GLB/glTF, OBJ, STL, PLY, FBX, DAE and Blender scene files (FBX/DAE/BLEND require the Godot editor import pipeline). Each vehicle gets an automatically generated 67-node, 192-beam base structure: a seven-section chassis lattice, four wheel hubs, four spring-damper links and two front/rear anti-roll links. Separate wheel, door, glass, bumper and panel meshes receive their own material-profiled attachment nodes and breakable NexLang beams; their vertices follow those independent anchors instead of the chassis lattice. The Godot component runs a 60 Hz fixed-step loop, merges duplicate nearby contact reports, forwards vehicle contacts, applies vertex deformation, updates six deforming chassis collision segments, animates detected wheel meshes and turns detached parts into rigid-body debris.
+
+This is still an experimental prototype, not BeamNG-level physics. The chassis graph is currently inferred from model bounds rather than actual frame topology. Tires, drivetrain, steering rack, deformation-aware collision hulls, true material engineering data and a single authoritative chassis-impact response remain unfinished. GitHub Actions now builds the Linux x86-64 native GDExtension with a headless Godot runtime test, plus Windows x86-64 and Android arm64 native libraries. These targets remain experimental until their complete build and runtime checks pass.

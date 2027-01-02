@@ -1,0 +1,32 @@
+[configuration]
+entry_symbol = "drivemaster_crash_engine_init"
+compatibility_minimum = "4.3"
+reloadable = false
+
+[libraries]
+linux.debug.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.linux.template_debug.x86_64.so"
+linux.release.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.linux.template_release.x86_64.so"
+windows.debug.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.windows.template_release.x86_64.dll"
+windows.release.x86_64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.windows.template_release.x86_64.dll"
+android.debug.arm64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.android.template_release.arm64.so"
+android.release.arm64 = "res://native/gdextension/bin/libdrivemaster_crash_engine.android.template_release.arm64.so"
+
+[dependencies]
+linux.debug.x86_64 = {
+	"res://native/gdextension/bin/libdme_nexlang.so": ""
+}
+linux.release.x86_64 = {
+	"res://native/gdextension/bin/libdme_nexlang.so": ""
+}
+windows.debug.x86_64 = {
+	"res://native/gdextension/bin/libdme_nexlang.dll": ""
+}
+windows.release.x86_64 = {
+	"res://native/gdextension/bin/libdme_nexlang.dll": ""
+}
+android.debug.arm64 = {
+	"res://native/gdextension/bin/libdme_nexlang.so": ""
+}
+android.release.arm64 = {
+	"res://native/gdextension/bin/libdme_nexlang.so": ""
+}

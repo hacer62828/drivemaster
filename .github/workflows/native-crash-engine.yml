@@ -1,0 +1,92 @@
+name: Native crash engine integration checks
+
+on:
+  push:
+    branches: [auto-vehicle-importer]
+    paths:
+      - "native/gdextension/**"
+      - "scripts/vehicle_model_importer.gd"
+      - "scripts/vehicle_crash_simulation.gd"
+      - "scripts/test_native_crash_engine.gd"
+      - ".github/workflows/native-crash-engine.yml"
+  pull_request:
+    paths:
+      - "native/gdextension/**"
+      - "scripts/vehicle_model_importer.gd"
+      - "scripts/vehicle_crash_simulation.gd"
+      - "scripts/test_native_crash_engine.gd"
+      - ".github/workflows/native-crash-engine.yml"
+  workflow_dispatch:
+
+jobs:
+  native-godot-bridge:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out DriveMaster
+        uses: actions/checkout@v4
+      - name: Check out NexLang compiler
+        uses: actions/checkout@v4
+        with:
+          repository: hacer62828/nexlang
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || 'drivemaster-native-abi' }}
+          path: tools/nexlang
+      - name: Check out NexLang crash engine
+        uses: actions/checkout@v4
+        with:
+          repository: hacer62828/drivemaster-crash-engine
+          ref: nexlang-auto-deform
+          path: tools/crash-engine
+      - name: Check out Godot C++ bindings
+        uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot-cpp
+          ref: 4.3
+          path: native/gdextension/godot-cpp
+      - name: Set up Python and SCons
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build build-essential
+          python -m pip install --upgrade scons
+      - name: Build NexLang compiler
+        run: |
+          cmake -S tools/nexlang/compiler/nexlang_frontend -B build/nexlang -G Ninja
+          cmake --build build/nexlang --parallel 2
+          ctest --test-dir build/nexlang --output-on-failure
+      - name: Build NexLang vehicle engine
+        run: |
+          mkdir -p native/gdextension/bin
+          cd tools/crash-engine
+          ../../build/nexlang/nexlangc --check src/nexlang/dme_engine.nexl
+          ../../build/nexlang/nexlangc --shared src/nexlang/dme_engine.nexl -o ../../native/gdextension/bin/libdme_nexlang.so
+      - name: Build Godot GDExtension adapter
+        working-directory: native/gdextension
+        run: |
+          scons platform=linux target=template_debug arch=x86_64 godot_cpp_path=godot-cpp dme_nexlang_library=bin/libdme_nexlang.so -j2
+      - name: Build release GDExtension adapter
+        working-directory: native/gdextension
+        run: |
+          scons platform=linux target=template_release arch=x86_64 godot_cpp_path=godot-cpp dme_nexlang_library=bin/libdme_nexlang.so -j2
+      - name: Set up Godot 4.3
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: false
+      - name: Load GDExtension in headless Godot
+        run: |
+          godot --headless --editor --path . --quit
+          godot --headless --path . --script res://scripts/test_native_crash_engine.gd
+      - name: Upload Linux native engine binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: drivemaster-nexlang-engine-linux-x86_64
+          path: |
+            native/gdextension/bin/libdrivemaster_crash_engine.linux.template_debug.x86_64.so
+            native/gdextension/bin/libdrivemaster_crash_engine.linux.template_release.x86_64.so
+            native/gdextension/bin/libdme_nexlang.so
+          if-no-files-found: error
+          retention-days: 30
