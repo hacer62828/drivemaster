@@ -50,13 +50,15 @@ func _run_startup_test() -> void:
 		_fail("The continue button is outside the visible viewport: " + str(button_rect) + " viewport=" + str(viewport_size))
 		return
 
-	if OS.has_feature("mobile"):
-		var bridge: Object = game.get("crash_engine_bridge")
-		if bridge == null or str(bridge.get("engine_status")) != "MOBILE SAFE MODE — USING BUILT-IN VEHICLE DAMAGE":
-			_fail("Mobile startup attempted to use an unverified native crash-engine extension.")
-			return
+	# The built-in "mobile" feature tag is immutable on desktop CI hosts, so
+	# explicitly exercise the exact safe-mode branch used by Android builds.
+	game.call("_initialize_crash_engine_after_first_frame", true)
+	var bridge: Object = game.get("crash_engine_bridge")
+	if bridge == null or str(bridge.get("engine_status")) != "MOBILE SAFE MODE — USING BUILT-IN VEHICLE DAMAGE":
+		_fail("Mobile safe-mode startup attempted to use an unverified native crash-engine extension.")
+		return
 
-	print("DRIVEMASTER STARTUP VERIFIED: viewport=", viewport_size, " continue_button=", button_rect, " mobile=", OS.has_feature("mobile"))
+	print("DRIVEMASTER STARTUP VERIFIED: viewport=", viewport_size, " continue_button=", button_rect, " mobile_safe_mode=true)
 	game.queue_free()
 	quit(0)
 
