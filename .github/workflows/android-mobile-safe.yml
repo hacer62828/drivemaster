@@ -19,6 +19,13 @@ jobs:
       - name: Check out DriveMaster
         uses: actions/checkout@v4
 
+      - name: Remove experimental GDExtension from the Android build workspace
+        run: |
+          rm -f native/gdextension/drivemaster_crash_engine.gdextension
+          rm -f native/gdextension/bin/*
+          test ! -e native/gdextension/drivemaster_crash_engine.gdextension
+          test -z "$(find native/gdextension/bin -maxdepth 1 -type f -print -quit 2>/dev/null)"
+
       - name: Download New York City environment asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -126,15 +133,17 @@ jobs:
             exit 1
           fi
 
-      - name: Verify Android preset excludes the experimental native extension
+      - name: Verify Android preset and workspace exclude the experimental native extension
         shell: bash
         run: |
           ANDROID_FILTER="$(sed -n '/^\[preset\.0\]/,/^\[preset\.1\]/p' export_presets.cfg | grep '^include_filter=' || true)"
-          if echo "$ANDROID_FILTER" | grep -Eq 'native/gdextension|\\.gdextension|\\.so'; then
+          if echo "$ANDROID_FILTER" | grep -Eq 'native/gdextension|\.gdextension|\.so'; then
             echo "Android export preset still includes experimental native extension files."
             exit 1
           fi
-          echo "Android preset contains no native GDExtension or shared-library paths."
+          test ! -e native/gdextension/drivemaster_crash_engine.gdextension
+          test -z "$(find native/gdextension/bin -maxdepth 1 -type f -print -quit 2>/dev/null)"
+          echo "Android build workspace contains no GDExtension metadata or native binaries."
 
       - name: Export Android safe-mode APK
         run: |
