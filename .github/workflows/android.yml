@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(github.ref == 'refs/heads/main' && '["linux","windows","android"]' || '["android"]') }}
+        platform: [linux, windows, android]
     steps:
       - name: Check out DriveMaster
         uses: actions/checkout@v4
@@ -127,7 +127,7 @@ jobs:
           retention-days: 7
 
   build:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/auto-vehicle-importer'
+    if: always() || github.ref == 'refs/heads/auto-vehicle-importer'
     needs: native
     runs-on: ubuntu-24.04
     steps:
@@ -138,8 +138,8 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: native-*
-          path: native/gdextension/bin
-          merge-multiple: true
+          path: /tmp/drivemaster-native
+          merge-multiple: false
 
       - name: Download BMW M4 GT3 release asset
         env:
