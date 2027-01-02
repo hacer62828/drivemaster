@@ -4,7 +4,7 @@ class_name DriveMasterCrashEngineBridge
 ## Godot-side transport and diagnostics adapter for the Nexlang crash engine.
 ## This script does not calculate impact response, damage, deformation or detachment.
 
-const EXTENSION_PATH := "res://bin/drivemaster_crash_engine.gdextension"
+const EXTENSION_PATH := "res://native/gdextension/drivemaster_crash_engine.gdextension"
 const MAX_QUEUED_CONTACTS := 256
 const NORMAL_EPSILON_SQUARED := 0.000001
 
