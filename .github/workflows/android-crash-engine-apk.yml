@@ -141,6 +141,8 @@ jobs:
         with:
           name: native-linux-test
           path: native/gdextension/bin
+      - name: Configure native library search path
+        run: echo "LD_LIBRARY_PATH=$GITHUB_WORKSPACE/native/gdextension/bin:${LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
       - name: Download Android native engine libraries
         uses: actions/download-artifact@v4
         with:
@@ -219,6 +221,16 @@ jobs:
           godot --headless --editor --path . --quit 2>&1 | tee "$LOG_FILE"
           if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "$LOG_FILE"; then
             echo "Godot reported a GDScript error; refusing to package a broken APK."
+            exit 1
+          fi
+      - name: Smoke-test DriveMaster main scene startup
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG_FILE="$(mktemp)"
+          godot --headless --path . --quit-after 5 2>&1 | tee "$LOG_FILE"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script|Can't open dynamic library|Error loading extension" "$LOG_FILE"; then
+            echo "DriveMaster main scene failed its startup smoke test."
             exit 1
           fi
       - name: Test crash engine telemetry bridge
