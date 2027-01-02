@@ -1,4 +1,4 @@
-name: Build Android Crash Engine APK # host-test fix
+name: Build Android Crash Engine APK # detached-wheel-fix
 
 on:
   workflow_dispatch:
