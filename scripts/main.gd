@@ -134,6 +134,13 @@ func _ready() -> void:
 	_initialize_crash_engine_after_first_frame()
 
 func _initialize_crash_engine_after_first_frame() -> void:
+	# Keep Android startup independent from native extension loading until the
+	# Android GDExtension has been verified on physical devices. A bad native
+	# linker/ABI load can terminate the process before the first menu is usable.
+	if OS.has_feature("mobile"):
+		if is_instance_valid(crash_engine_bridge):
+			crash_engine_bridge.engine_status = "MOBILE SAFE MODE — USING BUILT-IN VEHICLE DAMAGE"
+		return
 	await get_tree().create_timer(1.0).timeout
 	if is_instance_valid(crash_engine_bridge):
 		crash_engine_bridge.initialize()
