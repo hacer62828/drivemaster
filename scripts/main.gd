@@ -131,7 +131,6 @@ func _ready() -> void:
 	# Let Godot render the intro before loading the native GDExtension.
 	# A native linker failure must not block the first visible frame on Android.
 	crash_engine_bridge = CrashEngineBridgeScript.new()
-	add_child(crash_engine_bridge)
 	_initialize_crash_engine_after_first_frame()
 
 func _initialize_crash_engine_after_first_frame() -> void:
