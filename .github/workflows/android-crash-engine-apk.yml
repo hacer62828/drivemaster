@@ -247,8 +247,13 @@ jobs:
         run: |
           rm -f native/gdextension/drivemaster_crash_engine.gdextension
           rm -f native/gdextension/bin/*
+          rm -f .godot/extension_list.cfg
           test ! -e native/gdextension/drivemaster_crash_engine.gdextension
           test -z "$(find native/gdextension/bin -maxdepth 1 -type f -print -quit 2>/dev/null)"
+          if [ -f .godot/extension_list.cfg ] && grep -Fq "drivemaster_crash_engine.gdextension" .godot/extension_list.cfg; then
+            echo "Stale crash-engine entry remains in extension_list.cfg."
+            exit 1
+          fi
           test -s /tmp/drivemaster-android-native/libdme_nexlang.so
           test -s /tmp/drivemaster-android-native/libdrivemaster_crash_engine.android.template_release.arm64.so
       - name: Export Android APK
