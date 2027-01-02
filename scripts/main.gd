@@ -120,18 +120,20 @@ const RIM_COLORS := [Color(0.72,0.77,0.82), Color(0.035,0.04,0.05), Color(0.82,0
 const BODY_KIT_NAMES := ["STOCK", "TRACK", "ARMORED"]
 
 func _ready() -> void:
+	print("[DriveMaster] Startup: loading local progress")
 	_load_progress()
 	Engine.physics_ticks_per_second = 60
 	_apply_developer_performance_settings()
 	if OS.has_feature("mobile"):
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	print("[DriveMaster] Startup: creating responsive intro UI")
 	_build_intro()
-	_setup_audio()
-	# Let Godot render the intro before loading the native GDExtension.
-	# A native linker failure must not block the first visible frame on Android.
 	crash_engine_bridge = CrashEngineBridgeScript.new()
 	_initialize_crash_engine_after_first_frame()
+	set_meta("drivemaster_startup_ready", true)
+	print("[DriveMaster] Startup complete; intro UI is attached")
+
 
 func _initialize_crash_engine_after_first_frame() -> void:
 	# Keep Android startup independent from native extension loading until the
@@ -370,52 +372,70 @@ func _play_crash_sound(car: RigidBody3D, impact_speed: float) -> void:
 
 func _build_intro() -> void:
 	screen_layer = CanvasLayer.new()
+	screen_layer.name = "GameScreenLayer"
 	screen_layer.layer = 10
 	add_child(screen_layer)
+
 	var root := Control.new()
+	root.name = "IntroRoot"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("h_separation", 0)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	screen_layer.add_child(root)
 
 	var background := ColorRect.new()
+	background.name = "IntroBackground"
 	background.color = Color.BLACK
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(background)
 
+	# Use a viewport-relative layout instead of a fixed 1000x510 rectangle.
+	# The old fixed-size box could be clipped on narrow/high-density phones.
 	var center := VBoxContainer.new()
-	center.set_anchors_preset(Control.PRESET_CENTER)
-	center.position = Vector2(-500, -255)
-	center.size = Vector2(1000, 510)
+	center.name = "IntroContent"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.offset_left = 48.0
+	center.offset_top = 30.0
+	center.offset_right = -48.0
+	center.offset_bottom = -30.0
 	center.alignment = BoxContainer.ALIGNMENT_CENTER
-	center.add_theme_constant_override("separation", 26)
+	center.add_theme_constant_override("separation", 18)
 	root.add_child(center)
 
 	var logo := Label.new()
+	logo.name = "IntroLogo"
 	logo.text = "DRIVEMASTER"
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	logo.add_theme_font_size_override("font_size", 42)
+	logo.add_theme_font_size_override("font_size", 38)
 	logo.add_theme_color_override("font_color", Color(0.94, 0.94, 0.94))
 	center.add_child(logo)
 
 	var intro := Label.new()
-	intro.text = "A super-realistic derby game. Beautiful scenery, lots of cars, races and derbies. A free-drive mode where you can explore beautiful cities and landscapes while still being able to collide. Real-time vehicle collisions.\n\nCars must be unlocked with event winnings. Win races and derbies to earn money, then spend it upgrading your cars.\n\nDrive against intelligent AI when you want company, or race and play with friends in online multiplayer. Chat with other players in-game and play together across Windows, Android and Linux. Multiplayer requires an internet connection. macOS is not supported."
+	intro.name = "IntroText"
+	intro.text = "A super-realistic derby game. Beautiful scenery, lots of cars, races and derbies. A free-drive mode where you can explore beautiful cities and landscapes while still being able to collide. Real-time vehicle collisions.\n\nCars must be unlocked with event winnings. Win races and derbies to earn money, then spend it upgrading your cars.\n\nDrive against intelligent AI when you want company, or race and play with friends in-game. Cross-platform multiplayer is planned for a future update."
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	intro.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	intro.add_theme_font_size_override("font_size", 21)
+	intro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	intro.custom_minimum_size = Vector2(0.0, 170.0)
+	intro.add_theme_font_size_override("font_size", 18)
 	intro.add_theme_color_override("font_color", Color(0.82, 0.84, 0.86))
 	center.add_child(intro)
 
 	var ok := Button.new()
-	ok.text = "OK"
-	ok.custom_minimum_size = Vector2(180, 58)
+	ok.name = "ContinueButton"
+	ok.text = "CONTINUE"
+	ok.custom_minimum_size = Vector2(180, 56)
 	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ok.add_theme_font_size_override("font_size", 23)
+	ok.add_theme_font_size_override("font_size", 22)
 	ok.pressed.connect(_show_main_menu)
 	center.add_child(ok)
 	_apply_ui_theme(root)
 
 func _show_main_menu() -> void:
+	# Audio is initialized only after the user enters the menu, so decoding and
+	# starting an audio stream cannot delay the first visible Android frame.
+	_setup_audio()
 	var fade := ColorRect.new()
 	fade.color = Color.BLACK
 	fade.modulate.a = 0.0
