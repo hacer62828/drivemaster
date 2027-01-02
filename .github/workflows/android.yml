@@ -250,8 +250,12 @@ jobs:
           godot --headless --path . --export-release "Windows Desktop" build/DriveMaster-Windows.exe
           test -s build/DriveMaster-Windows.exe
 
-      - name: Remove desktop-only native libraries before Android export
-        run: rm -f native/gdextension/bin/*
+      - name: Remove experimental native extension before Android export
+        run: |
+          rm -f native/gdextension/drivemaster_crash_engine.gdextension
+          rm -f native/gdextension/bin/*
+          test ! -e native/gdextension/drivemaster_crash_engine.gdextension
+          test -z "$(find native/gdextension/bin -maxdepth 1 -type f -print -quit 2>/dev/null)"
 
       - name: Export Android APK
         run: |
