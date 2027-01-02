@@ -245,7 +245,10 @@ jobs:
         run: godot --headless --path . --script res://scripts/verify_ssc.gd
       - name: Keep experimental Android native engine out of the safe-mode APK
         run: |
+          rm -f native/gdextension/drivemaster_crash_engine.gdextension
           rm -f native/gdextension/bin/*
+          test ! -e native/gdextension/drivemaster_crash_engine.gdextension
+          test -z "$(find native/gdextension/bin -maxdepth 1 -type f -print -quit 2>/dev/null)"
           test -s /tmp/drivemaster-android-native/libdme_nexlang.so
           test -s /tmp/drivemaster-android-native/libdrivemaster_crash_engine.android.template_release.arm64.so
       - name: Export Android APK
