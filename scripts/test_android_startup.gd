@@ -53,6 +53,10 @@ func _run_startup_test() -> void:
 	# The built-in "mobile" feature tag is immutable on desktop CI hosts, so
 	# explicitly exercise the exact safe-mode branch used by Android builds.
 	game.call("_initialize_crash_engine_after_first_frame", true)
+	const extension_path := "res://native/gdextension/drivemaster_crash_engine.gdextension"
+	if GDExtensionManager.is_extension_loaded(extension_path):
+		_fail("The experimental crash-engine GDExtension was loaded during mobile safe-mode startup.")
+		return
 	var bridge: Object = game.get("crash_engine_bridge")
 	if bridge == null or str(bridge.get("engine_status")) != "MOBILE SAFE MODE — USING BUILT-IN VEHICLE DAMAGE":
 		_fail("Mobile safe-mode startup attempted to use an unverified native crash-engine extension.")
