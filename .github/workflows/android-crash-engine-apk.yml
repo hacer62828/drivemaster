@@ -222,7 +222,7 @@ jobs:
             exit 1
           fi
       - name: Test Android main-scene startup and responsive intro
-        run: godot --headless --path . --feature-tags mobile --script res://scripts/test_android_startup.gd
+        run: godot --headless --path . --script res://scripts/test_android_startup.gd
       - name: Smoke-test DriveMaster main scene startup
         shell: bash
         run: |
